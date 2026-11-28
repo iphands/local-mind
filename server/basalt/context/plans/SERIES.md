@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `18`.** <!-- hp:next-free -->
+**Next free plan number: `19`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -75,6 +75,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   (T1: `PLE_IO=ram` by default, gate steps 4 and 5b, README; the v0.6.0 engine's parser takes it for the
   real pack); **T2 is blocked on the owner**: `./run-hy4` from NFS with no `./preload`, then a prompt of
   14,150 tokens or more. Then T3.
+- **Plan 18** — Inkling 2 Mini on v0.6.0: in progress, 0/3 tasks done; next **T1** (`./run-ink` refuses a
+  pack whose experts the pinned engine cannot decode), then **T2**, blocked on the **owner's download** of
+  the MX8 pack and a boot, then T3.
 
 ## Plans <!-- hp:plans -->
 
@@ -99,6 +102,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 15 | Repin Basalt to v0.5.7 and rebuild the image | 13 (T1), 12 (T1), 14 (T1–T3) | in-progress | `ff0b978` → `400b411` (v0.5.7 tag commit, 251 commits and two releases on). `--gpu 0` is untouched by its multi-GPU break; the patch fits unchanged. Owner builds and boots. |
 | 16 | Repin Basalt to v0.6.0: the pin, the build flag, the patch and the slot flag | 15 (T1), 12 (T1), 11, 14 | in-progress | `400b411` → `111b050` (289 commits on). `-DBASALT_MODELS` is required, `--slot-full-context` is gone, `patches/0001` no longer fits. New: an always-on request monitor on the open port. |
 | 17 | Hy4-flash holds its Engram table in RAM: `--ple-io ram` in `./run-hy4` | 16 (T2's image), 11 | in-progress | The engine takes the flag for Hy4-flash from v0.6.0. `PLE_IO=ram` by default, as `./run` has it; one owner boot from NFS without `./preload` — the boot Plans 11 and 12 also wait on. |
+| 18 | Inkling 2 Mini on v0.6.0: refuse a pack its decode cannot run, then serve the MX8 pack | 16 (T2, T3's finding), 14 | in-progress | The 0.5.5 pack (Q8_0 experts in layers 20–23) loads on v0.6.0 and fails every request. A launcher check on the pack's `experts.layout`; then the owner's download of the MX8 pack and a boot. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -114,6 +118,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 13_basalt_repin_v055 ──(the pin at T1)── 15_basalt_repin_v057 ──(patches/0001 must fit; ./run-ink's gate checks)── 12_buffered_io_patch, 14_inkling_launcher
 15_basalt_repin_v057 ──(the pin at T1)── 16_basalt_repin_v060 ──(re-fits patches/0001; edits run, run-hy4, run-ink)── 12_buffered_io_patch, 11_hy4flash_launcher, 14_inkling_launcher
 16_basalt_repin_v060 ──(the v0.6.0 image: the first engine with --ple-io for Hy4-flash)── 17_hy4_ple_io_ram ──(edits run-hy4; its boot is theirs too)── 11_hy4flash_launcher, 12_buffered_io_patch
+16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── 18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
 *2026-11-16:* Plans 02 and 03 audited `dc047a7`; Plan 08 moved the pin, so both are abandoned and Plan 09
@@ -160,6 +165,10 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **18 — Inkling on v0.6.0** (the owner's pasted crash loop, 2026-11-28). Plan 16's first boot: the pack
+  loads, every request fails. The cause is in the pack's own layout section, readable in 791 bytes before
+  anything starts, so the launcher gets a check; the real fix is upstream's current pack, which is the
+  owner's download. A launcher refusal and a default pack are plans by `RULES.md`'s first table.
 - **17 — Engram table in RAM** (owner request, 2026-11-28: "Yes add --ple-io ram to ./run-hy4"). Plan 11's
   boot stalled because Hy4-flash could only read its 59 GiB table row by row from the pack; Plan 12's patch
   and `./preload` worked around that through page caches. v0.6.0 gives the model the flag Flash-Next always
