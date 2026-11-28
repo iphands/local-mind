@@ -70,9 +70,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   `111b050`, the patch re-fitted (`9749aedd8f99`), launchers without `--slot-full-context`, image
   `cu1343-sm120-111b050` built, gate 1–6 with 5b pass on it); **T3 is blocked on the owner**: nothing has
   booted on the new image; `./run` first. Then T4, harvest and close.
-- **Plan 17** — Hy4-flash Engram table in RAM (`--ple-io ram` in `./run-hy4`): in progress, 0/3 tasks done;
-  next **T1** (the `PLE_IO` knob, gate steps 4 and 5b, README), then **T2**, the owner's boot from NFS
-  with no `./preload` and a long prompt, then T3.
+- **Plan 17** — Hy4-flash Engram table in RAM (`--ple-io ram` in `./run-hy4`): in progress, 1/3 tasks done
+  (T1: `PLE_IO=ram` by default, gate steps 4 and 5b, README; the v0.6.0 engine's parser takes it for the
+  real pack); **T2 is blocked on the owner**: `./run-hy4` from NFS with no `./preload`, then a prompt of
+  14,150 tokens or more. Then T3.
 
 ## Plans <!-- hp:plans -->
 

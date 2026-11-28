@@ -4,10 +4,11 @@
 #   ./run-hy4               1 slot, 362144 tokens
 #   DRY_RUN=1 ./run-hy4 …   every check, then print the docker command; starts and creates nothing
 #
-# Hy4-flash is not Flash-Next, and ./run's flags do not fit it: it has no --ple-io (its 63 GB Engram
-# n-gram table is always read from the pack, 64 rows per prompt token, never held in RAM), its KV
-# formats are fp16 and fp8, and upstream lists no parallel slots for it. Flash-Next packs: ./run.
-# Inkling 2 Mini packs: ./run-ink.
+# Hy4-flash is not Flash-Next, and ./run's flags do not fit it: its KV formats are fp16 and fp8 and
+# its vision modes are off and dynamic. It looks up 64 rows of a 59 GiB Engram n-gram table for
+# every prompt token; from Basalt 0.6.0 it takes --ple-io, and this launcher holds the table in RAM
+# by default (Plan 17), as ./run does Flash-Next's. Flash-Next packs: ./run. Inkling 2 Mini packs:
+# ./run-ink.
 #
 # Knobs (env)        default                                    Basalt setting
 #   PACK / $1        /mnt/noir/…/vllm/jesdga/Hy4-flash-NVFP4.basalt   serve <pack> (its dir mounted :ro at /models)
@@ -15,6 +16,11 @@
 #                    see the note this prints; a local one: PACK=models.local/<pack> ./run-hy4)
 #   MAX_CONTEXT      362144                                     --max-context (1024..1048576)
 #   KV               fp16                                       --kv   (fp16 | fp8); fp8 rows are about 0.6× the size
+#   PLE_IO           ram                                        --ple-io (ram | direct): the 59 GiB Engram table. ram
+#                    reads it once at start and locks it in RAM (59 GiB held while the server runs); direct
+#                    passes no flag — the engine's default, a 4 KiB read from the pack per row, which NFS cannot
+#                    keep up with unless ./preload has warmed a cache. An image older than Basalt 0.6.0 has no
+#                    --ple-io for this model: PLE_IO=direct is the only value it takes
 #   PARALLEL         1                                          --parallel (1..8); above 1 is unproven for this model. Each
 #                    slot holds the whole MAX_CONTEXT, at N× the KV cache: from Basalt 0.6.0 that is the engine's only
 #                    behaviour, so --slot-full-context and SLOT_FULL_CONTEXT are gone (SLOT_FULL_CONTEXT=0 is refused)
@@ -61,6 +67,7 @@ DRY_RUN=${DRY_RUN:-0}
 PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4-flash-NVFP4.basalt}}
 MAX_CONTEXT=${MAX_CONTEXT:-362144}
 KV=${KV:-fp16}
+PLE_IO=${PLE_IO:-ram}
 PARALLEL=${PARALLEL:-1}
 VISION=${VISION:-dynamic}
 BUFFERED_IO=${BUFFERED_IO:-1}
@@ -79,6 +86,7 @@ if ! [[ $MAX_CONTEXT =~ ^[1-9][0-9]*$ ]] || (( MAX_CONTEXT < 1024 || MAX_CONTEXT
 fi
 [[ $KV == fp16 || $KV == fp8 ]] || die "KV must be fp16 or fp8 for Hy4-flash, got '$KV'." \
                                        "  int8, q4_0 and k8v4 are Flash-Next's formats (./run)."
+[[ $PLE_IO == ram || $PLE_IO == direct ]] || die "PLE_IO must be ram or direct, got '$PLE_IO'."
 [[ $PARALLEL =~ ^[1-8]$ ]] || die "PARALLEL must be 1..8, got '$PARALLEL'."
 # Basalt 0.6.0 removed --slot-full-context and the per-slot split it switched off: every slot now gets
 # the whole MAX_CONTEXT. SLOT_FULL_CONTEXT=1 asked for exactly that and is accepted; anything else
@@ -146,6 +154,10 @@ serve_args+=(
   --gpu 0
   --max-context "$MAX_CONTEXT"
   --kv "$KV"
+)
+# direct is the engine's default, and the only form an engine older than 0.6.0 accepts: pass nothing
+[[ $PLE_IO == ram ]] && serve_args+=(--ple-io ram)
+serve_args+=(
   --parallel "$PARALLEL"
 )
 slots="1 slot × $MAX_CONTEXT"
@@ -187,21 +199,30 @@ if [[ $BUFFERED_IO == 1 && $(image_patches "$RUN_IMAGE") != *buffered-io* ]]; th
 fi
 echo "== image: $RUN_IMAGE"
 echo "== pack:  $pack_real ($pack_bytes bytes, $(( pack_bytes / 1073741824 )) GiB)"
-echo "== mode:  $slots, kv=$KV, vision=$VISION, io=$io, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
+echo "== mode:  $slots, kv=$KV, ple-io=$PLE_IO, vision=$VISION, io=$io, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
 echo "== cache: $CACHE_DIR"
-if [[ $pack_fs == nfs* ]]; then
+if [[ $PLE_IO == ram ]]; then
+  echo "== note:  ple-io=ram: the engine reads the 59 GiB Engram table once at start and locks it in RAM,"
+  echo "==        so prompts do not wait on the pack. The start takes as long as that read does"
+  if [[ $pack_fs == nfs* ]]; then
+    echo "==        (the pack is on $pack_fs; ./preload beforehand only moves the wait). Needs --ple-io for"
+  else
+    echo "==        (the pack is on $pack_fs). Needs --ple-io for"
+  fi
+  echo "==        Hy4-flash, Basalt 0.6.0 or later: on an older image use PLE_IO=direct."
+elif [[ $pack_fs == nfs* ]]; then
   # Measured on the first boot (Plan 11 T3, 2026-11-20, O_DIRECT reads, the table in nobody's cache):
   # prompts were read at 53 tok/s, nearly all of it Engram reads, and a 14150-token prompt made no
-  # progress for 60 s, so the engine's watchdog stopped it. Hy4-flash has no RAM mode for the table.
-  echo "== note:  the pack is on $pack_fs. Hy4-flash looks up 64 Engram rows in the pack for every prompt token,"
-  echo "==        and a row no cache holds is a 12 ms seek on the server: 53 tok/s, and a 14150-token prompt"
-  echo "==        hit the engine's 60 s watchdog (2026-11-20). Run ./preload first; ./preload --check tells"
+  # progress for 60 s, so the engine's watchdog stopped it.
+  echo "== note:  ple-io=direct and the pack is on $pack_fs. Hy4-flash looks up 64 Engram rows in the pack for"
+  echo "==        every prompt token, and a row no cache holds is a 12 ms seek on the server: 53 tok/s, and a"
+  echo "==        14150-token prompt hit the engine's 60 s watchdog (2026-11-20). Run ./preload first;"
   if [[ $BUFFERED_IO == 1 ]]; then
-    echo "==        whether the table is still cached (here or on the server)."
+    echo "==        ./preload --check tells whether the table is still cached (here or on the server)."
   else
-    echo "==        whether the server still has it (BUFFERED_IO=0: this machine's page cache is not used)."
+    echo "==        ./preload --check tells whether the server still has it (BUFFERED_IO=0: no cache here)."
   fi
-  echo "==        Or serve a local copy: PACK=models.local/$pack_file ./run-hy4"
+  echo "==        Or PLE_IO=ram (the default), or a local copy: PACK=models.local/$pack_file ./run-hy4"
 fi
 printf '%q ' "${shown[@]}"
 echo

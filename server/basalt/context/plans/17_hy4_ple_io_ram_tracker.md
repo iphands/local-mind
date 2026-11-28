@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 0% complete (0/3 tasks)
+- Status: 33% complete (1/3 tasks)
 - Start date: 2026-11-28
 - Plan: `context/plans/17_hy4_ple_io_ram.md`
 - Evidence: the table below; the boot read by the agent from the owner's running container. Test
@@ -24,8 +24,8 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: `PLE_IO` in `./run-hy4`, the gate, the README | `run-hy4`, `RULES.md`, `README.md` | pending | |
-| 2 | T2: owner boot from NFS, no `./preload`, a long prompt | tracker Evidence | pending | |
+| 1 | T1: `PLE_IO` in `./run-hy4`, the gate, the README | `run-hy4`, `RULES.md`, `README.md` | done | `PLE_IO` (default `ram`; `ram` \| `direct`, anything else refused). `ram` puts `--ple-io ram` after `--kv`; `direct` passes no flag. The `== mode:` line names it, and the note the launcher prints is now two: for `ram`, that the table is read once at start; for `direct` on NFS, the old stall warning. `RULES.md` step 4: the default must carry `--kv fp16 --ple-io ram`, `PLE_IO=direct` must carry no `--ple-io`, `PLE_IO=disk` must be refused; step 5b's control prose says which launcher still refuses the flag. Gate 1a/1b/1c/2/2b/3/4/5/5b/6 pass on the v0.6.0 image; 5b prints the line the plan predicted; four controls fire — Evidence row 2. `README.md`: the knob row, § *Prerequisites*, the Status sentence, and what `./preload` is still for. **A parser check, not a boot**: that the table locks in RAM and a long prompt is answered is T2. |
+| 2 | T2: owner boot from NFS, no `./preload`, a long prompt | tracker Evidence | blocked | **Waits on the owner (2026-11-28).** `docker stop basalt` if one is up, `./run-hy4`, then a request of 14,150 tokens or more as `cosmo-6000`. Nothing has booted on the v0.6.0 image at all yet (Plan 16 T3), so this would also be Hy4-flash's first boot since v0.5.0. |
 | 3 | T3: harvest and close | `README.md`, `context/` | pending | |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
@@ -36,6 +36,7 @@ the last three always carry a reason in the row's Notes cell.
 | Date | What ran (command / build / input) | Result | Runs | Spread / notes |
 |------|------------------------------------|--------|------|----------------|
 | 2026-11-28 | before the plan commit, pin `111b050`, image `44f63f015ff8`: project gate 1–6 with 5b; step 5b with `EXTRA_ARGS='--ple-io ram'` and with `EXTRA_ARGS='--ple-io disk'`; the Hy4-flash pack's section table read with python `struct` | gate: `PRODUCT_B=7 AUDIT_B=5 TOTAL_B=12`, `env ok`, both `shellcheck ok`, `preflight ok`, `dry-run ok (image: iphands/basalt-blackwell:cu1343-sm120)`, `flags ok (3 engine, 7 server: 166 engine flags known)`, four `pack flags ok` (`./run-hy4`: `hy4flash takes --max-context 362144 --kv fp16`), `imports ok (52 serve modules)`. With `--ple-io ram`: `pack flags ok (./run-hy4: hy4flash takes --max-context 362144 --kv fp16 --ple-io ram)`; `FAIL(pack-flags) ./run-ink: unknown argument: --ple-io`; both `./run` lines ok. With `--ple-io disk`: `FAIL(pack-flags) ./run-hy4: --ple-io disk: direct (the default) or ram`. Section `engram`: offset 92,641,689,600, 63,360,615,936 bytes (59.01 GiB) of a 158,746,168,309-byte pack | 1 | on every older image the first control read `FAIL(pack-flags) ./run-hy4: unknown argument: --ple-io` (`RULES.md` step 5b's prose). A parser check: nothing was loaded |
+| 2026-11-28 | T1: `shellcheck -x run-hy4`; `DRY_RUN=1 ./run-hy4`, with `PLE_IO=direct`, with `PLE_IO=disk`; project gate 1–6 with 5b on image `44f63f015ff8`; step 4 with `PLE_IO=direct` in the environment; step 5b with `EXTRA_ARGS='--ple-io disk'` and with `PLE_IO=direct`; the step 5b snippet by hand against the **v0.5.7** image (`cu1343-sm120-400b411`) for both values | lint: no output. Default: `== mode:  1 slot × 362144, kv=fp16, ple-io=ram, vision=dynamic, io=buffered, …`, words `--kv fp16 --ple-io ram --parallel 1`. `PLE_IO=direct`: no `--ple-io` in the output, the NFS warning printed. `PLE_IO=disk`: `## PLE_IO must be ram or direct, got 'disk'.`, exit 1. Gate: `PRODUCT_B=7 AUDIT_B=5 TOTAL_B=12`, `env ok`, both `shellcheck ok`, `preflight ok`, `dry-run ok (image: iphands/basalt-blackwell:cu1343-sm120)`, `flags ok (3 engine, 7 server: 166 engine flags known)`, **`pack flags ok (./run-hy4: hy4flash takes --max-context 362144 --kv fp16 --ple-io ram)`** and the other three lines as before, `imports ok (52 serve modules)`. Controls: step 4 → `FAIL(dry:hy4) missing: --kv fp16 --ple-io ram` (and `./run`'s two, which read the same variable); 5b → `FAIL(pack-flags) ./run-hy4: --ple-io disk: direct (the default) or ram`; 5b with `PLE_IO=direct` → `pack flags ok (./run-hy4: hy4flash takes --max-context 362144 --kv fp16)`. On the v0.5.7 image: `PLE_IO=ram` → `FAIL(pack-flags) …: unknown argument: --ple-io`; `PLE_IO=direct` → `pack flags ok (…: hy4flash takes --max-context 362144 --kv fp16)` | 1 | the last pair is why `direct` passes nothing: it is the rollback form. Step 5's flag count did not move (`--ple-io` was already one of `./run`'s three engine flags). No server was up |
 
 ## Notes / Deviations
 

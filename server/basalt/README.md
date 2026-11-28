@@ -29,7 +29,7 @@ recorded in both modes are the v0.2.1-era image's (`cu1343-sm120-dc047a7`, Plan 
 as `cosmo-6000` on `cosmo.lan:8700`. The defaults are the owner's choices, not measured winners —
 tuning is a later plan. **Hy4-flash** (`./run-hy4`, Plan 11) booted from the NFS pack on 2026-11-20:
 86.2 GiB loaded in 105.8 s, every expert in VRAM (77.84 GiB), a 456-token prompt answered — and a
-14,150-token prompt stalled on Engram reads from NFS until the engine's watchdog stopped it. It needs
+14,150-token prompt stalled on Engram reads from NFS until the engine's watchdog stopped it. From v0.6.0 `./run-hy4` holds that table in RAM (`PLE_IO=ram`, Plan 17; not booted yet). Before that it needed
 a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Prerequisites
@@ -44,16 +44,19 @@ a local copy of the pack (below); no boot from one is recorded yet.
   token, so `PLE_IO=direct` from NFS (~2.9k IOPS, 4 KiB random reads, 2026-11-06) stalls a cold
   121k-token prompt past the engine's 60 s watchdog; the default `PLE_IO=ram` reads it once at boot.
 - For `./run-hy4`, the Hy4-flash pack (158.7 GB). It defaults to the NFS copy,
-  `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4-flash-NVFP4.basalt`. Hy4-flash reads its 63 GB
-  Engram n-gram table from the pack for every prompt token (64 rows, the reader behind Flash-Next's
-  `PLE_IO=direct`) and has no RAM mode, so the NFS caveat above applies with nothing to switch:
-  `./run-hy4` prints a note when the pack is on NFS, and a local copy is
-  `PACK=models.local/Hy4-flash-NVFP4.basalt ./run-hy4`. Measured 2026-11-20 from the NFS copy:
+  `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4-flash-NVFP4.basalt`. Hy4-flash looks up 64 rows
+  of its Engram n-gram table (59 GiB, 63.4 GB) for every prompt token. From Basalt 0.6.0 it takes
+  `--ple-io`, and `./run-hy4` defaults to `PLE_IO=ram` (Plan 17): the table is read once at start
+  and locked in RAM, as `./run` does for Flash-Next's. **Not booted yet** — the engine's parser
+  takes the flag for this pack; that a long prompt is then answered from NFS is still to be shown.
+  With `PLE_IO=direct` (the engine's default, and all it could do before v0.6.0) the NFS caveat
+  above applies: measured 2026-11-20 from the NFS copy, with direct reads,
   prompts read at 53 tok/s (a 456-token prompt took 8.6 s, 8.3 s of it Engram reads), and a
   14,150-token prompt made no progress for 60 s, so the engine's watchdog stopped it. The link is
   not the limit (the same reads run at 164k IOPS once noir has the pages in RAM, about 1k when it
-  does not): **serve Hy4-flash from local NVMe**, or run `./preload` first (below), which reads the
-  pack's `engram` section once so noir caches it.
+  does not). For `PLE_IO=direct`: serve from local NVMe
+  (`PACK=models.local/Hy4-flash-NVFP4.basalt ./run-hy4`), or run `./preload` first (below), which
+  reads the pack's `engram` section once so noir caches it.
 - For `./run-ink`, the Inkling 2 Mini pack (19.7 GB, one file, from
   `huggingface.co/jesdga/Inkling-2-Mini-Basalt`; sha256 `f7b4e5f8…3787` on its model card). It
   defaults to `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt`. The model
@@ -158,6 +161,7 @@ because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, 
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run` |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`); `int8` is refused by the model |
+| `PLE_IO` | `ram` | `--ple-io ram`: the 59 GiB Engram table is read once at start and locked in RAM, held while the server runs. `direct` passes no flag (the engine's default: a 4 KiB read from the pack per row). An image older than v0.6.0 takes only `direct` |
 | `PARALLEL` | `1` | `--parallel` (1..8); each slot holds the whole `MAX_CONTEXT`. Above 1 is unproven here |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 | `BUFFERED_IO` | `1` | as for `./run`; `./preload` takes the same knob and must be given the same value |
@@ -169,15 +173,15 @@ because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, 
 DRY_RUN=1 ./preload        # print the dd command, read nothing
 ```
 
-`./preload` is for a pack served from NFS. It takes the section's offset and size from the pack's own
+`./preload` is for a pack served from NFS with `PLE_IO=direct` (or on an image before v0.6.0); with
+the default `PLE_IO=ram` the engine reads the table itself at start. It takes the section's offset and size from the pack's own
 table and reads it the way the engine will: through the page cache with `BUFFERED_IO=1` (the default;
 this machine and noir both keep it), with `O_DIRECT` under `BUFFERED_IO=0` (only noir keeps it). The
 effect lasts until the pages are evicted or noir reboots; `--check` times 200 random 4 KiB reads
 (about 0.5 ms each when cached, 14 ms when noir has to seek). A local pack needs none of this.
 
-There is no `PLE_IO`: `--ple-io` is Flash-Next's flag and Hy4-flash refuses it. These defaults are
-starting values (`./run`'s context, upstream's KV default), not measured and not yet the owner's
-choices.
+`PLE_IO=ram` is the owner's choice (2026-11-28, Plan 17). The other defaults are starting values
+(`./run`'s context, upstream's KV default), not measured.
 
 ### Inkling 2 Mini: `./run-ink`
 

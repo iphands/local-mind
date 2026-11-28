@@ -207,7 +207,7 @@ useful to shorten the start); the table's real size and lock time; the RAM the s
 
 ## Verification Checklist
 
-- [ ] T1: gate step 5b prints `pack flags ok (./run-hy4: hy4flash takes --max-context 362144 --kv fp16 --ple-io ram)` on the v0.6.0 image; `PLE_IO=direct` passes no `--ple-io`; a bad value is refused by the launcher and, through `EXTRA_ARGS`, by the engine
+- [x] T1: gate step 5b prints `pack flags ok (./run-hy4: hy4flash takes --max-context 362144 --kv fp16 --ple-io ram)` on the v0.6.0 image; `PLE_IO=direct` passes no `--ple-io`; a bad value is refused by the launcher and, through `EXTRA_ARGS`, by the engine *(2026-11-28, tracker Evidence row 2)*
 - [ ] T2: the engine log's `Engram table … locked in RAM` line and a finished prompt of 14,150 tokens or more are quoted in the tracker
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: the project gate (Rule A) passes on the final commit

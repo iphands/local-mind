@@ -466,9 +466,12 @@ k=$(API_KEY=k3y DRY_RUN=1 ./run --single 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(
 # ./run-hy4: Hy4-flash's flags, none of Flash-Next's, and only a Hy4-flash pack
 hy=$(DRY_RUN=1 ./run-hy4 2>&1)
 need hy4 "$hy" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
-     '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv fp16' \
+     '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv fp16 --ple-io ram' \
      '--parallel 1' '--vision dynamic' 'serve /models/Hy4-flash-NVFP4.basalt' '(DRY_RUN) nothing started'
-[[ $hy == *--ple-io* ]] && echo 'FAIL(dry:hy4) passes --ple-io'
+# the Engram table in RAM by default (Plan 17); direct passes no flag, the form an engine before 0.6.0 takes
+x=$(PLE_IO=direct DRY_RUN=1 ./run-hy4 2>&1) || echo 'FAIL(dry:hy4-direct) refused PLE_IO=direct'
+[[ $x == *--ple-io* ]] && echo 'FAIL(dry:hy4-direct) passes --ple-io'
+PLE_IO=disk DRY_RUN=1 ./run-hy4 >/dev/null 2>&1 && echo 'FAIL(dry:hy4-ple) took PLE_IO=disk'
 [[ $hy == *--slot-full-context* ]] && echo 'FAIL(dry:hy4) has --slot-full-context'
 fn=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$d")      # ./run's default pack, a Flash-Next one
 x=$(DRY_RUN=1 ./run-hy4 "$fn" 2>&1) && echo 'FAIL(dry:hy4-arch) took a Flash-Next pack'
@@ -569,9 +572,13 @@ that pack** and loads nothing. `--network none`; the pack's directory is mounted
 `--gpus` flag is passed. Pass: one `pack flags ok (…)` line per launcher mode — four, `./run-ink`
 from Plan 14 T3 — and no `FAIL`.
 No image for `BASALT_SHA` is **fail**. Negative controls (run them when this step or a launcher's
-flags change): `EXTRA_ARGS='--ple-io ram'` → `FAIL(pack-flags) ./run-hy4: unknown argument: --ple-io`
-(and the same line for `./run-ink`) while both `./run` lines stay ok; `EXTRA_ARGS='--kv int8'` → `FAIL(pack-flags) ./run-hy4: --kv int8: …`
-and `FAIL(pack-flags) ./run-ink: --kv int8: …`.
+flags change): `EXTRA_ARGS='--ple-io ram'` → `FAIL(pack-flags) ./run-ink: unknown argument: --ple-io`
+while the other three lines stay ok (through v0.5.7 `./run-hy4` failed the same way; from v0.6.0
+Hy4-flash takes the flag and `./run-hy4` passes it, Plan 17 — its control is now a bad value,
+`EXTRA_ARGS='--ple-io disk'` → `FAIL(pack-flags) ./run-hy4: --ple-io disk: direct (the default) or ram`);
+`EXTRA_ARGS='--kv int8'` → `FAIL(pack-flags) ./run-hy4: --kv int8: …`; a removed flag,
+`EXTRA_ARGS=--slot-full-context` → `FAIL(pack-flags) …: unknown argument: --slot-full-context` for all
+four (step 5 passes it: two messages in the v0.6.0 binary still spell it).
 
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin')
