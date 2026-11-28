@@ -310,7 +310,8 @@ img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin'); echo "$img"    
 docker image inspect -f '{{index .Config.Labels "ai.basalt.ref"}}' "$img"         # → 111b050dac1f1ab2c561b57815cfb6791e0ab31f
 docker image inspect -f '{{index .Config.Labels "ai.basalt.patches"}}' "$img"     # → 0001-buffered-io-switch.patch:<the re-fitted file's hash>
 EXTRA_ARGS=--no-such-flag <gate step 5>                                         # → FAIL(flags) --no-such-flag
-EXTRA_ARGS=--slot-full-context <gate step 5>                                    # → FAIL(flags) --slot-full-context
+EXTRA_ARGS=--slot-full-context <gate step 5b>                                   # → FAIL(pack-flags) …: unknown argument: --slot-full-context
+#   (corrected at T2: step 5 passes this flag — two stale messages in the binary still spell it; 5b runs the parser)
 # + the full project gate 1–6 with 5b
 ```
 
@@ -404,9 +405,8 @@ check the patch's files first. Carry the Follow-ups. Then `git mv` to `completed
    `README.md` at step 6. *Mitigation*: the handoff's `dirty:` line names each; no `context/` or
    plan file other than `RULES.md` is left uncommitted; `RULES.md`'s edit is the gate text that must
    match the launchers, so it cannot land before them.
-2. **Risk: between the pin edit and the build, every launcher refuses** ("no … image is labelled
-   …"), and the dirty launchers no longer pass the flag the old image needs. *Mitigation*: the
-   server that is up keeps running; a restart meanwhile is the rollback line in Key Facts.
+2. ~~**Risk: between the pin edit and the build, every launcher refuses.**~~ RESOLVED (T2): the image
+   exists; the build started within minutes of the edits (tracker Evidence row 9).
 3. **Question (the owner's): should the launchers require or default an API key now that the server
    shows recent prompts and replies to anyone who can reach the port?** *Why it matters*: until
    v0.6.0 an open `:8700` lent out the model; from v0.6.0 it also lends out the last 100
@@ -432,7 +432,7 @@ check the patch's files first. Carry the Follow-ups. Then `git mv` to `completed
 ## Verification Checklist
 
 - [x] T1: the Dockerfile lint and the full gate pass at the old pin with `-DBASALT_MODELS=all` in the configure line *(2026-11-28, tracker Evidence row 5)*
-- [ ] T2: `image_for_pin` prints a tag whose `ai.basalt.ref` label is `111b050dac1f1ab2c561b57815cfb6791e0ab31f` and whose `ai.basalt.patches` label carries the re-fitted patch's hash; no launcher's dry run prints `--slot-full-context`; `SLOT_FULL_CONTEXT=0` is refused; gate steps 5, 5b and 6 pass on the image; both step 5 controls fire
+- [x] T2: `image_for_pin` prints a tag whose `ai.basalt.ref` label is `111b050dac1f1ab2c561b57815cfb6791e0ab31f` and whose `ai.basalt.patches` label carries the re-fitted patch's hash; no launcher's dry run prints `--slot-full-context`; `SLOT_FULL_CONTEXT=0` is refused; gate steps 5, 5b and 6 pass on the image; step 5's unknown-flag control fires; the removed flag is refused by step 5b, not by step 5 *(2026-11-28, tracker Evidence rows 8–11; step 5 passes `--slot-full-context` because two stale messages in the binary still spell it)*
 - [ ] T3: each boot's container names the `111b050` image and the pack; the patch's line is in the engine log; finished requests from each launcher are recorded, or its row says `skipped` and why
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: the project gate (Rule A) passes on the final commit

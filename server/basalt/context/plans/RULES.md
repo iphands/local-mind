@@ -449,7 +449,13 @@ both=('-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:r
       '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv int8'
       '--ple-io ram'
       '--vision dynamic' 'serve /models/Qwen3.8-FN-NVFP4-DQ6_K.basalt' '(DRY_RUN) nothing started')
-need default "$d" "${both[@]}" '--parallel 3' '--slot-full-context'
+need default "$d" "${both[@]}" '--parallel 3'
+# Basalt 0.6.0 removed --slot-full-context and the per-slot split: no launcher may pass the flag, the
+# knob's old 0 (the split) is refused by name, and its old 1 (what every slot now gets) still runs
+[[ $d == *--slot-full-context* ]] && echo 'FAIL(dry:default) has --slot-full-context'
+x=$(SLOT_FULL_CONTEXT=0 DRY_RUN=1 ./run 2>&1) && echo 'FAIL(dry:slot-split) took SLOT_FULL_CONTEXT=0'
+[[ $x == *SLOT_FULL_CONTEXT* ]] || echo 'FAIL(dry:slot-split) the refusal does not name the knob'
+SLOT_FULL_CONTEXT=1 DRY_RUN=1 ./run >/dev/null 2>&1 || echo 'FAIL(dry:slot-full) refused SLOT_FULL_CONTEXT=1'
 need single "$s" "${both[@]}" '--parallel 1'
 [[ $s == *--slot-full-context* ]] && echo 'FAIL(dry:single) has --slot-full-context'
 n=$(DRY_RUN=1 ./run /tmp/x.ninfer 2>&1) && echo 'FAIL(dry:ninfer) exit 0'

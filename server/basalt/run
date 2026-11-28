@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Serve a Basalt pack on :8700: ./run [--single] [PACK.basalt]
 #
-#   ./run                 3 slots, each with the whole 362144-token context (--slot-full-context)
+#   ./run                 3 slots, each with the whole 362144-token context
 #   ./run --single        1 slot, 362144 tokens (Basalt's single-stream path)
 #   DRY_RUN=1 ./run …     every check, then print the docker command; starts and creates nothing
 #
 # Knobs (env)        default                                    Basalt setting
 #   PACK / $1        /mnt/noir/…/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt   serve <pack> (its dir mounted :ro at /models)
 #                    (the NFS copy, owner's choice 2026-11-06; a local copy: PACK=models.local/<pack> ./run)
-#   PARALLEL         3; 1 with --single                         --parallel (1..8)
-#   SLOT_FULL_CONTEXT 1 (only when PARALLEL > 1)                --slot-full-context (each slot gets MAX_CONTEXT)
+#   PARALLEL         3; 1 with --single                         --parallel (1..8). Each slot holds the whole MAX_CONTEXT,
+#                    at N× the KV cache: from Basalt 0.6.0 that is the engine's only behaviour, so --slot-full-context
+#                    and the SLOT_FULL_CONTEXT knob are gone (SLOT_FULL_CONTEXT=0, the old per-slot split, is refused)
 #   MAX_CONTEXT      362144                                     --max-context
 #   KV               int8                                       --kv   (fp16 | int8 | q4_0 | k8v4)
 #   PLE_IO           ram                                        --ple-io (ram | direct): the 28.8 GB PLE n-gram
@@ -56,7 +57,6 @@ DRY_RUN=${DRY_RUN:-0}
 PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt}}
 if (( single )); then def_parallel=1; else def_parallel=3; fi
 PARALLEL=${PARALLEL:-$def_parallel}
-SLOT_FULL_CONTEXT=${SLOT_FULL_CONTEXT:-1}
 MAX_CONTEXT=${MAX_CONTEXT:-362144}
 KV=${KV:-int8}
 PLE_IO=${PLE_IO:-ram}
@@ -72,7 +72,12 @@ EXTRA_ARGS=${EXTRA_ARGS:-}
 
 (( single )) && [[ $PARALLEL != 1 ]] && die "--single and PARALLEL=$PARALLEL disagree; drop one."
 [[ $PARALLEL =~ ^[1-8]$ ]] || die "PARALLEL must be 1..8, got '$PARALLEL'."
-[[ $SLOT_FULL_CONTEXT =~ ^[01]$ ]] || die "SLOT_FULL_CONTEXT must be 0 or 1, got '$SLOT_FULL_CONTEXT'."
+# Basalt 0.6.0 removed --slot-full-context and the per-slot split it switched off: every slot now gets
+# the whole MAX_CONTEXT. SLOT_FULL_CONTEXT=1 asked for exactly that and is accepted; anything else
+# asked for the split, which no flag can give any more.
+[[ ${SLOT_FULL_CONTEXT:-1} == 1 ]] \
+  || die "SLOT_FULL_CONTEXT='$SLOT_FULL_CONTEXT' cannot be honoured: Basalt 0.6.0 removed the per-slot split." \
+         "  every slot gets the whole MAX_CONTEXT now; unset the knob, and lower MAX_CONTEXT or PARALLEL if the KV cache does not fit."
 [[ $MAX_CONTEXT =~ ^[1-9][0-9]*$ ]] || die "MAX_CONTEXT must be a positive integer, got '$MAX_CONTEXT'."
 if ! [[ $PORT =~ ^[1-9][0-9]*$ ]] || (( PORT > 65535 )); then die "PORT must be 1..65535, got '$PORT'."; fi
 [[ -n $ALIAS ]] || die "ALIAS is empty: every request must name the served model."
@@ -138,12 +143,7 @@ serve_args+=(
 )
 slots="1 slot × $MAX_CONTEXT"
 if (( PARALLEL > 1 )); then
-  if [[ $SLOT_FULL_CONTEXT == 1 ]]; then
-    serve_args+=(--slot-full-context)
-    slots="$PARALLEL slots × $MAX_CONTEXT (slot-full-context)"
-  else
-    slots="$PARALLEL slots × $(( MAX_CONTEXT / PARALLEL )) (shared)"
-  fi
+  slots="$PARALLEL slots × $MAX_CONTEXT"
 fi
 serve_args+=(--vision "$VISION")
 [[ -n $API_KEY ]] && serve_args+=(--api-key "$API_KEY")

@@ -66,10 +66,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   image `cu1343-sm120-400b411` built with the buffered-io patch, gate 1–6 with 5b pass on it); **T2 is
   one-third recorded and blocked on the owner**: `./run-ink` has served on the new image since 2026-11-25
   (248 requests, the 0.5.5 pack loads); `./run` and `./run-hy4` have not been booted on it. Then T3.
-- **Plan 16** — Repin Basalt to v0.6.0: in progress, 1/4 tasks done (T1: `-DBASALT_MODELS=all` in the
-  `Dockerfile`); **T2 is blocked on the owner's `./build`**: the agent's half — the pin, the re-fitted patch,
-  launchers without `--slot-full-context`, the gate text — follows this commit and stays uncommitted, seven
-  files dirty together, until the image exists. Then T3, the owner's boots, and T4.
+- **Plan 16** — Repin Basalt to v0.6.0: in progress, 2/4 tasks done (T1: `-DBASALT_MODELS=all`; T2: pin at
+  `111b050`, the patch re-fitted (`9749aedd8f99`), launchers without `--slot-full-context`, image
+  `cu1343-sm120-111b050` built, gate 1–6 with 5b pass on it); **T3 is blocked on the owner**: nothing has
+  booted on the new image; `./run` first. Then T4, harvest and close.
 
 ## Plans <!-- hp:plans -->
 

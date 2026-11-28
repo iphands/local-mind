@@ -1,10 +1,11 @@
-Local patch for iphands/local-mind server/basalt (Plan 12) — not upstream.
+Local patch for iphands/local-mind server/basalt (Plan 12; re-fitted in Plan 16) — not upstream.
 
 BASALT_BUFFERED_IO=1 in the environment makes every file read go through the OS cache:
 open_unbuffered() answers -1, so each caller takes the cached path it already has for a
-file system that refuses O_DIRECT, and DirectFile (POSIX) opens without the flag. Unset,
-empty or anything but "1": upstream's behaviour, byte for byte. Fits jesdga95/basalt at
-ad274aa8 (v0.5.0); ./build checks the fit before building.
+file system that refuses O_DIRECT, and DirectFile (POSIX) opens without the flag — by
+setting upstream's own no_buffering field, which its read loop and bypasses_cache() follow.
+Unset, empty or anything but "1": upstream's behaviour, byte for byte. Fits jesdga95/basalt
+at 111b050d (v0.6.0); ./build checks the fit before building.
 
 diff -u -r a/include/basalt/platform/file.hpp b/include/basalt/platform/file.hpp
 --- a/include/basalt/platform/file.hpp
@@ -25,24 +26,17 @@ diff -u -r a/include/basalt/platform/file.hpp b/include/basalt/platform/file.hpp
 diff -u -r a/src/platform/direct_file.cpp b/src/platform/direct_file.cpp
 --- a/src/platform/direct_file.cpp
 +++ b/src/platform/direct_file.cpp
-@@ -384,7 +384,7 @@
+@@ -400,8 +400,8 @@
      close();
      if (!valid_workers(workers, err)) return false;
      (void) mapped_elsewhere;   // a mapping of the file does not hold up O_DIRECT reads of it here
+-    impl_->no_buffering = true;
 -    impl_->fd = ::open(path.c_str(), O_RDONLY | O_DIRECT | O_CLOEXEC);
-+    impl_->fd = ::open(path.c_str(), O_RDONLY | (buffered_io() ? 0 : O_DIRECT) | O_CLOEXEC);
-     if (impl_->fd < 0) { err = "DirectFile: cannot open " + path; return false; }
-     return finish_open(path, err, workers);
- }
-@@ -416,7 +416,7 @@
- }
- 
- bool DirectFile::is_open() const { return impl_->fd >= 0; }
--bool DirectFile::bypasses_cache() const { return is_open(); }
-+bool DirectFile::bypasses_cache() const { return is_open() && !buffered_io(); }
- uint64_t DirectFile::size() const { return impl_->size; }
- 
- bool DirectFile::submit(uint64_t offset, void* buffer, uint32_t length, uint64_t tag, std::string& err) {
++    impl_->no_buffering = !buffered_io();   // local patch (patches/0001): BASALT_BUFFERED_IO=1 opens without the flag
++    impl_->fd = ::open(path.c_str(), O_RDONLY | (impl_->no_buffering ? O_DIRECT : 0) | O_CLOEXEC);
+     if (impl_->fd < 0 && errno == EINVAL) {
+         // File systems without O_DIRECT (such as tmpfs, FUSE, or some ZFS/overlayfs mounts) return EINVAL: fall back
+         // to buffered reads and report bypasses_cache() == false.
 diff -u -r a/src/platform/file.cpp b/src/platform/file.cpp
 --- a/src/platform/file.cpp
 +++ b/src/platform/file.cpp

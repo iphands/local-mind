@@ -14,8 +14,9 @@
 #                    (the NFS copy; a local one: PACK=models.local/<pack> ./run-ink)
 #   MAX_CONTEXT      362144                                     --max-context (1024..1048576; the engine's own default is 8192)
 #   KV               fp16                                       --kv   (fp16 | fp8); 32 KiB a position, 16 KiB with fp8
-#   PARALLEL         1                                          --parallel (1..8); above 1 is not measured for this model
-#   SLOT_FULL_CONTEXT 1 (only when PARALLEL > 1)                --slot-full-context (each slot gets MAX_CONTEXT)
+#   PARALLEL         1                                          --parallel (1..8); above 1 is not measured here. The slots
+#                    share one KV pool and each can reach MAX_CONTEXT (EXTRA_ARGS=--no-kv-pool: a fixed cache per slot).
+#                    --slot-full-context and SLOT_FULL_CONTEXT went with Basalt 0.6.0 (SLOT_FULL_CONTEXT=0 is refused)
 #   VISION           dynamic                                    --vision   (off | dynamic); no video
 #   BUFFERED_IO      1                                          -e BASALT_BUFFERED_IO: 1 = the engine reads files through the
 #                    page cache (our patch 0001, Plan 12); 0 = upstream's O_DIRECT reads
@@ -63,7 +64,6 @@ PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-M
 MAX_CONTEXT=${MAX_CONTEXT:-362144}
 KV=${KV:-fp16}
 PARALLEL=${PARALLEL:-1}
-SLOT_FULL_CONTEXT=${SLOT_FULL_CONTEXT:-1}
 VISION=${VISION:-dynamic}
 BUFFERED_IO=${BUFFERED_IO:-1}
 PORT=${PORT:-8700}
@@ -82,7 +82,12 @@ fi
 [[ $KV == fp16 || $KV == fp8 ]] || die "KV must be fp16 or fp8 for Inkling 2 Mini, got '$KV'." \
                                        "  int8, q4_0 and k8v4 are Flash-Next's formats (./run)."
 [[ $PARALLEL =~ ^[1-8]$ ]] || die "PARALLEL must be 1..8, got '$PARALLEL'."
-[[ $SLOT_FULL_CONTEXT =~ ^[01]$ ]] || die "SLOT_FULL_CONTEXT must be 0 or 1, got '$SLOT_FULL_CONTEXT'."
+# Basalt 0.6.0 removed --slot-full-context and the per-slot split it switched off: every slot now gets
+# the whole MAX_CONTEXT. SLOT_FULL_CONTEXT=1 asked for exactly that and is accepted; anything else
+# asked for the split, which no flag can give any more.
+[[ ${SLOT_FULL_CONTEXT:-1} == 1 ]] \
+  || die "SLOT_FULL_CONTEXT='$SLOT_FULL_CONTEXT' cannot be honoured: Basalt 0.6.0 removed the per-slot split." \
+         "  every slot gets the whole MAX_CONTEXT now; unset the knob, and lower MAX_CONTEXT or PARALLEL if the KV cache does not fit."
 [[ $VISION == off || $VISION == dynamic ]] || die "VISION must be off or dynamic for Inkling 2 Mini, got '$VISION'."
 if ! [[ $PORT =~ ^[1-9][0-9]*$ ]] || (( PORT > 65535 )); then die "PORT must be 1..65535, got '$PORT'."; fi
 [[ -n $ALIAS ]] || die "ALIAS is empty: every request must name the served model."
@@ -155,12 +160,7 @@ serve_args+=(
 )
 slots="1 slot × $MAX_CONTEXT"
 if (( PARALLEL > 1 )); then
-  if [[ $SLOT_FULL_CONTEXT == 1 ]]; then
-    serve_args+=(--slot-full-context)
-    slots="$PARALLEL slots × $MAX_CONTEXT (slot-full-context)"
-  else
-    slots="$PARALLEL slots × $(( MAX_CONTEXT / PARALLEL )) (shared)"
-  fi
+  slots="$PARALLEL slots × up to $MAX_CONTEXT (one KV pool)"
 fi
 serve_args+=(--vision "$VISION")
 [[ -n $API_KEY ]] && serve_args+=(--api-key "$API_KEY")

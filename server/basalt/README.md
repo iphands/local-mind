@@ -9,17 +9,21 @@ Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-11-28):** built on Basalt v0.5.7 (`iphands/basalt-blackwell:cu1343-sm120-400b411`,
-Plan 15) with our buffered-io patch (§ *Build*), and the model-free gate passes on that image.
-**Inkling 2 Mini** (`./run-ink`, Plan 14) has served from it since 2026-11-25 (Plan 15 T2): every
-expert on the card, 1 slot × 362144, 248 requests finished in three days, prompts up to 197,253
-tokens. `./run`, `./run --single` and `./run-hy4` have not been booted on it. The v0.5.5 image
-(`cu1343-sm120-ff0b978`, Plan 13) is kept as the rollback:
-`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-ff0b978 ./run-ink`. On it `./run` booted on
-2026-11-21 from the NFS pack with buffered reads (Plan 13 T2: 68.4 GiB loaded in 149.7 s, 3 slots ×
-362144, a 108,314-token prompt read in 9.4 s) and `./run-ink` served 870 requests over three days
-(Plan 14 T4: 17.1 GiB loaded in 52.0 s). The image holds five models and this project has launchers
-for three. The last boots
+**Status (2026-11-28):** built on Basalt v0.6.0 (`iphands/basalt-blackwell:cu1343-sm120-111b050`,
+Plan 16) with our buffered-io patch, re-fitted for this release (§ *Build*); the model-free gate
+passes on that image. **Nothing has booted on it yet.** v0.6.0 removed `--slot-full-context`: the
+launchers no longer pass it, and every slot gets the whole `MAX_CONTEXT` without it. It also added
+a **request monitor** that is always on: the server keeps each model's last 100 prompts and replies
+and serves them at `/api/monitor` to anyone the port answers unless `API_KEY` is set (§ *Run*).
+The v0.5.7 image (`cu1343-sm120-400b411`, Plan 15) is kept as the rollback. It still needs the
+removed flag for more than one slot:
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 EXTRA_ARGS=--slot-full-context ./run`
+(`./run-ink` and `./run-hy4` at one slot need only the `IMAGE_OVERRIDE`). On that image
+**Inkling 2 Mini** (`./run-ink`, Plan 14) served from 2026-11-25 to 2026-11-28 (Plan 15 T2): every
+expert on the card, 1 slot × 362144, 248 requests finished, prompts up to 197,253 tokens. On the
+v0.5.5 image `./run` booted on 2026-11-21 from the NFS pack with buffered reads (Plan 13 T2: 68.4 GiB
+loaded in 149.7 s, 3 slots × 362144, a 108,314-token prompt read in 9.4 s). The image holds seven
+models and this project has launchers for three. The last boots
 recorded in both modes are the v0.2.1-era image's (`cu1343-sm120-dc047a7`, Plan 01, 2026-11-04, local pack):
 `./run` loaded in ~40 s, `./run --single` in ~34 s, a 63.29 GiB expert cache in VRAM; clients reach it
 as `cosmo-6000` on `cosmo.lan:8700`. The defaults are the owner's choices, not measured winners —
@@ -60,15 +64,15 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `400b411c` (the v0.5.7 tag's commit, pinned 2026-11-25; before that
-`ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
+`versions.env`: Basalt `111b050d` (the v0.6.0 tag's commit, pinned 2026-11-28; before that
+`400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
 ## Build
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-400b411 (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-111b050 (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -77,9 +81,11 @@ a dirty checkout. It also applies our local patches, `patches/*.patch`, inside t
 `ai.basalt.patches` label names each with its hash. One so far (Plan 12):
 `0001-buffered-io-switch.patch` — with `BASALT_BUFFERED_IO=1` in its environment the engine reads
 files through the OS cache instead of with `O_DIRECT`; without it, upstream's behaviour. The image
-built for the pin carries it (label `ai.basalt.patches=0001-buffered-io-switch.patch:a3553ec6bb8c`).
+built for the pin carries it (label `ai.basalt.patches=0001-buffered-io-switch.patch:9749aedd8f99`).
 A repin must show the patch still fits: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: …` or
-stops. The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
+stops. It stopped at v0.6.0, where upstream rewrote `DirectFile`'s open; the patch was re-fitted
+(Plan 16) and its hash changed with it. The configure line passes `-DBASALT_MODELS=all`, required
+from v0.6.0: every model upstream ships, seven today. The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
 `tools/`, `data/`, and a `.venv` with upstream's pinned server dependencies) because the binary takes
 the directory above its own `bin/` as its install root and runs the Python server from there.
 
@@ -91,7 +97,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-400b411` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-111b050` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a
@@ -114,7 +120,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 |---|---|---|
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt` | `serve <pack>`; its directory is mounted read-only at `/models` |
 | `PARALLEL` | `3`; `1` with `--single` | `--parallel` (1..8) |
-| `SLOT_FULL_CONTEXT` | `1` (only when `PARALLEL` > 1) | `--slot-full-context`: every slot gets `MAX_CONTEXT`, at N× the KV cache |
+| ~~`SLOT_FULL_CONTEXT`~~ | gone | Basalt 0.6.0 removed `--slot-full-context` and the per-slot split: every slot holds the whole `MAX_CONTEXT`, at N× the KV cache, with no flag. `SLOT_FULL_CONTEXT=0` is refused; `1` is accepted and does nothing |
 | `MAX_CONTEXT` | `362144` | `--max-context` |
 | `KV` | `int8` | `--kv` (`fp16`, `int8`, `q4_0`, `k8v4`) |
 | `PLE_IO` | `ram` | `--ple-io`: `ram` locks the 28.8 GB PLE n-gram table in RAM at boot (~27 GiB, held for the server's life); `direct` reads 16 random 4 KiB rows per prompt token from the pack |
@@ -123,7 +129,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 | `PORT` | `8700` | `--port`, published on `0.0.0.0` |
 | `ALIAS` | `cosmo-6000` | `--alias`: the one model name requests must use |
 | `ALLOWED_HOSTS` | `cosmo.lan` and `$(hostname)` | `--allowed-host` per name: Basalt refuses unknown `Host` names (IPs and `localhost` always pass) |
-| `API_KEY` | none | `--api-key`; without one Basalt warns that it is open to the network |
+| `API_KEY` | none | `--api-key`; without one Basalt warns that it is open to the network. **From v0.6.0 that includes reading:** the server's request monitor keeps each model's last 100 requests (prompt, reply, reasoning) in memory and serves them at `/api/monitor` (page `/api-monitor`) with this key as its only guard |
 | `NAME` | `basalt` | the container name |
 | `CACHE_DIR` | `storage/cache` | mounted at `~/.cache` (Basalt's engine log and disk-cached conversations) |
 | `EXTRA_ARGS` | none | appended last to the serve flags (last wins) |
@@ -152,8 +158,7 @@ because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, 
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run` |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`); `int8` is refused by the model |
-| `PARALLEL` | `1` | `--parallel` (1..8); upstream lists no parallel slots for Hy4-flash, so above 1 is unproven |
-| `SLOT_FULL_CONTEXT` | `1` (only when `PARALLEL` > 1) | `--slot-full-context` |
+| `PARALLEL` | `1` | `--parallel` (1..8); each slot holds the whole `MAX_CONTEXT`. Above 1 is unproven here |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 | `BUFFERED_IO` | `1` | as for `./run`; `./preload` takes the same knob and must be given the same value |
 
@@ -191,8 +196,7 @@ Mini's own. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `E
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, an incomplete file with both byte counts |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum; the engine's own default is 8192) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`): 32 KiB a position, 16 KiB with `fp8` |
-| `PARALLEL` | `1` | `--parallel` (1..8); upstream has not measured parallel slots for this model |
-| `SLOT_FULL_CONTEXT` | `1` (only when `PARALLEL` > 1) | `--slot-full-context` |
+| `PARALLEL` | `1` | `--parallel` (1..8; the engine takes up to 64 from v0.6.0). Above 1 the slots share one KV pool and each can reach `MAX_CONTEXT`; `EXTRA_ARGS=--no-kv-pool` gives each a fixed cache instead. Not measured here |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 
 The model runs on one card: about 16.3 GiB of weights, so on this one every expert should stay in
