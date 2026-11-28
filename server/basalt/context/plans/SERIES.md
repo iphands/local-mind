@@ -68,8 +68,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   (248 requests, the 0.5.5 pack loads); `./run` and `./run-hy4` have not been booted on it. Then T3.
 - **Plan 16** — Repin Basalt to v0.6.0: in progress, 2/4 tasks done (T1: `-DBASALT_MODELS=all`; T2: pin at
   `111b050`, the patch re-fitted (`9749aedd8f99`), launchers without `--slot-full-context`, image
-  `cu1343-sm120-111b050` built, gate 1–6 with 5b pass on it); **T3 is blocked on the owner**: nothing has
-  booted on the new image; `./run` first. Then T4, harvest and close.
+  `cu1343-sm120-111b050` built, gate 1–6 with 5b pass on it); **T3 is blocked on the owner**: the one boot
+  so far, `./run-ink` with the 0.5.5 pack, failed every request (v0.6.0 decodes NVFP4/MXFP8 experts only;
+  Plan 18). `./run` and `./run-hy4` have not been booted on it. Then T4, harvest and close.
 - **Plan 17** — Hy4-flash Engram table in RAM (`--ple-io ram` in `./run-hy4`): in progress, 1/3 tasks done
   (T1: `PLE_IO=ram` by default, gate steps 4 and 5b, README; the v0.6.0 engine's parser takes it for the
   real pack); **T2 is blocked on the owner**: `./run-hy4` from NFS with no `./preload`, then a prompt of

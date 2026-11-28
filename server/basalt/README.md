@@ -11,7 +11,11 @@ when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belo
 
 **Status (2026-11-28):** built on Basalt v0.6.0 (`iphands/basalt-blackwell:cu1343-sm120-111b050`,
 Plan 16) with our buffered-io patch, re-fitted for this release (§ *Build*); the model-free gate
-passes on that image. **Nothing has booted on it yet.** v0.6.0 removed `--slot-full-context`: the
+passes on that image. **One boot so far, and it failed** (2026-11-28): `./run-ink` with the Inkling pack
+in use since v0.5.5 (`…NVFP4-q8.basalt`) loads and then ends every request with `inkling2
+experts_gate_up: the experts' formats or shape`. v0.6.0's decode takes NVFP4 or MXFP8 experts only,
+and that pack stores layers 20–23 as Q8_0; it needs the MX8 pack (Plan 18) or the v0.5.7 image
+below. `./run` and `./run-hy4` have not been booted on it. v0.6.0 removed `--slot-full-context`: the
 launchers no longer pass it, and every slot gets the whole `MAX_CONTEXT` without it. It also added
 a **request monitor** that is always on: the server keeps each model's last 100 prompts and replies
 and serves them at `/api/monitor` to anyone the port answers unless `API_KEY` is set (§ *Run*).

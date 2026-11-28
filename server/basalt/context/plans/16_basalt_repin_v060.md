@@ -420,6 +420,10 @@ check the patch's files first. Carry the Follow-ups. Then `git mv` to `completed
 5. **Risk: a model behaves differently.** 78 files of Flash-Next's folder changed, 46 of Inkling's,
    and checkpoints moved to a shared pool (`--checkpoint-pool-mib`, 4,096 MiB of page-locked RAM
    held from start). *Mitigation*: T3's boots; the v0.5.7 image stays as the rollback.
+5a. **FOUND at T3 (2026-11-28): the Inkling pack in use does not run on v0.6.0.** It loads, then every
+   request fails in the new decode kernels, which take NVFP4 or MXFP8 experts and not the Q8_0 of
+   the 0.5.5 pack's layers 20–23 (tracker Evidence row 12). Not fixable inside this plan's scope
+   (the MX8 pack is Out): the rollback image serves the old pack, and Plan 18 covers the new one.
 6. **Risk: the image is published before it has booted.** As in Plans 13 and 15. *Mitigation*: the
    immutable tag names the commit; the moving tags are the owner's to move.
 7. **Risk: seven plans are open underneath this one** (08, 10, 11, 12, 13, 14, 15). *Mitigation*:
