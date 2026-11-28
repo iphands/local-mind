@@ -76,11 +76,6 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   (T1: `PLE_IO=ram` by default, gate steps 4 and 5b, README; the v0.6.0 engine's parser takes it for the
   real pack); **T2 is blocked on the owner**: `./run-hy4` from NFS with no `./preload`, then a prompt of
   14,150 tokens or more. Then T3.
-- **Plan 18** — Inkling 2 Mini on v0.6.0: in progress, 2/3 tasks done (T1: `./run-ink` reads the pack's
-  `experts.layout` and refuses the v0.5.5 pack on the pinned image; a note under `IMAGE_OVERRIDE`; T2:
-  `Inkling-2-Mini-NVFP4-MX8.basalt` is on noir, sha256 the card's, and is the default; the owner's
-  `./run-ink` on 2026-11-28 serves it on v0.6.0, the first seven requests all `end=stop`). T3, harvest
-  and close, is next and is the agent's.
 
 ## Plans <!-- hp:plans -->
 
@@ -105,7 +100,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 15 | Repin Basalt to v0.5.7 and rebuild the image | 13 (T1), 12 (T1), 14 (T1–T3) | in-progress | `ff0b978` → `400b411` (v0.5.7 tag commit, 251 commits and two releases on). `--gpu 0` is untouched by its multi-GPU break; the patch fits unchanged. Owner builds and boots. |
 | 16 | Repin Basalt to v0.6.0: the pin, the build flag, the patch and the slot flag | 15 (T1), 12 (T1), 11, 14 | in-progress | `400b411` → `111b050` (289 commits on). `-DBASALT_MODELS` is required, `--slot-full-context` is gone, `patches/0001` no longer fits. New: an always-on request monitor on the open port. |
 | 17 | Hy4-flash holds its Engram table in RAM: `--ple-io ram` in `./run-hy4` | 16 (T2's image), 11 | in-progress | The engine takes the flag for Hy4-flash from v0.6.0. `PLE_IO=ram` by default, as `./run` has it; one owner boot from NFS without `./preload` — the boot Plans 11 and 12 also wait on. |
-| 18 | Inkling 2 Mini on v0.6.0: refuse a pack its decode cannot run, then serve the MX8 pack | 16 (T2, T3's finding), 14 | in-progress | The 0.5.5 pack (Q8_0 experts in layers 20–23) loads on v0.6.0 and fails every request. A launcher check on the pack's `experts.layout`; then the owner's download of the MX8 pack and a boot. |
+| 18 | Inkling 2 Mini on v0.6.0: refuse a pack its decode cannot run, then serve the MX8 pack | 16 (T2, T3's finding), 14 | done | The 0.5.5 pack (Q8_0 experts in layers 20–23) loads on v0.6.0 and fails every request: `./run-ink` reads the pack's `experts.layout` and refuses it. The MX8 pack (sha256 the card's) is the default and served on v0.6.0 on 2026-11-28, first seven requests `end=stop`. → `completed/`. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -121,7 +116,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 13_basalt_repin_v055 ──(the pin at T1)── 15_basalt_repin_v057 ──(patches/0001 must fit; ./run-ink's gate checks)── 12_buffered_io_patch, 14_inkling_launcher
 15_basalt_repin_v057 ──(the pin at T1)── 16_basalt_repin_v060 ──(re-fits patches/0001; edits run, run-hy4, run-ink)── 12_buffered_io_patch, 11_hy4flash_launcher, 14_inkling_launcher
 16_basalt_repin_v060 ──(the v0.6.0 image: the first engine with --ple-io for Hy4-flash)── 17_hy4_ple_io_ram ──(edits run-hy4; its boot is theirs too)── 11_hy4flash_launcher, 12_buffered_io_patch
-16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── 18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
+16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── completed/18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
 *2026-11-16:* Plans 02 and 03 audited `dc047a7`; Plan 08 moved the pin, so both are abandoned and Plan 09

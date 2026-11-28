@@ -1,6 +1,6 @@
 # Plan 18 — Inkling 2 Mini on v0.6.0: refuse a pack its decode cannot run, then serve the MX8 pack
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-11-28
 > **Depends on**: Plan 16 T2 (the v0.6.0 pin and image) and its T3 finding; Plan 14 (`./run-ink`, its pack checks and gate assertions)
 > **Goal**: `./run-ink` on the pinned image either serves Inkling 2 Mini with requests answered or refuses before starting, with the reason and both ways out — never a server that loads and fails every request.
@@ -219,6 +219,6 @@ flags, not formats; what to read before a repin (`experts.layout` against the de
 
 - [x] T1: `./run-ink` on the old pack: refused for real, reported in a dry run, noted under `IMAGE_OVERRIDE`; a native-format pack and a pack with no layout pass; the full gate passes *(2026-11-28, tracker Evidence row 4)*
 - [x] T2: the MX8 pack's sha256 is the card's; it is the default; a boot with finished requests is recorded *(2026-11-28, tracker Evidence rows 5 and 6)*
-- [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
-- [ ] All: the project gate (Rule A) passes on the final commit
-- [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
+- [x] T3: each harvested fact is in the file the tracker names, re-read after writing *(2026-11-28, tracker Evidence row 7)*
+- [x] All: the project gate (Rule A) passes on the final commit *(run before the close commit; its lines are in that commit's body)*
+- [x] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

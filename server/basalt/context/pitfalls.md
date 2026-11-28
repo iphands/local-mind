@@ -53,6 +53,7 @@ reports green because the thing it checks was never reached, or was looking some
 | *A boot from the NFS copy crawls at 5–10 MB/s* | `O_DIRECT` × fragmented extents |
 | *Hy4-flash from the NFS pack answers a short prompt and stalls on a long one* | the Engram table is read per prompt token, with no RAM mode |
 | *A launcher flag passed gate step 5 and was refused at boot: engine flags are per model* | a name check against the whole binary |
+| *A pack loaded, the gate was green, and every request failed: a pack's expert formats are not a flag* | the parser never reads the weights; "loads" is not "serves" |
 | *Cross-repo git forensics: three commands that answer a different question than they look like* | `A..B`, `cherry` and the commit API across unrelated histories |
 | *Provenance that cannot contradict its own claim* | a line range as a version oracle; greps on invented identifiers |
 | *An apostrophe in a comment inside a single-quoted `awk '…'` body is still inside the quotes* | the one that failed closed |
@@ -679,6 +680,33 @@ checks only at load (a context past the pack's maximum) is still invisible to 5b
 **Grep:** `unknown argument` · `pack flags ok` · `pack_arch` · `gpu-plan`
 
 **Src:** `context/plans/11_hy4flash_launcher.md` § *Pre-Identified Bug/Issue*; `vendor/basalt/src/program/cli/arguments.cpp:125-133`, `serve/engine/vision.py:47-66` at `ad274aa`.
+
+## A pack loaded, the gate was green, and every request failed: a pack's expert formats are not a flag
+
+**Trap.** [OBSERVED 2026-11-28, Plan 16 T3] After the repin to v0.6.0 the owner's `./run-ink` loaded the
+pack in use since v0.5.5 (`loaded   17.1GiB 2.3s`), bound the port, and ended every request with
+`basalt: error: inkling2 experts_gate_up: the experts' formats or shape` (`s1 done  pp=19012/0c  tg=0
+end=error`); the server restarted the engine five times in 50 s, so a client saw a server that was up.
+The whole gate had passed on that pack, step 5b included (`pack flags ok (./run-ink: inkling2 takes
+--max-context 362144 --kv fp16)`): 5b runs the engine's argument parser and plan, which never read the
+experts. v0.6.0's decode takes Inkling's routed experts as NVFP4 or MXFP8 only, and that pack kept
+layers 20–23 as Q8_0. Upstream's release notes and guide said such a pack "loads" and runs "as before";
+that was true of the load, and the handoff before the build repeated it as an expectation.
+
+**Guard.** `./run-ink` reads the pack's own `experts.layout` (`pack_expert_types` in `lib/common.sh`)
+and refuses a format other than 40 or 46 on the pinned image; with `IMAGE_OVERRIDE` set it is a note.
+Gate step 4 holds that with synthetic packs, and its `ink-default` line fails if the default pack is one
+the engine cannot decode — shown failing once with the old pack as `PACK` (R5). The rule in the launcher
+is one engine's: **at every repin, read the decode kernels' format check for each served model at the
+new pin and set it beside each real pack's `experts.layout`**, and read "loads" in release notes as a
+claim about the load. A model-free gate cannot show that a request is answered; only a boot does, so a
+handoff says "unproven until a boot", never "should load".
+
+**Grep:** `formats or shape` · `experts.layout` · `pack_expert_types` · `cannot decode` · `end=error`
+
+**Src:** `context/plans/16_basalt_repin_v060_tracker.md` Evidence (the failed boot);
+`context/plans/completed/18_inkling_mx8_pack_tracker.md` Evidence;
+`vendor/basalt/src/models/inkling2/kernels/experts.cu:170-175` (`check_call`) at `111b050`.
 
 ## Cross-repo git forensics: three commands that answer a different question than they look like
 

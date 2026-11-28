@@ -328,6 +328,37 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
   section must be in noir's page cache.
   Src: `context/plans/11_hy4flash_launcher_tracker.md` Evidence.
 
+## Inkling 2 Mini packs: v0.6.0 decodes NVFP4 and MXFP8 experts only; the MX8 pack serves, the 0.5.5 pack needs an older image [SOURCE][LIVE 2026-11-28]
+
+- `[SOURCE]` At `111b050` (v0.6.0) the decode path's one caller of the routed experts
+  (`src/models/inkling2/session.cpp:1631`) goes through `check_call`
+  (`src/models/inkling2/kernels/experts.cu:170-175`): a layer's `gu_type` must be 40 (NVFP4) or 46
+  (MXFP8), with `d_type` and `up_type` equal to it (`kNvfp4 = 40, kMxfp8 = 46` in
+  `src/kernels/cuda/expert_tile.cuh:36`). Anything else throws `inkling2 experts_gate_up: the experts'
+  formats or shape` per request, after a clean load.
+- A pack states its experts' formats in its `experts.layout` section, text, one line a layer:
+  `layer gu_type d_type offset blob_bytes` (`pack_expert_types` in `lib/common.sh` prints the distinct
+  numbers).
+- The two packs, both in `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/`, read 2026-11-28:
+  - `Inkling-2-Mini-NVFP4-MX8.basalt` — 19,606,374,189 bytes, sha256
+    `28ec70723feaa037942a02f55b9d5e898276f3e62a3b1fa083745f932a041b99` (the model card's; hashed on
+    noir by the owner and through the mount by the agent). Layers 0–19 `40 40`, 20–23 `46 46`.
+    `./run-ink`'s default. The card says Basalt "0.5.6+" `[DOC]`.
+  - `Inkling-2-Mini-NVFP4-q8.basalt` — 19,734,300,551 bytes, sha256 `f7b4e5f8…3787`. Layers 0–19
+    `40 40`, 20–23 `8 8` (Q8_0). **No longer published**: the repository lists the MX8 file only.
+- Which engine serves which `[LIVE]`: the q8 pack on v0.5.5 (870 requests, Plan 14 T4) and v0.5.7
+  (248 requests, Plan 15 T2); **not** on v0.6.0 (2026-11-28 13:07 PST, every request `end=error`). The
+  MX8 pack on v0.6.0: the owner's `./run-ink`, 2026-11-28 15:21 PST, `loaded   17.0GiB 4.5s
+  cuda0=16.0GiB ram=1.0GiB` (the pack already in cosmo's page cache), `KV pool: 67980 MiB, 362144
+  positions across the 1 slot`, `69780 MiB of VRAM free with everything loaded`; the first seven
+  requests all `end=stop`, prompts up to 25,028 tokens, replies of 136 to 1,584 tokens at 293 to 358
+  tok/s. Seven short replies in a minute and a half: a boot that works, not a speed. The MX8 pack on
+  an image before v0.6.0 is not tested here.
+- Means: on the pinned image `./run-ink` refuses the q8 pack; to serve it,
+  `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 ./run-ink <the q8 pack>`.
+  Src: `context/plans/16_basalt_repin_v060_tracker.md` Evidence;
+  `context/plans/completed/18_inkling_mx8_pack_tracker.md` Evidence.
+
 ## Open Questions
 
 - ~~Does an NVFP4 Flash-Next pack fit entirely in 96 GiB VRAM, or which share lands in RAM, and
