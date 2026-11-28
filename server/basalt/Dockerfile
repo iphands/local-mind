@@ -46,10 +46,14 @@ RUN --mount=type=bind,from=patches,target=/patches \
 
 # CMAKE_CUDA_ARCHITECTURES is left to upstream's default (120): the only arch Basalt tests. The CPU
 # ISA rungs (AVX2 / AVX-VNNI / AVX-512) are compiled per file and picked at run time, so no -march.
+# BASALT_MODELS=all: every model upstream ships, which is what this image has always held. The word
+# was the default through v0.5.7 and is required from v0.6.0 (a configure without it stops). A list
+# of the served models ("qwen4exp;hy4flash;inkling2") would build less; that is an owner decision.
 ARG JOBS=16
 RUN cmake -S /opt/basalt -B /opt/basalt/build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_TESTING=OFF \
+        -DBASALT_MODELS=all \
     && cmake --build /opt/basalt/build --parallel "${JOBS}" \
     && ls -l /opt/basalt/bin
 

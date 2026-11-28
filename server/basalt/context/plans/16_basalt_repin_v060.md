@@ -431,7 +431,7 @@ check the patch's files first. Carry the Follow-ups. Then `git mv` to `completed
 
 ## Verification Checklist
 
-- [ ] T1: the Dockerfile lint and the full gate pass at the old pin with `-DBASALT_MODELS=all` in the configure line
+- [x] T1: the Dockerfile lint and the full gate pass at the old pin with `-DBASALT_MODELS=all` in the configure line *(2026-11-28, tracker Evidence row 5)*
 - [ ] T2: `image_for_pin` prints a tag whose `ai.basalt.ref` label is `111b050dac1f1ab2c561b57815cfb6791e0ab31f` and whose `ai.basalt.patches` label carries the re-fitted patch's hash; no launcher's dry run prints `--slot-full-context`; `SLOT_FULL_CONTEXT=0` is refused; gate steps 5, 5b and 6 pass on the image; both step 5 controls fire
 - [ ] T3: each boot's container names the `111b050` image and the pack; the patch's line is in the engine log; finished requests from each launcher are recorded, or its row says `skipped` and why
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing
