@@ -11,13 +11,14 @@ when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belo
 
 **Status (2026-11-28):** built on Basalt v0.6.0 (`iphands/basalt-blackwell:cu1343-sm120-111b050`,
 Plan 16) with our buffered-io patch, re-fitted for this release (§ *Build*); the model-free gate
-passes on that image. **One boot so far, and it failed** (2026-11-28): `./run-ink` with the Inkling pack
-in use since v0.5.5 (`…NVFP4-q8.basalt`) loads and then ends every request with `inkling2
+passes on that image. **Inkling 2 Mini serves on it** (`./run-ink`, 2026-11-28, Plan 18): upstream's
+current pack (`…NVFP4-MX8.basalt`, the default) loaded in 4.5 s and the first seven requests all
+finished, prompts up to 25,028 tokens, replies at 293 to 358 tok/s. The boot before it failed:
+the pack in use since v0.5.5 (`…NVFP4-q8.basalt`) loads and then ends every request with `inkling2
 experts_gate_up: the experts' formats or shape`. v0.6.0's decode takes NVFP4 or MXFP8 experts only,
 and that pack stores layers 20–23 as Q8_0; `./run-ink` now refuses that pack on this image instead
-of starting. Upstream's current pack (`…NVFP4-MX8.basalt`, MXFP8 in those layers) is on disk since
-2026-11-28, its sha256 the model card's, and is `./run-ink`'s default (Plan 18); **it has not been
-booted yet**. `./run` and `./run-hy4` have not been booted on this image either. v0.6.0 removed `--slot-full-context`: the
+of starting. The MX8 pack has MXFP8 in those layers; its sha256 is the model card's.
+**`./run` and `./run-hy4` have not been booted on this image.** v0.6.0 removed `--slot-full-context`: the
 launchers no longer pass it, and every slot gets the whole `MAX_CONTEXT` without it. It also added
 a **request monitor** that is always on: the server keeps each model's last 100 prompts and replies
 and serves them at `/api/monitor` to anyone the port answers unless `API_KEY` is set (§ *Run*).
