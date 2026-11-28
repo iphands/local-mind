@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `17`.** <!-- hp:next-free -->
+**Next free plan number: `18`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -70,6 +70,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   `111b050`, the patch re-fitted (`9749aedd8f99`), launchers without `--slot-full-context`, image
   `cu1343-sm120-111b050` built, gate 1–6 with 5b pass on it); **T3 is blocked on the owner**: nothing has
   booted on the new image; `./run` first. Then T4, harvest and close.
+- **Plan 17** — Hy4-flash Engram table in RAM (`--ple-io ram` in `./run-hy4`): in progress, 0/3 tasks done;
+  next **T1** (the `PLE_IO` knob, gate steps 4 and 5b, README), then **T2**, the owner's boot from NFS
+  with no `./preload` and a long prompt, then T3.
 
 ## Plans <!-- hp:plans -->
 
@@ -93,6 +96,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 14 | Inkling 2 Mini launcher: `./run-ink` | 13 (T1's image), 11 | in-progress | Third launcher, for the model v0.5.5 added: `--kv fp16`, no table flags; refuses a pack still downloading. Gate step 4 on synthetic packs until the real one lands; one owner boot. |
 | 15 | Repin Basalt to v0.5.7 and rebuild the image | 13 (T1), 12 (T1), 14 (T1–T3) | in-progress | `ff0b978` → `400b411` (v0.5.7 tag commit, 251 commits and two releases on). `--gpu 0` is untouched by its multi-GPU break; the patch fits unchanged. Owner builds and boots. |
 | 16 | Repin Basalt to v0.6.0: the pin, the build flag, the patch and the slot flag | 15 (T1), 12 (T1), 11, 14 | in-progress | `400b411` → `111b050` (289 commits on). `-DBASALT_MODELS` is required, `--slot-full-context` is gone, `patches/0001` no longer fits. New: an always-on request monitor on the open port. |
+| 17 | Hy4-flash holds its Engram table in RAM: `--ple-io ram` in `./run-hy4` | 16 (T2's image), 11 | in-progress | The engine takes the flag for Hy4-flash from v0.6.0. `PLE_IO=ram` by default, as `./run` has it; one owner boot from NFS without `./preload` — the boot Plans 11 and 12 also wait on. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -107,6 +111,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 13_basalt_repin_v055 ──(the v0.5.5 image, the first with inkling2)── 14_inkling_launcher ──(shaped after)── 11_hy4flash_launcher
 13_basalt_repin_v055 ──(the pin at T1)── 15_basalt_repin_v057 ──(patches/0001 must fit; ./run-ink's gate checks)── 12_buffered_io_patch, 14_inkling_launcher
 15_basalt_repin_v057 ──(the pin at T1)── 16_basalt_repin_v060 ──(re-fits patches/0001; edits run, run-hy4, run-ink)── 12_buffered_io_patch, 11_hy4flash_launcher, 14_inkling_launcher
+16_basalt_repin_v060 ──(the v0.6.0 image: the first engine with --ple-io for Hy4-flash)── 17_hy4_ple_io_ram ──(edits run-hy4; its boot is theirs too)── 11_hy4flash_launcher, 12_buffered_io_patch
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
 *2026-11-16:* Plans 02 and 03 audited `dc047a7`; Plan 08 moved the pin, so both are abandoned and Plan 09
@@ -153,6 +158,10 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **17 — Engram table in RAM** (owner request, 2026-11-28: "Yes add --ple-io ram to ./run-hy4"). Plan 11's
+  boot stalled because Hy4-flash could only read its 59 GiB table row by row from the pack; Plan 12's patch
+  and `./preload` worked around that through page caches. v0.6.0 gives the model the flag Flash-Next always
+  had. A launcher default is a plan by `RULES.md`'s first table; it needs Plan 16's image and one boot.
 - **16 — Repin to v0.6.0** (owner request, 2026-11-28: "repin to 0.6.0"). Upstream released 0.6.0 that day:
   two more models, Inkling 2 Mini at 64 slots on a shared KV pool, Arm64. Not a pin-only repin: the
   configure now requires `-DBASALT_MODELS`, `--slot-full-context` is removed (for our two models without a
