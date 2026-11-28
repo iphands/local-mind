@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `16`.** <!-- hp:next-free -->
+**Next free plan number: `17`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -66,6 +66,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   image `cu1343-sm120-400b411` built with the buffered-io patch, gate 1–6 with 5b pass on it); **T2 is
   one-third recorded and blocked on the owner**: `./run-ink` has served on the new image since 2026-11-25
   (248 requests, the 0.5.5 pack loads); `./run` and `./run-hy4` have not been booted on it. Then T3.
+- **Plan 16** — Repin Basalt to v0.6.0: in progress, 0/4 tasks done; next **T1** (`-DBASALT_MODELS=all` in
+  the `Dockerfile`), then **T2**: the pin, the re-fitted patch and launchers without `--slot-full-context`,
+  dirty together until the **owner's `./build`**. Then T3, the owner's boots, and T4.
 
 ## Plans <!-- hp:plans -->
 
@@ -88,6 +91,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 13 | Repin Basalt to v0.5.5 and rebuild the image | 10 (T1), 12 (T1) | in-progress | `ad274aa` → `ff0b978` (v0.5.5 tag commit, 177 commits on; a fifth model, Inkling 2 Mini). The patch fits unchanged. Owner builds and boots. |
 | 14 | Inkling 2 Mini launcher: `./run-ink` | 13 (T1's image), 11 | in-progress | Third launcher, for the model v0.5.5 added: `--kv fp16`, no table flags; refuses a pack still downloading. Gate step 4 on synthetic packs until the real one lands; one owner boot. |
 | 15 | Repin Basalt to v0.5.7 and rebuild the image | 13 (T1), 12 (T1), 14 (T1–T3) | in-progress | `ff0b978` → `400b411` (v0.5.7 tag commit, 251 commits and two releases on). `--gpu 0` is untouched by its multi-GPU break; the patch fits unchanged. Owner builds and boots. |
+| 16 | Repin Basalt to v0.6.0: the pin, the build flag, the patch and the slot flag | 15 (T1), 12 (T1), 11, 14 | in-progress | `400b411` → `111b050` (289 commits on). `-DBASALT_MODELS` is required, `--slot-full-context` is gone, `patches/0001` no longer fits. New: an always-on request monitor on the open port. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -101,6 +105,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 10_basalt_repin_v050 ──(the pin at T1)── 13_basalt_repin_v055 ──(patches/0001 must fit the new pin)── 12_buffered_io_patch
 13_basalt_repin_v055 ──(the v0.5.5 image, the first with inkling2)── 14_inkling_launcher ──(shaped after)── 11_hy4flash_launcher
 13_basalt_repin_v055 ──(the pin at T1)── 15_basalt_repin_v057 ──(patches/0001 must fit; ./run-ink's gate checks)── 12_buffered_io_patch, 14_inkling_launcher
+15_basalt_repin_v057 ──(the pin at T1)── 16_basalt_repin_v060 ──(re-fits patches/0001; edits run, run-hy4, run-ink)── 12_buffered_io_patch, 11_hy4flash_launcher, 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
 *2026-11-16:* Plans 02 and 03 audited `dc047a7`; Plan 08 moved the pin, so both are abandoned and Plan 09
@@ -147,6 +152,11 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **16 — Repin to v0.6.0** (owner request, 2026-11-28: "repin to 0.6.0"). Upstream released 0.6.0 that day:
+  two more models, Inkling 2 Mini at 64 slots on a shared KV pool, Arm64. Not a pin-only repin: the
+  configure now requires `-DBASALT_MODELS`, `--slot-full-context` is removed (for our two models without a
+  pool its behaviour is now the only one), and upstream rewrote the `DirectFile` open our patch edits. One
+  plan because none of the four changes passes the gate without the others.
 - **15 — Repin to v0.5.7** (owner request, 2026-11-25: "0.5.5 has been working well lets repin to 0.5.7").
   Upstream released 0.5.6 and 0.5.7 on 2026-11-23: slot batching on every model, faster Inkling prompts, a
   Hy4-flash output fix, then three settings (`gpu`, `gpu-mode`, `gpu-share`) that replace each model's
