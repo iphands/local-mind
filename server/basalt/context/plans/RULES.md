@@ -484,15 +484,18 @@ y=$(DRY_RUN=1 ./run "$h4" 2>&1) && echo 'FAIL(dry:run-arch) took a Hy4-flash pac
 [[ $y == *'./run-hy4 instead'* ]] || echo 'FAIL(dry:run-arch) no ./run-hy4 pointer'
 # ./run-ink: Inkling 2 Mini's flags, none of the others', only an inkling2 pack, and only a whole one
 ikd=$(mktemp -d)
-mkpack() {   # mkpack <file> <architecture> <bytes the header claims beyond the file's real length>
+mkpack() {   # mkpack <file> <architecture> <bytes the header claims beyond the file's real length> [experts.layout text]
   python3 -c '
 import struct, sys
 path, arch, extra = sys.argv[1], sys.argv[2], int(sys.argv[3])
+layout = sys.argv[4].encode() if len(sys.argv) > 4 else b""
 meta = ("{\"gguf_kv\": {\"general.architecture\": \"%s\"}}" % arch).encode()
-off = 64 + 128
-head = struct.pack("<8sIIQ40s", b"BASALTMF", 2, 1, off + len(meta) + extra, b"")
-entry = struct.pack("<64sQQ32s16s", b"meta", off, len(meta), b"", b"")
-open(path, "wb").write(head + entry + meta)' "$@"
+n = 2 if layout else 1
+off = 64 + 128 * n
+head = struct.pack("<8sIIQ40s", b"BASALTMF", 2, n, off + len(layout) + len(meta) + extra, b"")
+entry = struct.pack("<64sQQ32s16s", b"experts.layout", off, len(layout), b"", b"") if layout else b""
+entry += struct.pack("<64sQQ32s16s", b"meta", off + len(layout), len(meta), b"", b"")
+open(path, "wb").write(head + entry + layout + meta)' "$@"
 }
 mkpack "$ikd/Fake-Inkling.basalt" inkling2 0; mkpack "$ikd/Cut-Short.basalt" inkling2 1048576
 ik=$(DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)
@@ -508,6 +511,17 @@ x=$(DRY_RUN=1 ./run-ink "$fn" 2>&1) && echo 'FAIL(dry:ink-arch) took a Flash-Nex
 x=$(DRY_RUN=1 ./run-ink "$h4" 2>&1) && echo 'FAIL(dry:ink-arch) took a Hy4-flash pack'
 [[ $x == *'./run-hy4 instead'* ]] || echo 'FAIL(dry:ink-arch) no ./run-hy4 pointer'
 KV=int8 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-kv) took KV=int8'
+# a pack whose experts the pinned engine cannot decode (Plan 18; Basalt 0.6.0 on takes ggml types 40 and
+# 46): with no IMAGE_OVERRIDE a dry run reports it (a real run refuses); with one — this step exports
+# it — a note and the run goes on; a pack of native formats, or one with no layout section, says nothing
+mkpack "$ikd/Old-Form.basalt" inkling2 0 $'# experts v6\n0 40 40 0 16\n1 8 8 16 16\n'
+mkpack "$ikd/Native.basalt" inkling2 0 $'# experts v6\n0 40 40 0 16\n1 46 46 16 16\n'
+x=$(DRY_RUN=1 ./run-ink "$ikd/Old-Form.basalt" 2>&1) || echo 'FAIL(dry:ink-form) refused under IMAGE_OVERRIDE'
+[[ $x == *'== note:'*'format 8'*'cannot decode'* ]] || echo 'FAIL(dry:ink-form) no note under IMAGE_OVERRIDE'
+x=$(IMAGE_OVERRIDE='' DRY_RUN=1 ./run-ink "$ikd/Old-Form.basalt" 2>&1)
+[[ $x == *'a real run would refuse'*'format 8'*'cannot decode'* ]] || echo 'FAIL(dry:ink-form) the dry run does not report the format'
+x=$(IMAGE_OVERRIDE='' DRY_RUN=1 ./run-ink "$ikd/Native.basalt" 2>&1); [[ $x == *'cannot decode'* ]] && echo 'FAIL(dry:ink-form) fired on NVFP4 and MXFP8'
+[[ $ik == *'cannot decode'* ]] && echo 'FAIL(dry:ink-form) fired on a pack with no layout section'
 MAX_CONTEXT=1048577 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-ctx) took MAX_CONTEXT=1048577'
 k=$(API_KEY=k3y DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:ink-api-key) printed'
 o=$(BUFFERED_IO=0 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)

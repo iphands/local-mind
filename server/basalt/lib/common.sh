@@ -191,6 +191,22 @@ pack_arch() {
   return 0
 }
 
+# Print the distinct expert formats a pack's "experts.layout" section lists — ggml type numbers, one
+# per line, sorted (40 = NVFP4, 46 = MXFP8, 8 = Q8_0) — or nothing when the pack has no such section
+# or it cannot be read. The section is a few hundred bytes of text: a "#" header, then one line per
+# layer, "layer gu_type d_type offset blob_bytes". It never fails its caller.
+pack_expert_types() {
+  local p=${1:?pack_expert_types needs a path} name off size
+  while IFS=$'\t' read -r name off size; do
+    [[ $name == experts.layout ]] || continue
+    (( size <= 1048576 )) || return 0              # one short line per layer; a wild size is a damaged table
+    dd if="$p" bs=1M iflag=skip_bytes,count_bytes skip="$off" count="$size" 2>/dev/null \
+      | LC_ALL=C awk '!/^#/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { print $2; print $3 }' | sort -un || true
+    return 0
+  done < <(pack_sections "$p")
+  return 0
+}
+
 # Print an image's ai.basalt.patches label ("<file>:<hash> …", or "none"); nothing when the image or
 # the label is absent (every image built before Plan 12). It never fails its caller.
 image_patches() {

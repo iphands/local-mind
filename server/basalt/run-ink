@@ -124,6 +124,28 @@ case $arch in
   *) die "$PACK is not an Inkling 2 Mini pack (architecture '${arch:-unreadable}', want inkling2)." \
          "  ./run-ink passes Inkling 2 Mini's flags only." ;;
 esac
+# The pinned engine (Basalt 0.6.0 on) decodes Inkling 2 Mini's routed experts only as NVFP4 (ggml
+# type 40) or MXFP8 (46): vendor/basalt/src/models/inkling2/kernels/experts.cu, check_call. A pack
+# with any other format in its experts.layout — the v0.5.5 pack keeps layers 20-23 as Q8_0 (8) —
+# loads, binds the port and then fails every request with "experts_gate_up: the experts' formats or
+# shape" (2026-11-28, Plan 18). An older image decodes it, and IMAGE_OVERRIDE is how one is asked
+# for: then this is a note (printed below), not a refusal. A dry run reports and goes on.
+odd_types=$(pack_expert_types "$PACK" | grep -vxE '40|46' | tr '\n' ' ') || true
+odd_types=${odd_types% }
+if [[ -n $odd_types && -z ${IMAGE_OVERRIDE:-} ]]; then
+  why="this pack's experts include format $odd_types, which the pinned engine cannot decode"
+  if [[ $DRY_RUN == 1 ]]; then
+    echo "== (DRY_RUN) a real run would refuse: $why (it takes 40 = NVFP4 and 46 = MXFP8)"
+  else
+    die "$PACK: $why." \
+        "  (ggml type numbers from its experts.layout; Basalt 0.6.0 on takes 40 = NVFP4 and 46 = MXFP8." \
+        "   Type 8 is Q8_0, the v0.5.5 pack's layers 20-23. It would load, then fail every request.)" \
+        "  get the current pack, where the packs are kept:" \
+        "    hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt --local-dir ." \
+        "  then PACK=<its path> ./run-ink — or serve this pack on an image older than Basalt 0.6.0:" \
+        "    IMAGE_OVERRIDE=$IMAGE:cu1343-sm120-400b411 ./run-ink"
+  fi
+fi
 pack_real=$(realpath -e -- "$PACK")
 pack_dir=$(dirname -- "$pack_real")
 pack_file=$(basename -- "$pack_real")
@@ -197,6 +219,10 @@ if [[ $BUFFERED_IO == 1 && $(image_patches "$RUN_IMAGE") != *buffered-io* ]]; th
 fi
 echo "== image: $RUN_IMAGE"
 echo "== pack:  $pack_real ($pack_bytes bytes, $(( pack_bytes / 1073741824 )) GiB)"
+if [[ -n $odd_types && -n ${IMAGE_OVERRIDE:-} ]]; then
+  echo "== note:  this pack's experts include format $odd_types, which Basalt 0.6.0 and later cannot decode (it"
+  echo "==        would load, then fail every request). IMAGE_OVERRIDE is set: an image older than 0.6.0 is assumed."
+fi
 echo "== mode:  $slots, kv=$KV, vision=$VISION, io=$io, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
 echo "== cache: $CACHE_DIR"
 printf '%q ' "${shown[@]}"

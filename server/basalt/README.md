@@ -15,7 +15,8 @@ passes on that image. **One boot so far, and it failed** (2026-11-28): `./run-in
 in use since v0.5.5 (`…NVFP4-q8.basalt`) loads and then ends every request with `inkling2
 experts_gate_up: the experts' formats or shape`. v0.6.0's decode takes NVFP4 or MXFP8 experts only,
 and that pack stores layers 20–23 as Q8_0; it needs the MX8 pack (Plan 18) or the v0.5.7 image
-below. `./run` and `./run-hy4` have not been booted on it. v0.6.0 removed `--slot-full-context`: the
+below; `./run-ink` now refuses that pack on this image instead of starting. `./run` and `./run-hy4`
+have not been booted on it. v0.6.0 removed `--slot-full-context`: the
 launchers no longer pass it, and every slot gets the whole `MAX_CONTEXT` without it. It also added
 a **request monitor** that is always on: the server keeps each model's last 100 prompts and replies
 and serves them at `/api/monitor` to anyone the port answers unless `API_KEY` is set (§ *Run*).
@@ -61,10 +62,16 @@ a local copy of the pack (below); no boot from one is recorded yet.
   does not). For `PLE_IO=direct`: serve from local NVMe
   (`PACK=models.local/Hy4-flash-NVFP4.basalt ./run-hy4`), or run `./preload` first (below), which
   reads the pack's `engram` section once so noir caches it.
-- For `./run-ink`, the Inkling 2 Mini pack (19.7 GB, one file, from
-  `huggingface.co/jesdga/Inkling-2-Mini-Basalt`; sha256 `f7b4e5f8…3787` on its model card). It
-  defaults to `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt`. The model
-  has no n-gram table, so nothing here needs `./preload`. `./run-ink` refuses a pack that is shorter
+- For `./run-ink`, an Inkling 2 Mini pack whose routed experts are all NVFP4 or MXFP8 — upstream's
+  current one is `Inkling-2-Mini-NVFP4-MX8.basalt` (19,606,374,189 bytes, sha256 `28ec7072…1b99` on
+  its model card): `hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt
+  --local-dir .` where the packs are kept. **It is not downloaded yet, and the default is still the
+  v0.5.5 pack**, `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt`
+  (19.7 GB, sha256 `f7b4e5f8…3787`), which keeps layers 20–23 as Q8_0. Basalt 0.6.0 loads that pack
+  and then fails every request, so `./run-ink` reads the pack's `experts.layout` and refuses it on
+  the pinned image, with this download line and the rollback (`IMAGE_OVERRIDE=…-400b411 ./run-ink`,
+  which serves it with a note). Plan 18 switches the default once the new pack is on disk. The model
+  has no n-gram table, so nothing here needs `./preload`. `./run-ink` also refuses a pack that is shorter
   than its own header says (a download still running under the final name); a downloader that
   writes a full-size temp file and renames it at the end is simply "pack not found" until then.
 - Nothing else on `:8700`: stop `vllm` (`../vllmcustom`), `../ninfer` or `../ignis` first.
