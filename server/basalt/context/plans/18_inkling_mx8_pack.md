@@ -218,7 +218,7 @@ flags, not formats; what to read before a repin (`experts.layout` against the de
 ## Verification Checklist
 
 - [x] T1: `./run-ink` on the old pack: refused for real, reported in a dry run, noted under `IMAGE_OVERRIDE`; a native-format pack and a pack with no layout pass; the full gate passes *(2026-11-28, tracker Evidence row 4)*
-- [ ] T2: the MX8 pack's sha256 is the card's; it is the default; a boot with finished requests is recorded
+- [ ] T2: the MX8 pack's sha256 is the card's; it is the default; a boot with finished requests is recorded *(2026-11-28: the hash and the default are done, tracker Evidence row 5; the boot is not)*
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: the project gate (Rule A) passes on the final commit
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

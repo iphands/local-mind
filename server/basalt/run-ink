@@ -6,11 +6,11 @@
 #
 # Inkling 2 Mini (Thinking Machines Lab, architecture inkling2, Basalt 0.5.5 or later) is neither
 # Flash-Next nor Hy4-flash: it has no n-gram table and no --ple-io, its KV formats are fp16 and fp8,
-# it runs on one card, and upstream has not measured parallel slots for it. Its pack is one 19.7 GB
+# it runs on one card, and upstream has not measured parallel slots for it. Its pack is one 19.6 GB
 # file. Flash-Next packs: ./run. Hy4-flash packs: ./run-hy4.
 #
 # Knobs (env)        default                                    Basalt setting
-#   PACK / $1        /mnt/noir/…/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt   serve <pack> (its dir mounted :ro at /models)
+#   PACK / $1        /mnt/noir/…/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt  serve <pack> (its dir mounted :ro at /models)
 #                    (the NFS copy; a local one: PACK=models.local/<pack> ./run-ink)
 #   MAX_CONTEXT      362144                                     --max-context (1024..1048576; the engine's own default is 8192)
 #   KV               fp16                                       --kv   (fp16 | fp8); 32 KiB a position, 16 KiB with fp8
@@ -60,7 +60,7 @@ for a in "$@"; do
 done
 
 DRY_RUN=${DRY_RUN:-0}
-PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt}}
+PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt}}
 MAX_CONTEXT=${MAX_CONTEXT:-362144}
 KV=${KV:-fp16}
 PARALLEL=${PARALLEL:-1}
@@ -140,10 +140,11 @@ if [[ -n $odd_types && -z ${IMAGE_OVERRIDE:-} ]]; then
     die "$PACK: $why." \
         "  (ggml type numbers from its experts.layout; Basalt 0.6.0 on takes 40 = NVFP4 and 46 = MXFP8." \
         "   Type 8 is Q8_0, the v0.5.5 pack's layers 20-23. It would load, then fail every request.)" \
-        "  get the current pack, where the packs are kept:" \
+        "  serve the current pack instead; it is this launcher's default (./run-ink with no pack named)." \
+        "  If it is not on disk, fetch it where the packs are kept:" \
         "    hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt --local-dir ." \
-        "  then PACK=<its path> ./run-ink — or serve this pack on an image older than Basalt 0.6.0:" \
-        "    IMAGE_OVERRIDE=$IMAGE:cu1343-sm120-400b411 ./run-ink"
+        "  or serve this pack on an image older than Basalt 0.6.0:" \
+        "    IMAGE_OVERRIDE=$IMAGE:cu1343-sm120-400b411 ./run-ink $PACK"
   fi
 fi
 pack_real=$(realpath -e -- "$PACK")

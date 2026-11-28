@@ -14,16 +14,20 @@ Plan 16) with our buffered-io patch, re-fitted for this release (§ *Build*); th
 passes on that image. **One boot so far, and it failed** (2026-11-28): `./run-ink` with the Inkling pack
 in use since v0.5.5 (`…NVFP4-q8.basalt`) loads and then ends every request with `inkling2
 experts_gate_up: the experts' formats or shape`. v0.6.0's decode takes NVFP4 or MXFP8 experts only,
-and that pack stores layers 20–23 as Q8_0; it needs the MX8 pack (Plan 18) or the v0.5.7 image
-below; `./run-ink` now refuses that pack on this image instead of starting. `./run` and `./run-hy4`
-have not been booted on it. v0.6.0 removed `--slot-full-context`: the
+and that pack stores layers 20–23 as Q8_0; `./run-ink` now refuses that pack on this image instead
+of starting. Upstream's current pack (`…NVFP4-MX8.basalt`, MXFP8 in those layers) is on disk since
+2026-11-28, its sha256 the model card's, and is `./run-ink`'s default (Plan 18); **it has not been
+booted yet**. `./run` and `./run-hy4` have not been booted on this image either. v0.6.0 removed `--slot-full-context`: the
 launchers no longer pass it, and every slot gets the whole `MAX_CONTEXT` without it. It also added
 a **request monitor** that is always on: the server keeps each model's last 100 prompts and replies
 and serves them at `/api/monitor` to anyone the port answers unless `API_KEY` is set (§ *Run*).
 The v0.5.7 image (`cu1343-sm120-400b411`, Plan 15) is kept as the rollback. It still needs the
 removed flag for more than one slot:
 `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 EXTRA_ARGS=--slot-full-context ./run`
-(`./run-ink` and `./run-hy4` at one slot need only the `IMAGE_OVERRIDE`). On that image
+(`./run-hy4` at one slot needs the `IMAGE_OVERRIDE` and `PLE_IO=direct`; for Inkling the
+proven pair is that image with the old pack:
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 ./run-ink /mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt`).
+On that image
 **Inkling 2 Mini** (`./run-ink`, Plan 14) served from 2026-11-25 to 2026-11-28 (Plan 15 T2): every
 expert on the card, 1 slot × 362144, 248 requests finished, prompts up to 197,253 tokens. On the
 v0.5.5 image `./run` booted on 2026-11-21 from the NFS pack with buffered reads (Plan 13 T2: 68.4 GiB
@@ -62,15 +66,15 @@ a local copy of the pack (below); no boot from one is recorded yet.
   does not). For `PLE_IO=direct`: serve from local NVMe
   (`PACK=models.local/Hy4-flash-NVFP4.basalt ./run-hy4`), or run `./preload` first (below), which
   reads the pack's `engram` section once so noir caches it.
-- For `./run-ink`, an Inkling 2 Mini pack whose routed experts are all NVFP4 or MXFP8 — upstream's
-  current one is `Inkling-2-Mini-NVFP4-MX8.basalt` (19,606,374,189 bytes, sha256 `28ec7072…1b99` on
-  its model card): `hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt
-  --local-dir .` where the packs are kept. **It is not downloaded yet, and the default is still the
-  v0.5.5 pack**, `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt`
-  (19.7 GB, sha256 `f7b4e5f8…3787`), which keeps layers 20–23 as Q8_0. Basalt 0.6.0 loads that pack
-  and then fails every request, so `./run-ink` reads the pack's `experts.layout` and refuses it on
-  the pinned image, with this download line and the rollback (`IMAGE_OVERRIDE=…-400b411 ./run-ink`,
-  which serves it with a note). Plan 18 switches the default once the new pack is on disk. The model
+- For `./run-ink`, an Inkling 2 Mini pack whose routed experts are all NVFP4 or MXFP8. The default
+  is upstream's current one,
+  `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` (19,606,374,189
+  bytes, sha256 `28ec7072…1b99`, the model card's; layers 0–19 NVFP4, 20–23 MXFP8), there since
+  2026-11-28: `hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt --local-dir .`
+  where the packs are kept. The v0.5.5 pack beside it (`Inkling-2-Mini-NVFP4-q8.basalt`, 19.7 GB,
+  sha256 `f7b4e5f8…3787`, no longer published) keeps layers 20–23 as Q8_0. Basalt 0.6.0 loads that
+  pack and then fails every request, so `./run-ink` reads a pack's `experts.layout` and refuses it
+  on the pinned image; with `IMAGE_OVERRIDE` naming an older image it is served with a note. The model
   has no n-gram table, so nothing here needs `./preload`. `./run-ink` also refuses a pack that is shorter
   than its own header says (a download still running under the final name); a downloader that
   writes a full-size temp file and renames it at the end is simply "pack not found" until then.
@@ -208,7 +212,7 @@ Mini's own. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `E
 
 | Knob (env) | Default | Basalt setting |
 |---|---|---|
-| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, an incomplete file with both byte counts |
+| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) whose routed experts the image can decode (NVFP4 or MXFP8 on the pinned one) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, an incomplete file with both byte counts |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum; the engine's own default is 8192) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`): 32 KiB a position, 16 KiB with `fp8` |
 | `PARALLEL` | `1` | `--parallel` (1..8; the engine takes up to 64 from v0.6.0). Above 1 the slots share one KV pool and each can reach `MAX_CONTEXT`; `EXTRA_ARGS=--no-kv-pool` gives each a fixed cache instead. Not measured here |

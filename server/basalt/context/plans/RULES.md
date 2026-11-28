@@ -528,7 +528,8 @@ o=$(BUFFERED_IO=0 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)
 [[ $o == *'-e BASALT_BUFFERED_IO=0'* && $o == *'io=direct'* ]] || echo 'FAIL(dry:buffered-io) ./run-ink ignores BUFFERED_IO=0'
 ir=$(DRY_RUN=1 ./run-ink 2>&1)          # its default: the real pack
 need ink-default "$ir" '--max-context 362144' '--kv fp16' '--parallel 1' '--vision dynamic' \
-     'serve /models/Inkling-2-Mini-NVFP4-q8.basalt' '(DRY_RUN) nothing started'
+     'serve /models/Inkling-2-Mini-NVFP4-MX8.basalt' '(DRY_RUN) nothing started'
+[[ $ir == *'cannot decode'* ]] && echo 'FAIL(dry:ink-default) the default pack is one the pinned engine cannot decode'   # note or report
 ink=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$ir")
 for l in './run' './run-hy4'; do        # and the other two send an Inkling pack to ./run-ink
   for p in "$ikd/Fake-Inkling.basalt" "${ink:-/nonexistent/no-default-inkling-pack}"; do

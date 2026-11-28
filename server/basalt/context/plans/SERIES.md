@@ -77,8 +77,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   14,150 tokens or more. Then T3.
 - **Plan 18** — Inkling 2 Mini on v0.6.0: in progress, 1/3 tasks done (T1: `./run-ink` reads the pack's
   `experts.layout` and refuses the v0.5.5 pack on the pinned image; a note under `IMAGE_OVERRIDE`); **T2 is
-  blocked on the owner's download** of `Inkling-2-Mini-NVFP4-MX8.basalt`, then the default and a boot. Until
-  then Inkling is served on the v0.5.7 image. Then T3.
+  blocked on the owner's boot**: `Inkling-2-Mini-NVFP4-MX8.basalt` is on noir (sha256 the card's, experts
+  NVFP4 and MXFP8 only) and is `./run-ink`'s default since 2026-11-28; it has not been booted. Then T3.
 
 ## Plans <!-- hp:plans -->
 
