@@ -9,16 +9,17 @@ Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-11-25):** built on Basalt v0.5.5 (`iphands/basalt-blackwell:cu1343-sm120-ff0b978`,
-Plan 13) with our buffered-io patch (§ *Build*), and the model-free gate passes on that image.
-`./run` booted on it on 2026-11-21 from the NFS pack with buffered reads (Plan 13 T2): 68.4 GiB
-loaded in 149.7 s, 3 slots × 362144, a 108,314-token prompt read in 9.4 s, requests answered;
-`./run --single` and `./run-hy4` have not been booted on it. The v0.5.0 image (`cu1343-sm120-ad274aa`, Plan 10, rebuilt with the patch) is
-kept as the rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-ad274aa ./run`. The
-image holds five models and this project has launchers for three; **Inkling 2 Mini** (`./run-ink`,
-Plan 14, new in v0.5.5) booted from the NFS pack on 2026-11-22 and served for three days (Plan 14 T4):
-17.1 GiB loaded in 52.0 s, every expert on the card, 1 slot × 362144, 870 requests finished, prompts
-up to 204,763 tokens. The last boots
+**Status (2026-11-28):** built on Basalt v0.5.7 (`iphands/basalt-blackwell:cu1343-sm120-400b411`,
+Plan 15) with our buffered-io patch (§ *Build*), and the model-free gate passes on that image.
+**Inkling 2 Mini** (`./run-ink`, Plan 14) has served from it since 2026-11-25 (Plan 15 T2): every
+expert on the card, 1 slot × 362144, 248 requests finished in three days, prompts up to 197,253
+tokens. `./run`, `./run --single` and `./run-hy4` have not been booted on it. The v0.5.5 image
+(`cu1343-sm120-ff0b978`, Plan 13) is kept as the rollback:
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-ff0b978 ./run-ink`. On it `./run` booted on
+2026-11-21 from the NFS pack with buffered reads (Plan 13 T2: 68.4 GiB loaded in 149.7 s, 3 slots ×
+362144, a 108,314-token prompt read in 9.4 s) and `./run-ink` served 870 requests over three days
+(Plan 14 T4: 17.1 GiB loaded in 52.0 s). The image holds five models and this project has launchers
+for three. The last boots
 recorded in both modes are the v0.2.1-era image's (`cu1343-sm120-dc047a7`, Plan 01, 2026-11-04, local pack):
 `./run` loaded in ~40 s, `./run --single` in ~34 s, a 63.29 GiB expert cache in VRAM; clients reach it
 as `cosmo-6000` on `cosmo.lan:8700`. The defaults are the owner's choices, not measured winners —
@@ -59,15 +60,15 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `ff0b978d` (the v0.5.5 tag's commit, pinned 2026-11-21; before that
-`ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
+`versions.env`: Basalt `400b411c` (the v0.5.7 tag's commit, pinned 2026-11-25; before that
+`ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
 ## Build
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-ff0b978 (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-400b411 (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -90,7 +91,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-ff0b978` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-400b411` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a

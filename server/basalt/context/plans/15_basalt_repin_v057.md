@@ -283,9 +283,8 @@ land. Then `git mv` this plan and its tracker to `completed/` and mark SERIES do
    writers (Project Rule P1).** *Mitigation*: only `versions.env` is dirty (and `README.md` at step
    5), every handoff carries the `dirty:` line, and no `context/` or plan file is left uncommitted
    while the owner works.
-2. **Risk: between the pin edit and the build, every launcher refuses** ("no … image is labelled
-   `ai.basalt.ref`=…; run `./build` first"). *Mitigation*: the server that is up keeps running; a
-   restart meanwhile is `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-ff0b978 ./run-ink`.
+2. ~~**Risk: between the pin edit and the build, every launcher refuses**~~ RESOLVED (T1): the image
+   was built nine minutes after the handoff commit (tracker Evidence rows 6–7).
 3. **Risk: a model behaves differently at boot or under long prompts.** Two releases at once: 61
    files of Flash-Next's folder changed and its slot batching was replaced; Hy4-flash's output
    changes by design; every model's card handling moved into shared code. *Mitigation*: T2's boots;
@@ -310,7 +309,7 @@ land. Then `git mv` this plan and its tracker to `completed/` and mark SERIES do
 
 ## Verification Checklist
 
-- [ ] T1: `image_for_pin` prints a tag whose `ai.basalt.ref` label is `400b411c58031d064812ea21a259b2381acdaa3e` and whose `ai.basalt.patches` label names `0001-buffered-io-switch.patch:a3553ec6bb8c`; gate steps 5, 5b and 6 pass on it; step 5's negative control fires
+- [x] T1: `image_for_pin` prints a tag whose `ai.basalt.ref` label is `400b411c58031d064812ea21a259b2381acdaa3e` and whose `ai.basalt.patches` label names `0001-buffered-io-switch.patch:a3553ec6bb8c`; gate steps 5, 5b and 6 pass on it; step 5's negative control fires *(2026-11-28, tracker Evidence rows 8–9; the tag printed is the moving `cu1343-sm120`, same image id as `…-400b411`)*
 - [ ] T2: each boot's container names the `400b411` image and the pack; finished requests from each launcher are recorded in the tracker, or the launcher's row says `skipped` and why
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: the project gate (Rule A) passes on the final commit
