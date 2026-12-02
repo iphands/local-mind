@@ -70,8 +70,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   `111b050`, the patch re-fitted (`9749aedd8f99`), launchers without `--slot-full-context`, image
   `cu1343-sm120-111b050` built, gate 1–6 with 5b pass on it); **T3 is one-third recorded and blocked on
   the owner**: `./run-ink` with the 0.5.5 pack failed every request (v0.6.0 decodes NVFP4/MXFP8 experts
-  only), and with the MX8 pack it serves (Plan 18 T2, 2026-11-28). `./run` and `./run-hy4` have not been
-  booted on it. Then T4, harvest and close.
+  only), and with the MX8 pack it serves (Plan 18 T2; 609 requests, all `end=stop`, from 2026-11-28 to
+  2026-12-02). `./run` and `./run-hy4` have not been booted on it. Then T4, harvest and close.
 - **Plan 17** — Hy4-flash Engram table in RAM (`--ple-io ram` in `./run-hy4`): in progress, 1/3 tasks done
   (T1: `PLE_IO=ram` by default, gate steps 4 and 5b, README; the v0.6.0 engine's parser takes it for the
   real pack); **T2 is blocked on the owner**: `./run-hy4` from NFS with no `./preload`, then a prompt of
