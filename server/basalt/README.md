@@ -9,20 +9,27 @@ Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-11-28):** built on Basalt v0.6.0 (`iphands/basalt-blackwell:cu1343-sm120-111b050`,
-Plan 16) with our buffered-io patch, re-fitted for this release (§ *Build*); the model-free gate
-passes on that image. **Inkling 2 Mini serves on it** (`./run-ink`, 2026-11-28, Plan 18): upstream's
-current pack (`…NVFP4-MX8.basalt`, the default) loaded in 4.5 s and the first seven requests all
-finished, prompts up to 25,028 tokens, replies at 293 to 358 tok/s. The boot before it failed:
-the pack in use since v0.5.5 (`…NVFP4-q8.basalt`) loads and then ends every request with `inkling2
+**Status (2026-12-02):** built on Basalt v0.6.2 (`iphands/basalt-blackwell:cu1343-sm120-9085245`,
+Plan 19) with our buffered-io patch, which fits this release as it stands (§ *Build*); the
+model-free gate passes on that image. The owner started `./run-ink` on it the same morning; that
+boot is Plan 19 T3's to record. **`./run` and `./run-hy4` have not been booted on this image**, nor
+on the two before it: `./run` last booted on v0.5.5 and `./run-hy4` on v0.5.0. v0.6.1 and v0.6.2
+remove or rename no flag. They add `POST /sleep` and `POST /wake`, which give the card to another
+workload and take it back. Like the **request monitor** that v0.6.0 added (always on: the server
+keeps each model's last 100 prompts and replies and serves them at `/api/monitor`), they answer
+anyone the port answers unless `API_KEY` is set (§ *Run*).
+The v0.6.0 image (`cu1343-sm120-111b050`, Plan 16) is kept as the rollback and takes every
+launcher's flags as they are: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-111b050 ./run-ink`.
+**Inkling 2 Mini** served on it from 2026-11-28 to 2026-12-02 (Plans 18 and 16): upstream's current
+pack (`…NVFP4-MX8.basalt`, the default) loaded in 4.5 s, and 609 requests had finished when the log
+was last read, prompts up to 307,614 tokens. The boot before that one failed: the pack in use
+since v0.5.5 (`…NVFP4-q8.basalt`) loads on v0.6.0 and then ends every request with `inkling2
 experts_gate_up: the experts' formats or shape`. v0.6.0's decode takes NVFP4 or MXFP8 experts only,
-and that pack stores layers 20–23 as Q8_0; `./run-ink` now refuses that pack on this image instead
-of starting. The MX8 pack has MXFP8 in those layers; its sha256 is the model card's.
-**`./run` and `./run-hy4` have not been booted on this image.** v0.6.0 removed `--slot-full-context`: the
-launchers no longer pass it, and every slot gets the whole `MAX_CONTEXT` without it. It also added
-a **request monitor** that is always on: the server keeps each model's last 100 prompts and replies
-and serves them at `/api/monitor` to anyone the port answers unless `API_KEY` is set (§ *Run*).
-The v0.5.7 image (`cu1343-sm120-400b411`, Plan 15) is kept as the rollback. It still needs the
+and that pack stores layers 20–23 as Q8_0; `./run-ink` refuses that pack instead of starting
+(§ *Prerequisites*). The MX8 pack has MXFP8 in those layers; its sha256 is the model card's.
+v0.6.0 removed `--slot-full-context`: the launchers no longer pass it, and every slot gets the
+whole `MAX_CONTEXT` without it.
+The v0.5.7 image (`cu1343-sm120-400b411`, Plan 15) is kept too. It still needs the
 removed flag for more than one slot:
 `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 EXTRA_ARGS=--slot-full-context ./run`
 (`./run-hy4` at one slot needs the `IMAGE_OVERRIDE` and `PLE_IO=direct`; for Inkling the
@@ -32,7 +39,7 @@ On that image
 **Inkling 2 Mini** (`./run-ink`, Plan 14) served from 2026-11-25 to 2026-11-28 (Plan 15 T2): every
 expert on the card, 1 slot × 362144, 248 requests finished, prompts up to 197,253 tokens. On the
 v0.5.5 image `./run` booted on 2026-11-21 from the NFS pack with buffered reads (Plan 13 T2: 68.4 GiB
-loaded in 149.7 s, 3 slots × 362144, a 108,314-token prompt read in 9.4 s). The image holds seven
+loaded in 149.7 s, 3 slots × 362144, a 108,314-token prompt read in 9.4 s). The image holds nine
 models and this project has launchers for three. The last boots
 recorded in both modes are the v0.2.1-era image's (`cu1343-sm120-dc047a7`, Plan 01, 2026-11-04, local pack):
 `./run` loaded in ~40 s, `./run --single` in ~34 s, a 63.29 GiB expert cache in VRAM; clients reach it
@@ -85,15 +92,15 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `111b050d` (the v0.6.0 tag's commit, pinned 2026-11-28; before that
-`400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
+`versions.env`: Basalt `9085245e` (the v0.6.2 tag's commit, pinned 2026-12-02; before that
+`111b050d`, v0.6.0, `400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
 ## Build
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-111b050 (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-9085245 (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -105,8 +112,8 @@ files through the OS cache instead of with `O_DIRECT`; without it, upstream's be
 built for the pin carries it (label `ai.basalt.patches=0001-buffered-io-switch.patch:9749aedd8f99`).
 A repin must show the patch still fits: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: …` or
 stops. It stopped at v0.6.0, where upstream rewrote `DirectFile`'s open; the patch was re-fitted
-(Plan 16) and its hash changed with it. The configure line passes `-DBASALT_MODELS=all`, required
-from v0.6.0: every model upstream ships, seven today. The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
+(Plan 16) and its hash changed with it; at v0.6.2 it fits unchanged (Plan 19). The configure line passes `-DBASALT_MODELS=all`, required
+from v0.6.0: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
 `tools/`, `data/`, and a `.venv` with upstream's pinned server dependencies) because the binary takes
 the directory above its own `bin/` as its install root and runs the Python server from there.
 
@@ -118,7 +125,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-111b050` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-9085245` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a
@@ -150,7 +157,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 | `PORT` | `8700` | `--port`, published on `0.0.0.0` |
 | `ALIAS` | `cosmo-6000` | `--alias`: the one model name requests must use |
 | `ALLOWED_HOSTS` | `cosmo.lan` and `$(hostname)` | `--allowed-host` per name: Basalt refuses unknown `Host` names (IPs and `localhost` always pass) |
-| `API_KEY` | none | `--api-key`; without one Basalt warns that it is open to the network. **From v0.6.0 that includes reading:** the server's request monitor keeps each model's last 100 requests (prompt, reply, reasoning) in memory and serves them at `/api/monitor` (page `/api-monitor`) with this key as its only guard |
+| `API_KEY` | none | `--api-key`; without one Basalt warns that it is open to the network. **From v0.6.0 that includes reading:** the server's request monitor keeps each model's last 100 requests (prompt, reply, reasoning) in memory and serves them at `/api/monitor` (page `/api-monitor`) with this key as its only guard. **From v0.6.1 it includes control too:** `POST /sleep` unloads the model from the card (requests then get `503`) until a `POST /wake` |
 | `NAME` | `basalt` | the container name |
 | `CACHE_DIR` | `storage/cache` | mounted at `~/.cache` (Basalt's engine log and disk-cached conversations) |
 | `EXTRA_ARGS` | none | appended last to the serve flags (last wins) |
