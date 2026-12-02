@@ -11,8 +11,10 @@ when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belo
 
 **Status (2026-12-02):** built on Basalt v0.6.2 (`iphands/basalt-blackwell:cu1343-sm120-9085245`,
 Plan 19) with our buffered-io patch, which fits this release as it stands (§ *Build*); the
-model-free gate passes on that image. The owner started `./run-ink` on it the same morning; that
-boot is Plan 19 T3's to record. **`./run` and `./run-hy4` have not been booted on this image**, nor
+model-free gate passes on that image. **Inkling 2 Mini serves on it** (`./run-ink`, 2026-12-02,
+Plan 19 T3): the MX8 pack loaded in 37.5 s from a cold NFS read, every expert on the card, and the
+first 106 requests all finished, prompts up to 177,771 tokens, long prompts read at about 13,000
+tok/s and replies at 216 to 583 tok/s. **`./run` and `./run-hy4` have not been booted on this image**, nor
 on the two before it: `./run` last booted on v0.5.5 and `./run-hy4` on v0.5.0. v0.6.1 and v0.6.2
 remove or rename no flag. They add `POST /sleep` and `POST /wake`, which give the card to another
 workload and take it back. Like the **request monitor** that v0.6.0 added (always on: the server

@@ -79,9 +79,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 19** — Repin Basalt to v0.6.2: in progress, 2/4 tasks done (T1: `./run-ink`'s pack-format
   check names Basalt 0.6.0 as the engine that cannot decode a Q8_0 layer, and still refuses with no
   `IMAGE_OVERRIDE`; T2: pin at `9085245`, image `cu1343-sm120-9085245` built by the owner on
-  2026-12-02 with the patch unchanged and nine models, gate 1–6 pass on it). Next **T3**: the
-  owner's boots. `./run-ink` is already serving from the new image and is the first to record;
-  `./run` and `./run-hy4` wait on the owner.
+  2026-12-02 with the patch unchanged and nine models, gate 1–6 pass on it). **T3** is one-third
+  recorded and **blocked on the owner**: `./run-ink` serves from the new image (106 requests, all
+  `end=stop`, prompts up to 177,771 tokens); `./run` and `./run-hy4` have not booted on it. Then
+  T4, harvest and close.
 
 ## Plans <!-- hp:plans -->
 
