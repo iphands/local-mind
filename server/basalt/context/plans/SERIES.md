@@ -83,8 +83,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   recorded and **blocked on the owner**: `./run-ink` serves from the new image (106 requests, all
   `end=stop`, prompts up to 177,771 tokens); `./run` and `./run-hy4` have not booted on it. Then
   T4, harvest and close.
-- **Plan 20** — Inkling 2 Mini four slots by default (`PARALLEL=4` in `./run-ink`): in progress, 0/3
-  tasks done; next **T1**: the default, gate step 4, the README. Then T2, the owner's boot.
+- **Plan 20** — Inkling 2 Mini four slots by default (`PARALLEL=4` in `./run-ink`): in progress, 1/3
+  tasks done (T1: the default, gate step 4, the README; the v0.6.2 engine's parser takes `--batch 4`
+  for the MX8 pack). **T2 is blocked on the owner**: `docker stop basalt`, `./run-ink`. Then T3.
 
 ## Plans <!-- hp:plans -->
 

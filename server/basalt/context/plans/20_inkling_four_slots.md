@@ -212,7 +212,7 @@ SERIES done.
 
 ## Verification Checklist
 
-- [ ] T1: `DRY_RUN=1 ./run-ink` carries `--parallel 4`; gate step 5b prints `inkling2 takes --max-context 362144 --kv fp16 --batch 4`; `PARALLEL=1` still gives one slot and `PARALLEL=9` is refused
+- [x] T1: `DRY_RUN=1 ./run-ink` carries `--parallel 4`; gate step 5b prints `inkling2 takes --max-context 362144 --kv fp16 --batch 4`; `PARALLEL=1` still gives one slot and `PARALLEL=9` is refused *(2026-12-02, tracker Evidence row 2)*
 - [ ] T2: the engine's `KV pool:` line for four slots, the expert placement, and finished requests are quoted in the tracker
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: the project gate (Rule A) passes on the final commit

@@ -501,8 +501,12 @@ mkpack "$ikd/Fake-Inkling.basalt" inkling2 0; mkpack "$ikd/Cut-Short.basalt" ink
 ik=$(DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)
 need ink "$ik" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
      '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv fp16' \
-     '--parallel 1' '--vision dynamic' 'serve /models/Fake-Inkling.basalt' '(DRY_RUN) nothing started'
+     '--parallel 4' '--vision dynamic' 'serve /models/Fake-Inkling.basalt' '(DRY_RUN) nothing started'
+[[ $ik == *'4 slots × up to 362144 (one KV pool)'* ]] || echo 'FAIL(dry:ink) the mode line does not say 4 slots'
 [[ $ik == *--ple-io* ]] && echo 'FAIL(dry:ink) passes --ple-io'
+x=$(PARALLEL=1 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)     # one request at a time, as before Plan 20
+[[ $x == *'--parallel 1 '* && $x == *'1 slot × 362144'* ]] || echo 'FAIL(dry:ink-parallel) PARALLEL=1 is not one slot'
+PARALLEL=9 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-parallel) took PARALLEL=9'
 [[ $ik == *--slot-full-context* ]] && echo 'FAIL(dry:ink) has --slot-full-context'
 c=$(DRY_RUN=1 ./run-ink "$ikd/Cut-Short.basalt" 2>&1) && echo 'FAIL(dry:ink-cut) took a pack shorter than its header says'
 [[ $c == *incomplete* ]] || echo 'FAIL(dry:ink-cut) does not say incomplete'
@@ -527,7 +531,7 @@ k=$(API_KEY=k3y DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1); [[ $k == *
 o=$(BUFFERED_IO=0 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)
 [[ $o == *'-e BASALT_BUFFERED_IO=0'* && $o == *'io=direct'* ]] || echo 'FAIL(dry:buffered-io) ./run-ink ignores BUFFERED_IO=0'
 ir=$(DRY_RUN=1 ./run-ink 2>&1)          # its default: the real pack
-need ink-default "$ir" '--max-context 362144' '--kv fp16' '--parallel 1' '--vision dynamic' \
+need ink-default "$ir" '--max-context 362144' '--kv fp16' '--parallel 4' '--vision dynamic' \
      'serve /models/Inkling-2-Mini-NVFP4-MX8.basalt' '(DRY_RUN) nothing started'
 [[ $ir == *'cannot decode'* ]] && echo 'FAIL(dry:ink-default) the default pack is one the pinned engine cannot decode'   # note or report
 ink=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$ir")

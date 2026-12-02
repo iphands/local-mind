@@ -213,7 +213,7 @@ effect lasts until the pages are evicted or noir reboots; `--check` times 200 ra
 ### Inkling 2 Mini: `./run-ink`
 
 ```bash
-./run-ink                  # 1 slot, 362144 tokens
+./run-ink                  # 4 slots, each up to 362144 tokens (one KV pool)
 DRY_RUN=1 ./run-ink        # every check, print the docker command, start nothing
 ./run-ink --help           # the knob table
 ```
@@ -227,7 +227,7 @@ Mini's own. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `E
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) whose routed experts the image can decode (NVFP4 or MXFP8 on the pinned one) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, an incomplete file with both byte counts |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum; the engine's own default is 8192) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`): 32 KiB a position, 16 KiB with `fp8` |
-| `PARALLEL` | `1` | `--parallel` (1..8; the engine takes up to 64 from v0.6.0). Above 1 the slots share one KV pool and each can reach `MAX_CONTEXT`; `EXTRA_ARGS=--no-kv-pool` gives each a fixed cache instead. Not measured here |
+| `PARALLEL` | `4` | `--parallel` (1..8; the engine takes up to 64 from v0.6.0). The owner's choice (Plan 20, 2026-12-02); before it, `1`. The slots share one KV pool and each can reach `MAX_CONTEXT`; by the engine's own sizing all four can hold 362,144 tokens at once with every expert on the card — not booted yet. `PARALLEL=1` serves one request at a time; `EXTRA_ARGS=--no-kv-pool` gives each slot a fixed cache |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 
 The model runs on one card: about 16.3 GiB of weights, so on this one every expert should stay in
