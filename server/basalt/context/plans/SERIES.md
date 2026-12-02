@@ -76,10 +76,11 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   (T1: `PLE_IO=ram` by default, gate steps 4 and 5b, README; the v0.6.0 engine's parser takes it for the
   real pack); **T2 is blocked on the owner**: `./run-hy4` from NFS with no `./preload`, then a prompt of
   14,150 tokens or more. Then T3.
-- **Plan 19** — Repin Basalt to v0.6.2: in progress, 0/4 tasks done. The pre-read found a pin-only
-  change (the patch's three files are byte-identical, no flag removed, `all` builds nine models). Next
-  **T1**: reword `./run-ink`'s pack-format check, which v0.6.1's fallback for Q8_0 layers made untrue;
-  then T2, the pin and the owner's `./build`.
+- **Plan 19** — Repin Basalt to v0.6.2: in progress, 1/4 tasks done (T1: `./run-ink`'s pack-format
+  check names Basalt 0.6.0 as the engine that cannot decode a Q8_0 layer, and still refuses with no
+  `IMAGE_OVERRIDE`). The pre-read found a pin-only change (the patch's three files are byte-identical,
+  no flag removed, `all` builds nine models). Next **T2**: the pin, the preflight and the owner's
+  `./build`.
 
 ## Plans <!-- hp:plans -->
 

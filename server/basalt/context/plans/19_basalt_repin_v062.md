@@ -320,7 +320,7 @@ attempt. Re-read each file after writing. Carry the tracker's Follow-ups to wher
 
 ## Verification Checklist
 
-- [ ] T1: on the old pack `./run-ink` refuses for real, reports in a dry run and notes under `IMAGE_OVERRIDE`, with words that name Basalt 0.6.0; gate step 4 passes with `RULES.md` unchanged
+- [x] T1: on the old pack `./run-ink` refuses for real, reports in a dry run and notes under `IMAGE_OVERRIDE`, with words that name Basalt 0.6.0; gate step 4 passes with `RULES.md` unchanged *(2026-12-02, tracker Evidence row 4)*
 - [ ] T2: `image_for_pin` prints a tag whose `ai.basalt.ref` label is `9085245e027788e0a08a1d9465d73150b994c2d6` and whose `ai.basalt.patches` label names `0001-buffered-io-switch.patch:9749aedd8f99`; gate steps 5, 5b and 6 pass on it; step 5's negative control fires
 - [ ] T3: each boot's container names the `9085245` image and the pack; finished requests from each launcher are recorded in the tracker, or the launcher's row says `skipped` and why
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing

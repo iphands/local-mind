@@ -75,7 +75,9 @@ a local copy of the pack (below); no boot from one is recorded yet.
   where the packs are kept. The v0.5.5 pack beside it (`Inkling-2-Mini-NVFP4-q8.basalt`, 19.7 GB,
   sha256 `f7b4e5f8…3787`, no longer published) keeps layers 20–23 as Q8_0. Basalt 0.6.0 loads that
   pack and then fails every request, so `./run-ink` reads a pack's `experts.layout` and refuses it
-  on the pinned image; with `IMAGE_OVERRIDE` naming an older image it is served with a note. The model
+  on the pinned image; with `IMAGE_OVERRIDE` set the image is your choice and it is served with a
+  note. Basalt 0.6.1 on has a decode path for such layers again (upstream #917); it has not been
+  booted here, so the refusal stays until one boot shows it. The model
   has no n-gram table, so nothing here needs `./preload`. `./run-ink` also refuses a pack that is shorter
   than its own header says (a download still running under the final name); a downloader that
   writes a full-size temp file and renames it at the end is simply "pack not found" until then.

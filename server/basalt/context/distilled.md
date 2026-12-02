@@ -354,7 +354,14 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
   requests all `end=stop`, prompts up to 25,028 tokens, replies of 136 to 1,584 tokens at 293 to 358
   tok/s. Seven short replies in a minute and a half: a boot that works, not a speed. The MX8 pack on
   an image before v0.6.0 is not tested here.
-- Means: on the pinned image `./run-ink` refuses the q8 pack; to serve it,
+- `[SOURCE 2026-12-02]` From v0.6.1 the caller no longer sends every layer to those kernels: at
+  `9085245` (v0.6.2) `src/models/inkling2/session.cpp:1726-1748` takes them only when `gu_type` is 40
+  or 46 with `d_type` equal, and otherwise runs `bk::native_quantize_q8_1` and
+  `bk::native_expert_grouped` — "Q8_0 / other native expert formats (e.g. DQ8 packs' layers 20-23)"
+  (#917). `check_call` itself is unchanged (`kernels/experts.cu:210-214`). So the rule in this
+  entry's heading is v0.6.0's alone. **Read, not run**: no engine after v0.6.0 has been booted on the
+  q8 pack here (Plan 19).
+- Means: with no `IMAGE_OVERRIDE` `./run-ink` refuses the q8 pack; to serve it,
   `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 ./run-ink <the q8 pack>`.
   Src: `context/plans/16_basalt_repin_v060_tracker.md` Evidence;
   `context/plans/completed/18_inkling_mx8_pack_tracker.md` Evidence.
