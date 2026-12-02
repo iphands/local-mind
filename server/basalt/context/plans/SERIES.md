@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `20`.** <!-- hp:next-free -->
+**Next free plan number: `21`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -83,6 +83,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   recorded and **blocked on the owner**: `./run-ink` serves from the new image (106 requests, all
   `end=stop`, prompts up to 177,771 tokens); `./run` and `./run-hy4` have not booted on it. Then
   T4, harvest and close.
+- **Plan 20** — Inkling 2 Mini four slots by default (`PARALLEL=4` in `./run-ink`): in progress, 0/3
+  tasks done; next **T1**: the default, gate step 4, the README. Then T2, the owner's boot.
 
 ## Plans <!-- hp:plans -->
 
@@ -109,6 +111,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 17 | Hy4-flash holds its Engram table in RAM: `--ple-io ram` in `./run-hy4` | 16 (T2's image), 11 | in-progress | The engine takes the flag for Hy4-flash from v0.6.0. `PLE_IO=ram` by default, as `./run` has it; one owner boot from NFS without `./preload` — the boot Plans 11 and 12 also wait on. |
 | 18 | Inkling 2 Mini on v0.6.0: refuse a pack its decode cannot run, then serve the MX8 pack | 16 (T2, T3's finding), 14 | done | The 0.5.5 pack (Q8_0 experts in layers 20–23) loads on v0.6.0 and fails every request: `./run-ink` reads the pack's `experts.layout` and refuses it. The MX8 pack (sha256 the card's) is the default and served on v0.6.0 on 2026-11-28, first seven requests `end=stop`. → `completed/`. |
 | 19 | Repin Basalt to v0.6.2 and rebuild the image | 16 (T2), 12 (T1), completed 18 | in-progress | `111b050` → `9085245` (v0.6.2 tag commit, 507 commits and two releases on). The patch fits unchanged; no flag removed; two more models built. `./run-ink`'s pack-format words follow the engine. Owner builds and boots. |
+| 20 | Inkling 2 Mini serves four slots by default: `PARALLEL=4` in `./run-ink` | 19 (T2's image), 14 | in-progress | Owner request. The slots share one KV pool; by the engine's own sizing all four reach 362,144 at once with every expert on the card. One owner boot. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -125,6 +128,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 15_basalt_repin_v057 ──(the pin at T1)── 16_basalt_repin_v060 ──(re-fits patches/0001; edits run, run-hy4, run-ink)── 12_buffered_io_patch, 11_hy4flash_launcher, 14_inkling_launcher
 16_basalt_repin_v060 ──(the v0.6.0 image: the first engine with --ple-io for Hy4-flash)── 17_hy4_ple_io_ram ──(edits run-hy4; its boot is theirs too)── 11_hy4flash_launcher, 12_buffered_io_patch
 16_basalt_repin_v060 ──(the pin at T2)── 19_basalt_repin_v062 ──(patches/0001 must fit; run-ink's format words)── 12_buffered_io_patch, completed/18_inkling_mx8_pack
+19_basalt_repin_v062 ──(the v0.6.2 image)── 20_inkling_four_slots ──(edits run-ink and its gate checks)── 14_inkling_launcher
 16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── completed/18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
@@ -172,6 +176,9 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **20 — Inkling four slots** (owner request, 2026-12-02: "make it 4 slots by default"). One slot was Plan
+  14's choice at v0.5.5, before upstream batched Inkling; from v0.6.0 its slots share one KV pool and
+  each can reach the whole context. A launcher default is a plan by `RULES.md`'s first table; one boot.
 - **18 — Inkling on v0.6.0** (the owner's pasted crash loop, 2026-11-28). Plan 16's first boot: the pack
   loads, every request fails. The cause is in the pack's own layout section, readable in 791 bytes before
   anything starts, so the launcher gets a check; the real fix is upstream's current pack, which is the
