@@ -597,11 +597,16 @@ for l in './run' './run-hy4'; do        # and the other two send an Inkling pack
   done
 done
 rm -rf "$ikd"
-# ./run-qwen4: ./run with Qwen4's pack, context and sampling defaults (Plan 21); the caller's EXTRA_ARGS come last
+# ./run-qwen4: ./run with Qwen4's pack, context and sampling defaults (Plan 21) and, from 2026-12-04, the owner's
+# six slots and effort xhigh; the caller's EXTRA_ARGS come last, and PARALLEL, EFFORT and --single still decide
 q4=$(EXTRA_ARGS='--top-k 7' DRY_RUN=1 ./run-qwen4 2>&1)
-need qwen4 "$q4" '--max-context 400000' '--kv int8' '--ple-io ram' "$sf 3" 'serve /models/Qwen4-35B-A3B-NVFP4.basalt' \
-     '--reasoning-effort high' '--reasoning-budget-tokens 262144' '--temperature 1.0' '--top-p 0.95' '--top-k 20 ' \
+need qwen4 "$q4" '--max-context 400000' '--kv int8' '--ple-io ram' "$sf 6" 'serve /models/Qwen4-35B-A3B-NVFP4.basalt' \
+     '--reasoning-effort xhigh' '--reasoning-budget-tokens 262144' '--temperature 1.0' '--top-p 0.95' '--top-k 20 ' \
      '--presence-penalty 0' '--repetition-penalty 1.0 --top-k 7' '(DRY_RUN) nothing started'
+x=$(PARALLEL=3 EFFORT=high DRY_RUN=1 ./run-qwen4 2>&1)
+[[ $x == *"$sf 3 "* && $x == *'--reasoning-effort high '* ]] || echo 'FAIL(dry:qwen4-knobs) PARALLEL or EFFORT from the caller does not win'
+x=$(DRY_RUN=1 ./run-qwen4 --single 2>&1) || echo 'FAIL(dry:qwen4-single) refused --single'
+[[ $x == *"$sf 1 "* ]] || echo 'FAIL(dry:qwen4-single) --single is not one slot'
 # ./preload: the dd it would run takes its range from the pack's own table, and reads nothing dry
 pl=$(DRY_RUN=1 ./preload 2>&1)
 row=$(./preload --list 2>/dev/null | awk '$1 == "engram" { print "skip=" $2 " count=" $3 }')

@@ -186,12 +186,14 @@ remote for images: `data:` URLs work; image URLs and paths need `--image-url-hos
 ### Qwen4-35B-A3B, for coding: `./run-qwen4`
 
 ```bash
-./run-qwen4                # 3 slots, each up to 400000 tokens
-EFFORT=xhigh ./run-qwen4   # think harder by default
+./run-qwen4                # 6 slots, each up to 400000 tokens, reasoning effort xhigh
+PARALLEL=3 ./run-qwen4     # fewer slots (1..8); ./run-qwen4 --single is one
+EFFORT=high ./run-qwen4    # the model card's own default effort
 ```
 
 `./run` with other defaults, so every `./run` knob works: the Qwen4 pack, `MAX_CONTEXT=400000`,
-`--reasoning-effort high` (`EFFORT`), thinking capped at 262,144 tokens, and temperature 1.0, top-p 0.95,
+`PARALLEL=6` (six slots on one KV pool; `./run` itself starts three), `--reasoning-effort xhigh`
+(`EFFORT`; the card's default is `high`), thinking capped at 262,144 tokens, and temperature 1.0, top-p 0.95,
 top-k 20, no penalties. The model cards give no coding-only settings; these are Qwen's for thinking mode.
 What a request sends wins over them.
 
