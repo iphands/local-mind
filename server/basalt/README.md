@@ -11,7 +11,9 @@ when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belo
 
 **Status (2026-12-04):** built on Basalt `main` at `fb5945a` (`iphands/basalt-blackwell:cu1343-sm120-fb5945a`,
 Plan 21), an unreleased commit, because Qwen4-35B-A3B needs 0.7.0 and that is not tagged yet. The
-model-free gate passes on the image; **nothing has been booted on it yet**. The v0.6.2 image is the rollback
+model-free gate passes on the image; **Qwen4-35B-A3B serves on it** (`./run-qwen4`,
+2026-12-04: loaded in 26.5 s, every expert on the card, the first 9 requests finished). The other launchers have not
+been booted on it. The v0.6.2 image is the rollback
 for the other models: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-9085245 ./run-ink`.
 
 **Before that (2026-12-02):** Basalt v0.6.2 (`iphands/basalt-blackwell:cu1343-sm120-9085245`,
@@ -186,7 +188,7 @@ EFFORT=xhigh ./run-qwen4   # think harder by default
 `./run` with other defaults, so every `./run` knob works: the Qwen4 pack, `MAX_CONTEXT=400000`,
 `--reasoning-effort high` (`EFFORT`), thinking capped at 262,144 tokens, and temperature 1.0, top-p 0.95,
 top-k 20, no penalties. The model cards give no coding-only settings; these are Qwen's for thinking mode.
-What a request sends wins over them. Not booted yet.
+What a request sends wins over them.
 
 ### Hy4-flash: `./run-hy4`
 
