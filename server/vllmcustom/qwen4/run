@@ -8,7 +8,9 @@
 #
 # IMAGE: upstream's, not our sm120 build. Qwen4MoeForConditionalGeneration is vllm#71659, still
 # open on 2026-12-03, so our main snapshot (708fea5) cannot load this model. Once a repin includes
-# it, run our build with:  IMAGE=iphands/vllm-blackwell IMAGE_TAG=cu1321-sm120-main ./qwen4/run
+# it, run our build with:
+#   IMAGE=iphands/vllm-blackwell IMAGE_TAG=cu1321-sm120-main RUST_FRONTEND=0 ./qwen4/run
+# (our image is built without the Rust API server).
 #
 # Base: https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=rtx_pro_6000. Differences:
 #   * --kv-cache-dtype fp8, not nvfp4. vLLM rejects the NVFP4 cache for this model on SM12x
@@ -27,7 +29,7 @@
 #   MAX_MODEL_LEN=262144   # native is 1048576; "auto" = as much of it as fits
 #   GPU_MEM_UTIL=0.85      # leaves room for llama-jev-6000 (8 GB) on the same card
 #   VISION=1               # 0 = --language-model-only
-#   RUST_FRONTEND=0        # 1 = the recipe's Rust API server
+#   RUST_FRONTEND=1        # the recipe's Rust API server; 0 = the Python one
 #   ENV_EXTRA=... EXTRA_ARGS=...   # as everywhere else
 #
 # Benchmark against the running server: ./bench/bench <label>
@@ -60,7 +62,7 @@ MAX_MODEL_LEN=${MAX_MODEL_LEN:-262144}
 MAX_NUM_SEQS=${MAX_NUM_SEQS:-16}
 MAX_BATCHED_TOKENS=${MAX_BATCHED_TOKENS:-8192}
 VISION=${VISION:-1}
-RUST_FRONTEND=${RUST_FRONTEND:-0}
+RUST_FRONTEND=${RUST_FRONTEND:-1}
 # Its own cache root: kernels JIT-compiled by upstream's torch must not mix with our build's.
 CACHE_DIR=${CACHE_DIR:-/mnt/noir/scratch/ai/vllm/cache-qwen4}
 
@@ -112,5 +114,5 @@ nvfp4_backend_args
 vllm_extra_args
 
 echo
-echo "## Running $CONTAINER  (moe=${MOE_BACKEND:-auto} mtp=$SPEC_TOKENS/$DRAFT_SAMPLE kv-fp8=$KV_FP8 ple-offload=$PLE_OFFLOAD ctx=$MAX_MODEL_LEN seqs=$MAX_NUM_SEQS util=$GPU_MEM_UTIL gpu0)"
+echo "## Running $CONTAINER  (moe=${MOE_BACKEND:-auto} mtp=$SPEC_TOKENS/$DRAFT_SAMPLE kv-fp8=$KV_FP8 ple-offload=$PLE_OFFLOAD rust-api=$RUST_FRONTEND ctx=$MAX_MODEL_LEN seqs=$MAX_NUM_SEQS util=$GPU_MEM_UTIL gpu0)"
 vllm_launch

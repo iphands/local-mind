@@ -26,8 +26,12 @@
 | Date | What ran (command / build / input) | Result | Runs | Spread / notes |
 |------|------------------------------------|--------|------|----------------|
 | 2026-12-03 | `./qwen4/run` with a stub docker, then with the real one and no image | expected `serve` line; then the `docker pull` hint, rc 1 | 1 | no GPU, no image |
+| 2026-12-03 | launcher's arguments fed to `vllm-rs frontend` in the `qwen4` image | accepted; an unimplemented control flag is refused | 1 | no engine attached |
+| 2026-12-03 | owner boot, Python API server (`docker logs`) | serves; KV cache 2,818,945 tokens (40.22 GiB) | 1 | not benched |
 
 ## Notes / Deviations
+
+- `RUST_FRONTEND` defaults to 1 since 2026-12-03 (owner request). Not booted with it yet.
 
 ## Follow-ups
 
