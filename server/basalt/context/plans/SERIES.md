@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `22`.** <!-- hp:next-free -->
+**Next free plan number: `24`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -120,6 +120,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 19 | Repin Basalt to v0.6.2 and rebuild the image | 16 (T2), 12 (T1), completed 18 | in-progress | `111b050` → `9085245` (v0.6.2 tag commit, 507 commits and two releases on). The patch fits unchanged; no flag removed; two more models built. `./run-ink`'s pack-format words follow the engine. Owner builds and boots. |
 | 20 | Inkling 2 Mini serves four slots by default: `PARALLEL=4` in `./run-ink` | 19 (T2's image), 14 | in-progress | Owner request. The slots share one KV pool; by the engine's own sizing all four reach 362,144 at once with every expert on the card. One owner boot. |
 | 21 | Repin Basalt to `main` at `fb5945a` (Qwen4-35B-A3B) and rebuild the image | 19 (T2), 12 (T1), 20 (T1) | in-progress | `9085245` → `fb5945a`, unreleased, 499 commits on. `--parallel` became `--max-running`; launchers choose by image. Owner builds and boots. |
+| 23 | Local patch: a fence the thinking left open does not turn the answer's tool calls into text | 21 (T2's image), 12 (T1) | pending | Qwen4's six tool calls reached Opencode as text: a `` ```" `` line in the thinking left a fence open and the parser carried it into the answer. `patches/0002` to `serve/frontend.py`, gate step 2c, an upstream draft. Owner rebuilds and boots. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -138,6 +139,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 16_basalt_repin_v060 ──(the pin at T2)── 19_basalt_repin_v062 ──(patches/0001 must fit; run-ink's format words)── 12_buffered_io_patch, completed/18_inkling_mx8_pack
 19_basalt_repin_v062 ──(the v0.6.2 image)── 20_inkling_four_slots ──(edits run-ink and its gate checks)── 14_inkling_launcher
 19_basalt_repin_v062 ──(the pin at T2)── 21_basalt_repin_main_qwen4 ──(the slot flag in every launcher)── 20_inkling_four_slots
+21_basalt_repin_main_qwen4 ──(the fb5945a image; serve/frontend.py at that pin)── 23_tool_call_fence_patch ──(patches/, the Dockerfile step, ./build's fit check)── 12_buffered_io_patch
 16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── completed/18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
