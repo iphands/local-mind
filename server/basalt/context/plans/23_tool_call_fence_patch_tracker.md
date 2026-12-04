@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 40% complete (2/5 tasks)
+- Status: 60% complete (3/5 tasks)
 - Start date: 2026-12-04
 - Plan: `context/plans/23_tool_call_fence_patch.md`
 - Evidence: the table below. The replays ran on throwaway copies of `vendor/basalt/serve` at `fb5945a`
@@ -26,7 +26,7 @@
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
 | 1 | T1: the patch, gate step 2c, README | `patches/0002-held-fence-calls.patch`, `context/plans/RULES.md`, `README.md`, `context/pitfalls.md`, `context/distilled.md` | done | The patch (`9b8185403b41`), 4 hunks, fits `fb5945a` by `git apply --check` and by the Dockerfile's `patch -p1 --fuzz=0` on an export. Gate 1a/1b/1c, 2, 2b, 2c, 3, 5, 5b, 6 pass; step 4 prints only the two `FAIL(dry:qwen4)` lines of Evidence row 4. Not in any image yet: T2. |
-| 2 | T2: the owner's rebuild; the image carries the patch | tracker, `README.md` | pending | |
+| 2 | T2: the owner's rebuild; the image carries the patch | tracker, `README.md`, `context/distilled.md` | done | The owner's `./build` of 2026-12-04 11:51 PST: image `1afdf20fb307`, label names both patches, `0002` with `9b8185403b41`. In it: the four test modules `OK` (37 tests), the patched `_in_code`, the probe gives the call. Gate 1a/1b/1c, 2, 2b, 2c, 3, 4, 5, 5b, 6 pass on it, no `FAIL` line. Evidence row 10. |
 | 3 | T3: the owner's `./run-qwen4` boot and a client turn with tool calls | tracker | pending | |
 | 4 | T4: the upstream issue draft | plan § *Appendix: upstream issue draft* | done | Written; its reproduction run on the unpatched pin prints the two quoted lines, and the thinking-side variant prints the two lines the draft cites. The owner files it (Follow-ups). |
 | 5 | T5: harvest and close | `context/`, `SERIES.md` | pending | |
@@ -47,6 +47,7 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-04 | Row 7. `PREFLIGHT_ONLY=1 ./build` | `== patch fits: 0001-buffered-io-switch.patch`, `== patch fits: 0002-held-fence-calls.patch`, `preflight ok` | 1 | `vendor/basalt` clean after it |
 | 2026-12-04 | Row 8. The draft's reproduction, run from `vendor/basalt` at `fb5945a`; then the same with no `</think>` and the call on its own line | `quote after the closing fence  calls=[] tag_in_content=True` / `clean closing fence            calls=['write'] tag_in_content=False`; variant: `calls=[] tag_in_reasoning=True` / `calls=['write'] tag_in_reasoning=False` | 1 each | `grep -ci 'neckbeard\|cosmo\|opencode'` over the appendix → 0 |
 | 2026-12-04 | Row 9. Before any rebuild: in the image for the pin (`iphands/basalt-blackwell:cu1343-sm120`, label `0001-buffered-io-switch.patch:9749aedd8f99`), `--network none`, uid 1000, the image's venv: each of the 73 parser test files by `python -B -m unittest`, 150 s limit; once as shipped, once with an export of `serve/` and `tools/` at `fb5945a` plus `patches/0002` mounted read-only over `/opt/basalt/serve` and `/opt/basalt/tools` | both runs: 73 files, 1,571 tests, 71 `OK`, per-file lines identical; `test_deepseek_context` (errors=1) and `test_image_sources` (errors=2) fail in both. Patched run: `test_content_fences` 8 `OK`, `test_call_in_thinking` 11 `OK`, `test_quoted_tool_tags` 7 `OK`, `test_stray_backtick` 11 `OK`; `PATCHED_IN_CODE=True` (as shipped: `False`) | 1 each | closes row 3's gap: `test_quoted_tool_tags` runs here. This is the patched **file** in the image's environment, not a patched **image**: T2 still needs the owner's `./build`. The cause of the two failing files was not looked for |
+| 2026-12-04 | Row 10. The owner's `./build` (log `captures/build_2026-12-04_fb5945a.log`, untracked: `== applying 0002-held-fence-calls.patch`, `writing image sha256:1afdf20fb307…`). Then, agent's shell, on `image_for_pin` = `iphands/basalt-blackwell:cu1343-sm120` (id `1afdf20fb307`, created 2026-12-04T11:51:44-08:00; `:cu1343-sm120-fb5945a` and `:latest` are the same id): `image_patches`; `docker run --rm --network none … python -B -m unittest serve.tests.test_content_fences serve.tests.test_call_in_thinking serve.tests.test_quoted_tool_tags serve.tests.test_stray_backtick`; the `co_varnames` check; the probe of gate step 2c on the image's own `serve/`; the project gate | label `0001-buffered-io-switch.patch:9749aedd8f99 0002-held-fence-calls.patch:9b8185403b41` (both hashes equal `sha256sum patches/*.patch`); `Ran 37 tests`, `OK`; `True`; `calls=['write'] tag_in_content=False`; gate: no `FAIL` line, `patched parser ok (2 patches: …)`, `preflight ok`, `dry-run ok`, `flags ok (3 engine, 15 server: 142 engine flags known)`, five `pack flags ok`, `imports ok (58 serve modules)` | 1 each | the same build carries Plan 22's FFmpeg libraries; step 4 is green since `699f1e6` |
 
 ## Notes / Deviations
 

@@ -269,7 +269,7 @@ complete; move the plan (Rule C).
 
 - [x] T1: gate step 2c prints `patched parser ok (2 patches: …)`; with `0002` moved aside it prints `FAIL(2c)` — tracker Evidence rows 5 and 6 (the control ran from a directory whose `patches/` holds only `0001`; the repository's file was not moved)
 - [x] T1: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: 0002-held-fence-calls.patch` — tracker Evidence row 7
-- [ ] T2: the image for the pin is labelled with `0002-held-fence-calls.patch:<hash>`, and its venv runs the four test modules `OK` and prints `True` for the patched `_in_code`
+- [x] T2: the image for the pin is labelled with `0002-held-fence-calls.patch:<hash>`, and its venv runs the four test modules `OK` and prints `True` for the patched `_in_code` — tracker Evidence row 10
 - [ ] T3: `./run-qwen4` serves on that image and a client turn's tool calls run
 - [ ] T4: the draft is in § *Appendix*, holds no session text, and the owner has it — the draft is written and checked (tracker Evidence row 8); unticked until the owner has filed it or declined to
 - [ ] All: the project gate (Rule A) passes on the final commit

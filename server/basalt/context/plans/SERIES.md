@@ -96,10 +96,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   Dockerfile's four release-6 libs + a build-time ldconfig assertion, staged); next **T2**, **blocked on
   the owner**: the universe/size probe and `./build`. Then T3 (recreate, boot `./run-qwen4`, one video),
   T4 harvest. NVDEC/GPU decode is out of scope — video decodes on the CPU.
-- **Plan 23** — Held-fence patch to the output parser: in progress, 2/5 tasks done (T1: `patches/0002`,
-  gate step 2c, the README; T4: the upstream draft, in the plan's appendix, for the owner to file); next
-  **T2**, **blocked on the owner's `./build`** (no image holds `0002` yet), then **T3**, the owner's
-  `./run-qwen4` boot. Then T5.
+- **Plan 23** — Held-fence patch to the output parser: in progress, 3/5 tasks done (T1: `patches/0002`,
+  gate step 2c, the README; T4: the upstream draft, in the plan's appendix, for the owner to file; T2: the
+  owner's rebuild, image `1afdf20fb307` labelled with both patches, its venv runs the parser tests `OK`);
+  next **T3**, the owner's `./run-qwen4` boot and a client turn that calls tools. Then T5.
 
 ## Plans <!-- hp:plans -->
 

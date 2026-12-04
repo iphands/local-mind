@@ -381,8 +381,10 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
 - `[LIVE 2026-12-04]` Qwen4-35B-A3B quoted a fenced block of its agent prompt in its thinking and closed
   the quotation on the fence line (`` ```" ``). All six calls of that answer reached Opencode as text.
   Plan 23 carries `patches/0002-held-fence-calls.patch`: a fence carried over `</think>` and not yet closed
-  by the answer does not make the answer's calls text. **In `patches/` since 2026-12-04; in an image only
-  from the first `./build` after that** — check the image's `ai.basalt.patches` label, not this line.
+  by the answer does not make the answer's calls text. In `patches/` since 2026-12-04 and in the image
+  built that day (id `1afdf20fb307`, label `… 0002-held-fence-calls.patch:9b8185403b41`; its venv runs
+  upstream's four fence and call test modules `OK` and the probe of gate step 2c gives the call). An
+  older image leaks: check the `ai.basalt.patches` label of the one that is running.
 - `[LIVE 2026-12-04]` The parser runs without an engine: `python3` with `jinja2`, from the root of a
   checkout, `from serve.frontend import OutputParser`; `feed(text)` then `finish()` return the events.
   The host's `python3` 3.14.10 lacks `regex`, `numpy` and `psutil`, so test modules that need
