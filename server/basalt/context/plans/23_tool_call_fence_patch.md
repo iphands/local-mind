@@ -327,9 +327,10 @@ state asks `_in_code()` of the same miscounted fences.
 
 **What we run locally** (one file, fits `fb5945a3`): the fence carried over `</think>` is marked until the
 answer closes it, and the answer's call check does not count a marked fence. Fence lines still pair up as
-`81f52ae1c` wants, and `serve.tests.test_content_fences` passes unchanged. The other 72 test files that
-touch the parser give the same result per file with and without the diff (on a host where six of them
-stop on a missing dependency or file either way; we have not yet run them in a full environment).
+`81f52ae1c` wants. Under the server's pinned requirements, the 73 files of `serve/tests` that touch the
+parser (1,571 tests) give the same result per file with and without the diff: 71 `OK`, among them
+`test_content_fences`, `test_call_in_thinking`, `test_quoted_tool_tags` and `test_stray_backtick`; the
+other two (`test_deepseek_context`, `test_image_sources`) stop on errors either way in our container.
 What it gives up: if the thinking
 truly ends inside a block and the answer writes a whole call in that block before closing it, that call
 now runs. You may prefer another rule — for instance a closing fence line that tolerates trailing
