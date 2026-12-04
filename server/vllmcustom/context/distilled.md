@@ -248,6 +248,14 @@ section**, which always stays last. Keep it dense.
   bench is the check. If it regresses, pin triton next to torch rather than in a repin. [SOURCE + `uv pip show
   triton` in `…g40fe396` (3.8.0, required by humming-kernels, xgrammar); PyPI JSON]
 
+## torchvision 0.29.2 and torchaudio 2.11.1 ship one `py3-none` wheel per platform [SOURCE][LIVE 2026-12-03]
+
+- The cu132 index has `torchvision-0.29.2+cu132-py3-none-manylinux_2_28_x86_64.whl` and no `cp312` one. A check that
+  greps for `cp312-cp312` reports it as missing. `container/preflight` matches both since Plan 08.
+- torchaudio 2.11.1 compares only the CUDA **major** with torch at import (2.11.0 compared major.minor;
+  `src/torchaudio/_extension/utils.py`). vLLM's test lock also resolves a `torchaudio==2.11.1+cu132` wheel, so "no cu132
+  wheel exists" is true of 2.11.0 only. We still build it from source.
+
 ## A full `--upgrade` dry-run overstates the runtime resolve: base-stage packages keep their version [REPO][LIVE 2026-10-27]
 
 - The `base` stage installs setuptools, wheel, cmake, ninja, pybind11, `"numpy<2.3"`, pyyaml and typing_extensions

@@ -1,6 +1,6 @@
 # Plan 08 — Let the main snapshot take torchaudio 2.11.1 / torchvision 0.29.2
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-12-03
 > **Depends on**: N/A
 > **Goal**: `container/preflight` accepts a `py3-none` torchvision wheel, and the main snapshot has its own torchaudio pin.
@@ -105,14 +105,14 @@ and an explicit `TORCHAUDIO_REF=` wins over both.
 
 1. **Risk: the wider regex accepts a wheel the image cannot install.** *Mitigation*: `py3-none` installs
    on any CPython 3, and the platform part (`manylinux…x86_64`) is still required.
-2. **Question: does torchaudio 2.11.1 compile against our torch?** *How we'll settle it*: the owner's
-   next `VLLM_REF=main ./container/build`.
+2. **Question: does torchaudio 2.11.1 compile against our torch?** deferred — only the owner's next
+   `VLLM_REF=main ./container/build` can answer it.
 
 ## Verification Checklist
 
-- [ ] T1: preflight prints OK for 0.29.2 and still fails for 0.29.9
-- [ ] T2: preflight prints OK for both sets, and the three precedence cases resolve as stated
-- [ ] All: the project gate passes, with every skipped or pre-existing finding named in the tracker
-- [ ] All: step 6 ran, or the tracker says the behavior went unverified at runtime
-- [ ] All: findings harvested into `context/` (Rule D)
-- [ ] All: plan and tracker moved to `completed/`, `SERIES.md` marked done (Rule C)
+- [x] T1: preflight prints OK for 0.29.2 and still fails for 0.29.9
+- [x] T2: preflight prints OK for both sets, and the three precedence cases resolve as stated
+- [x] All: the project gate passes, with every skipped or pre-existing finding named in the tracker
+- [x] All: step 6 ran, or the tracker says the behavior went unverified at runtime (it did not run)
+- [x] All: findings harvested into `context/` (Rule D)
+- [x] All: plan and tracker moved to `completed/`, `SERIES.md` marked done (Rule C)

@@ -31,8 +31,10 @@
 ## Notes / Deviations
 
 - Gate step 2 (shellcheck) reports findings that predate this plan, in files it does not touch.
+- Step 6 (runtime) did not run. These are build-time pins, and no image was built.
 
 ## Follow-ups
 
 | Follow-up | Why | Lands in |
 |-----------|-----|----------|
+| Confirm `torchaudio-build` compiles at 2.11.1 | not built yet | the owner's build after the `708fea5` repin |
