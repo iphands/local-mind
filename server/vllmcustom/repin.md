@@ -31,7 +31,7 @@ moved, but the Qwen4Exp config did).
 - **Stop and ask** before editing if any of these happen: `torch==` / `torchaudio==` /
   `torchvision==` change in `requirements/cuda.txt` — still a stop, but since the `4d9a8d6` repin the
   usual answer is no longer "re-pin the release set too": main's torch now has its own slots
-  (`VLLM_MAIN_TORCH_REF` / `VLLM_MAIN_TORCHVISION_VERSION`), so the question is *take the tip with its
+  (`VLLM_MAIN_TORCH_REF` / `VLLM_MAIN_TORCHAUDIO_REF` / `VLLM_MAIN_TORCHVISION_VERSION`), so the question is *take the tip with its
   own torch, or hold the snapshot back*, and that is the owner's call, not yours. `torchaudio==`
   moving is a harder stop: it is a second source-built ABI partner. Also stop if a launcher
   workaround breaks with no obvious fix, if the dry-run resolve

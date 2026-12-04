@@ -171,14 +171,14 @@ from in the `ai.vllmcustom.vllm.ref` label (full sha for a snapshot, tag for a r
 the tag typed in. `./container/push` pushes whatever the last successful build produced
 (`container/.last-build`), and pushes `:latest` only when `:latest` *is* the image being pushed.
 
-**Bumping the snapshot** used to be one edit. Since vllm#52183 it is the sha plus its three slots,
+**Bumping the snapshot** used to be one edit. Since vllm#52183 it is the sha plus its four slots,
 because `main` no longer borrows the release set's torch:
 
 1. `container/versions.env`: set `VLLM_MAIN_SHA`, `VLLM_MAIN_FLASHINFER_REF` to that commit's
-   `requirements/cuda.txt` flashinfer pin, and `VLLM_MAIN_TORCH_REF` + `VLLM_MAIN_TORCHVISION_VERSION`
-   to *its* torch pins. Check `requirements/cuda.txt` for a `torchaudio==` line too — if it moved,
-   that is a source-build of a second ABI partner and worth stopping over. `./repin.md` is the
-   full procedure; `./container/preflight` refuses any of the three that disagrees with the commit.
+   `requirements/cuda.txt` flashinfer pin, and `VLLM_MAIN_TORCH_REF` + `VLLM_MAIN_TORCHAUDIO_REF`
+   + `VLLM_MAIN_TORCHVISION_VERSION` to *its* torch pins. If the `torchaudio==` line moved, that is a
+   source-build of a second ABI partner and worth stopping over. `./repin.md` is the
+   full procedure; `./container/preflight` refuses any of the four that disagrees with the commit.
 2. `PREFLIGHT_ONLY=1 VLLM_REF=main ./container/build` — seconds; refuses a mismatched pin.
    Read the output for *which* stages will rebuild: if torch moved, it is all of them.
 3. `VLLM_REF=main ./container/build` — then `./container/push`, which is the **owner's step**, never

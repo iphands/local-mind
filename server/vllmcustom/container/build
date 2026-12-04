@@ -84,9 +84,9 @@ NVCC_THREADS=${NVCC_THREADS:-1}
 #
 # Snapshot builds (an untagged vLLM commit). `VLLM_REF=main` means the commit
 # pinned in VLLM_MAIN_SHA (versions.env), NOT the moving branch tip, with that
-# commit's flashinfer / torch / torchvision pins (the VLLM_MAIN_* overrides). Any
+# commit's flashinfer / torch / torchaudio / torchvision pins (the VLLM_MAIN_* overrides). Any
 # other non-tag ref (a full sha, origin/main, a branch) is taken as given, and
-# then FLASHINFER_REF *and* TORCH_REF / TORCHVISION_VERSION must be whatever that
+# then FLASHINFER_REF *and* TORCH_REF / TORCHAUDIO_REF / TORCHVISION_VERSION must be whatever that
 # commit's requirements/cuda.txt pins (preflight refuses otherwise). Snapshots
 # get their own tag family (see TAG below) and never move :latest, so ./qwen/run
 # and friends keep the release build while ./qwen3.8-flash-next/run finds the
@@ -99,6 +99,7 @@ if [[ $VLLM_REF == main ]]; then
   # branch and ahead of the DEFAULT_* fallbacks below, so an explicit
   # TORCH_REF=... on the command line still wins and the release path is untouched.
   TORCH_REF=${TORCH_REF:-$VLLM_MAIN_TORCH_REF}
+  TORCHAUDIO_REF=${TORCHAUDIO_REF:-$VLLM_MAIN_TORCHAUDIO_REF}
   TORCHVISION_VERSION=${TORCHVISION_VERSION:-$VLLM_MAIN_TORCHVISION_VERSION}
 fi
 # A release is vX.Y.Z; anything else is a snapshot.

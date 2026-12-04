@@ -204,13 +204,14 @@ vllm#52183 it is a false failure on a healthy tree.
 
 ```bash
 set -a; . container/versions.env; set +a
-export SRC_DIR=${SRC_DIR:-/mnt/noir/scratch/ai/vllm/build/src} TORCHVISION_INDEX=cu132 \
-  TORCHAUDIO_VERSION=${DEFAULT_TORCHAUDIO_REF#v}      # not diverged: one value serves both sets
+export SRC_DIR=${SRC_DIR:-/mnt/noir/scratch/ai/vllm/build/src} TORCHVISION_INDEX=cu132
 VLLM_REF=$DEFAULT_VLLM_REF  FLASHINFER_VERSION=${DEFAULT_FLASHINFER_REF#v}    \
 TORCH_VERSION=${DEFAULT_TORCH_REF#v}      TORCHVISION_VERSION=$DEFAULT_TORCHVISION_VERSION \
+TORCHAUDIO_VERSION=${DEFAULT_TORCHAUDIO_REF#v} \
   ./container/preflight
 VLLM_REF=$VLLM_MAIN_SHA     FLASHINFER_VERSION=${VLLM_MAIN_FLASHINFER_REF#v}  \
 TORCH_VERSION=${VLLM_MAIN_TORCH_REF#v}    TORCHVISION_VERSION=$VLLM_MAIN_TORCHVISION_VERSION \
+TORCHAUDIO_VERSION=${VLLM_MAIN_TORCHAUDIO_REF#v} \
   ./container/preflight
 ```
 
