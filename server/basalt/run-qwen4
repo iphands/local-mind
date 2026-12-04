@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Serve the Qwen4-35B-A3B Basalt pack on :8700, set up for coding: ./run-qwen4 [--single] [PACK.basalt]
+#
+#   ./run-qwen4             400000-token context, Qwen's recommended thinking-mode settings
+#   DRY_RUN=1 ./run-qwen4   every check, then print the docker command; starts and creates nothing
+#
+# A preset over ./run: Qwen4 has Flash-Next's architecture (qwen4exp) and takes its flags. Every knob of
+# ./run works here too (./run --help). What this sets:
+#   PACK             /mnt/noir/…/vllm/jesdga/Qwen4-35B-A3B-NVFP4.basalt
+#   MAX_CONTEXT      400000     room for the card's longest reply: 262144 thinking + 131072 answer
+#   EFFORT           high       --reasoning-effort (none | low | high | xhigh); the card: high is the default,
+#                               xhigh "for complex tasks where quality matters most"
+#   sampling         temperature 1.0, top-p 0.95, top-k 20, min-p 0, presence 0, repetition 1.0
+#   thinking cap     262144 tokens; smaller when a request's max_tokens is
+# The cards give no coding-only settings: these are Qwen's for thinking mode (Plan 21, 2026-12-04). They are
+# defaults: what a request sends wins. EXTRA_ARGS goes after them, so it wins too.
+# Needs an image built after Basalt v0.6.2.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+case ${1:-} in
+  -h|--help) sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}"; exit 0 ;;
+esac
+
+export PACK=${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen4-35B-A3B-NVFP4.basalt}
+export MAX_CONTEXT=${MAX_CONTEXT:-400000}
+preset="--reasoning-effort ${EFFORT:-high} --reasoning-budget-tokens 262144"
+preset+=" --temperature 1.0 --top-p 0.95 --top-k 20 --min-p 0 --presence-penalty 0 --repetition-penalty 1.0"
+export EXTRA_ARGS="$preset ${EXTRA_ARGS:-}"
+exec "$HERE/run" "$@"

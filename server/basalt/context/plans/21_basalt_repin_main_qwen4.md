@@ -2,6 +2,7 @@
 
 > **Status**: in-progress
 > **Created**: 2026-12-04
+> **Revised**: 2026-12-04 — T5 added on the owner's request: a Qwen4 launcher, `./run-qwen4`, which the first version left out of scope
 > **Depends on**: Plan 19 T2 (the pin `9085245` this starts from); Plan 12 T1 (`patches/0001`, which must fit the new pin); Plan 20 T1 (`PARALLEL=4` in `./run-ink`); Plan 01 (the image recipe, `./build`, the gate)
 > **Goal**: `versions.env` pins Basalt `fb5945a` (`main` on 2026-12-04, unreleased), the image built from it passes the full gate with launchers that pass the slot flag it takes, and `./run` serves the Qwen4-35B-A3B pack on it.
 > **Agent**: implementation agent
@@ -34,8 +35,8 @@ Qwen4-35B-A3B runs until 0.7.0 is released, and follow the one flag that commit 
 
 **In**: `versions.env`, `lib/common.sh`, `run`, `run-hy4`, `run-ink` (the slot flag and the mode line),
 gate step 4 in `RULES.md`, `README.md`, plan bookkeeping, `context/` harvest.
-**Out**: a Qwen4 launcher or new defaults for it (`./run` takes the pack as it is: same architecture,
-`qwen4exp`; an owner decision after the first boot); new defaults for `PARALLEL`; a move to the v0.7.0
+`run-qwen4` and its gate checks (T5).
+**Out**: new defaults for `PARALLEL`; a move to the v0.7.0
 tag (its own plan when it exists); the pack download (the owner's); `patches/0001`, which fits
 unchanged; the open rows of earlier plans. If a fix needs to cross this line, **stop** and record the
 blocker in the tracker.
@@ -141,7 +142,7 @@ size are noise: record them. If it cannot be fixed in scope, put the old `BASALT
 **File**: tracker Evidence (read by the agent from the owner's running container)
 
 **What to do**: **Owner**: stop the server on `:8700`, then
-`./run /mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen4-35B-A3B-NVFP4.basalt` and requests as
+`./run-qwen4` and requests as
 `cosmo-6000`. `./run`, `./run-hy4` and `./run-ink` with their own packs whenever the owner next uses them.
 
 **Verify**: the container's image id, its words, the start block and the request lines are read.
@@ -150,6 +151,21 @@ size are noise: record them. If it cannot be fixed in scope, put the old `BASALT
 refused flag, a failed load or failed requests. Rates are recorded, not judged: one session is no bench.
 
 **Commit**: `[basalt][P21][T3][boot] record the owner boots on fb5945a`
+
+### T5: `./run-qwen4`, a coding preset over `./run`
+
+**File**: `run-qwen4`, `context/plans/RULES.md` (the gate), `README.md`
+
+**What to do**: owner request (2026-12-04): "make a ./run-qwen4 context window 400k and settings suggested in
+(for coding)" the Basalt doc and the two model cards. None has coding-only settings, so it takes Qwen's
+thinking-mode set (the model's default mode), effort `high`, and the card's 262,144-token thinking length. A
+wrapper that sets `./run`'s knobs: same architecture and flags, so a fourth copy of the docker half is not needed.
+
+**Verify**: `DRY_RUN=1 ./run-qwen4`; the full project gate 1–6 with 5b, with a fifth `pack flags ok` line.
+
+**Expected observation**: confirmed by that line naming `--max-context 400000`; refuted by any `FAIL`.
+
+**Commit**: `[basalt][P21][T5][run-qwen4] add ./run-qwen4: 400k context and Qwen's thinking-mode settings`
 
 ### T4: Harvest and close
 
@@ -195,6 +211,7 @@ refused flag, a failed load or failed requests. Rates are recorded, not judged: 
 - [x] T1: a dry run prints `--max-running 3` for an unknown image and `--parallel 3` for the v0.6.2 one; the gate passes
 - [x] T2: the image's `ai.basalt.ref` label is `fb5945a3208863664524124014518fa8a9ec9524`; gate 1–6 with 5b pass on it
 - [ ] T3: the Qwen4 pack's boot is recorded with finished requests; each other launcher is recorded or `skipped` with its reason
+- [x] T5: `DRY_RUN=1 ./run-qwen4` prints the settings; gate step 5b accepts them for the Qwen4 pack
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: findings harvested into `context/` (Rule D)
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

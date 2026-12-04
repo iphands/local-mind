@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 50% complete (2/4 tasks)
+- Status: 60% complete (3/5 tasks)
 - Start date: 2026-12-04
 - Plan: `context/plans/21_basalt_repin_main_qwen4.md`
 - Evidence: the table below; build logs in `captures/` (gitignored). Test environment: host `cosmo`,
@@ -13,7 +13,7 @@
 1. Read `AGENTS.md`, `context/plans/RULES.md` (in full), then `21_basalt_repin_main_qwen4.md`.
 2. Environment: docker as yourself; `shellcheck` 0.11.0; `/mnt/noir` mounted; the gate's scratch
    paths pointed at a directory that exists.
-3. Ordering: T1 → T2 → T3 → T4. **T2's `versions.env` edit stays uncommitted until the owner's
+3. Ordering: T1 → T2 → T5 → T3 → T4. **T2's `versions.env` edit stays uncommitted until the owner's
    `./build` has made the image**: gate steps 5, 5b and 6 need one.
 4. Commit per task as `[basalt][P21][T<n>][<topic>] <summary>`, with **this tracker's row in the same
    commit**. Never push.
@@ -25,6 +25,7 @@
 | 1 | T1: the slot flag follows the image | `lib/common.sh`, `run`, `run-hy4`, `run-ink`, `RULES.md`, `README.md` | done | `slots_flag` in `lib/common.sh` answers `--parallel` for the seven commits built up to v0.6.2 (by `ai.basalt.ref` label), `--max-running` for anything else; the three launchers pass it. `./run` and `./run-hy4` say `N slots × up to M (one KV pool)` with the new flag. Gate step 4 expects the image's flag and checks both by literal. Gate 1–6 with 5b pass on the v0.6.2 image (Evidence row 2). The new flag itself is proven at T2, on an image that has it. |
 | 2 | T2: repin to `fb5945a`, preflight, owner build, gate on the new image | `versions.env`, `README.md` | done | The owner's `./build` (2026-12-04) made image `f3d3aebd124e` = `cu1343-sm120-fb5945a`, labels `ai.basalt.ref=fb5945a3…` and `ai.basalt.patches=0001-buffered-io-switch.patch:9749aedd8f99`. The patch applied with no fuzz. Gate 1–6 with 5b pass on it; step 5's control fires (Evidence row 3). **Not a boot**: that is T3. |
 | 3 | T3: owner boots, the Qwen4 pack first | tracker Evidence | pending | |
+| 5 | T5: `./run-qwen4`, a coding preset over `./run` | `run-qwen4`, `RULES.md`, `README.md` | done | Context 400000, effort `high`, thinking cap 262144, Qwen's thinking-mode sampling. The cards name no coding-only settings. Gate 1–6 with 5b pass: `pack flags ok (./run-qwen4: qwen4exp takes --max-context 400000 --kv int8 --ple-io ram --max-running 3)`. **A parser and dry-run check, not a boot**: T3. |
 | 4 | T4: harvest and close | `context/`, `SERIES.md` | pending | |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —

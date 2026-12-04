@@ -241,10 +241,10 @@ if the line is ever used as a *threshold*, it needs a guard first. **A paste wit
 not a step failure**: it is an incomplete evidence file, and the remedy is to re-paste, not to mark the gate
 red. Do not infer redness from the absence of a `FAIL` that was never written.
 **Expected counts — two sets, split on 2026-11-05 at Plan 02 T3** (decision recorded below):
-**`7 b` product** (`lib/common.sh` from Plan 01 T1, `build` T2, `run` T3, `publish` — added
+**`8 b` product** (`lib/common.sh` from Plan 01 T1, `build` T2, `run` T3, `publish` — added
 2026-11-05 outside a plan, the owner's image publisher — from Plan 11 on 2026-11-20, `run-hy4`
 (T1, `4 b` → `5 b`) and `preload` (T5, → `6 b`), and from Plan 14 on 2026-11-21, `run-ink` (T1,
-→ `7 b`); no `.py`, no `.json`) and
+→ `7 b`), and from Plan 21 on 2026-12-04, `run-qwen4` (T5, → `8 b`); no `.py`, no `.json`) and
 **`5 b` audit helpers** (`context/audit/scripts/ledger-grid.sh`, `t2-census.sh`,
 `t3-model-file-poc.sh`, `t3-census.sh`, `t3-inputs.sh`). Bump these when a file is added or removed on
 purpose — a count that silently drops is the failure this step exists for. *(Moved `3 b` → `5 b` on
@@ -337,7 +337,7 @@ echo "PRODUCT_B=$PRODUCT_B AUDIT_B=$AUDIT_B TOTAL_B=$((PRODUCT_B+AUDIT_B))"
 # context/audit/ the paths are `scripts/t2-census.sh`, from the project root `context/audit/scripts/…`.
 # No count can detect that; only naming the files can. This is a locally-owned sentinel — do not DRY
 # it into a pointer at the expected-count line, because a sentinel replaced by a citation cannot fail.
-for f in run run-hy4 run-ink preload build lib/common.sh; do
+for f in run run-hy4 run-ink run-qwen4 preload build lib/common.sh; do
   awk -F'\t' -v w="$f" '$2==w{g=1} END{exit !g}' "$TSV" || echo "FAIL(1b) missing product bash: $f"
 done
 # enumeration: the printed sets are the sets the two numbers count, per Rule A.4 "look at it"
@@ -372,7 +372,7 @@ linted *before* `git add` — see the decision note above. (An earlier draft of 
 sentence contradicted the decision note two pages back. Corrected 2026-11-05.)
 
 ```bash
-# 2 — product bash set: run, run-hy4, run-ink, preload, build, publish, lib/common.sh (audit generators go to 2b)
+# 2 — product bash set: run, run-hy4, run-ink, run-qwen4, preload, build, publish, lib/common.sh (audit generators go to 2b)
 git ls-files -z . | while IFS= read -r -d '' f; do
   case "$f" in context/audit/scripts/*) continue ;; esac
   case "$(head -n1 "$f" 2>/dev/null)" in
@@ -550,6 +550,11 @@ for l in './run' './run-hy4'; do        # and the other two send an Inkling pack
   done
 done
 rm -rf "$ikd"
+# ./run-qwen4: ./run with Qwen4's pack, context and sampling defaults (Plan 21); the caller's EXTRA_ARGS come last
+q4=$(EXTRA_ARGS='--top-k 7' DRY_RUN=1 ./run-qwen4 2>&1)
+need qwen4 "$q4" '--max-context 400000' '--kv int8' '--ple-io ram' "$sf 3" 'serve /models/Qwen4-35B-A3B-NVFP4.basalt' \
+     '--reasoning-effort high' '--reasoning-budget-tokens 262144' '--temperature 1.0' '--top-p 0.95' '--top-k 20 ' \
+     '--presence-penalty 0' '--repetition-penalty 1.0 --top-k 7' '(DRY_RUN) nothing started'
 # ./preload: the dd it would run takes its range from the pack's own table, and reads nothing dry
 pl=$(DRY_RUN=1 ./preload 2>&1)
 row=$(./preload --list 2>/dev/null | awk '$1 == "engram" { print "skip=" $2 " count=" $3 }')
@@ -575,7 +580,7 @@ Negative control (run it when this step changes): `EXTRA_ARGS=--no-such-flag` �
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin')
 if [[ -z $img ]]; then echo 'FAIL(flags) no image for BASALT_SHA — run ./build'; else
-mapfile -t flags < <({ DRY_RUN=1 ./run; DRY_RUN=1 ./run --single; DRY_RUN=1 ./run-hy4; DRY_RUN=1 ./run-ink; } 2>/dev/null \
+mapfile -t flags < <({ DRY_RUN=1 ./run; DRY_RUN=1 ./run --single; DRY_RUN=1 ./run-hy4; DRY_RUN=1 ./run-ink; DRY_RUN=1 ./run-qwen4; } 2>/dev/null \
   | grep -o ' serve /models/.*' | tr ' ' '\n' | grep -E '^--[a-z]' | sort -u)
 docker run --rm --network none -w /opt/basalt --entrypoint /opt/basalt/.venv/bin/python "$img" -c '
 import sys
@@ -596,8 +601,8 @@ Bug/Issue*). This step runs the check the server itself makes before it loads an
 run's words go through `serve.config.parse_settings` and `serve.engine.vision.model_plan`
 (`basalt --model <pack> <engine words> --gpu-plan`), which parses them by the rules of the model **in
 that pack** and loads nothing. `--network none`; the pack's directory is mounted read-only; no
-`--gpus` flag is passed. Pass: one `pack flags ok (…)` line per launcher mode — four, `./run-ink`
-from Plan 14 T3 — and no `FAIL`.
+`--gpus` flag is passed. Pass: one `pack flags ok (…)` line per launcher mode — five: `./run-ink`
+from Plan 14 T3, `./run-qwen4` from Plan 21 T5 — and no `FAIL`.
 No image for `BASALT_SHA` is **fail**. Negative controls (run them when this step or a launcher's
 flags change): `EXTRA_ARGS='--ple-io ram'` → `FAIL(pack-flags) ./run-ink: unknown argument: --ple-io`
 while the other three lines stay ok (through v0.5.7 `./run-hy4` failed the same way; from v0.6.0
@@ -610,7 +615,7 @@ four (step 5 passes it: two messages in the v0.6.0 binary still spell it).
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin')
 if [[ -z $img ]]; then echo 'FAIL(pack-flags) no image for BASALT_SHA — run ./build'; else
-for l in './run' './run --single' './run-hy4' './run-ink'; do
+for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4'; do
   read -r -a cmd <<<"$l"
   out=$(DRY_RUN=1 "${cmd[@]}" 2>/dev/null)
   pack=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$out")
