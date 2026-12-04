@@ -120,6 +120,13 @@
 #   LIVE 2026-11-03 (Plan 07 T2, owner boot, FP4-Local): mem.kvext kv_bytes=18056478720
 #   blocks=372; report KV 16.8 GiB vs vLLM "Extended KV cache to 372 blocks (16.82 GiB)",
 #   outside 1.7, hard 0.79; no "hooks NOT applied".
+#   Re-grepped present at 708fea5 (2026-12-04, 2291 commits). Every hooked file changed
+#   since ae525e9 (gpu_worker.py +-647, core.py +-554). Every hooked def greps to the same
+#   count at both shas and is on no +/- line. Worker.extend_kv_cache (gpu_worker.py:1075,
+#   called from core.py:424) and the physical_bytes / num_committed_blocks it samples
+#   (extensible_kv_cache.py:111, :301) are still there. Still needed: the
+#   startup_timing|boot_timing|profile_report grep at 708fea5 returns nothing, and none of
+#   the 367 commits under the 4b paths adds a waterfall. test_boot_timing.py passes.
 #
 # Hook table (module -> attr; all confirmed present in that image):
 #   vllm.entrypoints.launchers.api_server.entry   run_server, build_async_engine_client

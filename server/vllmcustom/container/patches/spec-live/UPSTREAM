@@ -83,6 +83,13 @@
 # suffix_decoding_corpus_tokens), but there is no live-K knob, so
 # num_speculative_tokens_per_batch_size (:578) is still the only Dynamic SD input.
 # test_spec_live.py passes. Still NOT repeated in-container.
+# Re-grepped present at 708fea5 (2026-12-04, 2291 commits). scheduler.py (+-1077) and core.py
+# (+-554) changed a lot; routers.py is byte-identical. dynamic_sd_lookup is
+# declared at scheduler.py:367 and built at :372, and num_spec_tokens_to_schedule still comes
+# from dynamic_sd_lookup[...] at :1786-1787. The UTILITY dispatch getattr(self, method_name) ->
+# _convert_msgspec_args is at core.py:2067-2068 (def :2150), and call_utility_async at
+# core_client.py:1344 and :1900. Still needed: speculative.py's new fields hold no live-K knob.
+# test_spec_live.py passes. Still NOT repeated in-container.
 # Verified at vLLM 187a0eb (2026-10-10), by reading the source, by the host test
 # (test_spec_live.py: fakes shaped like these seams), and by importing the three
 # targets with the hook in a throwaway container of the b6d8e8a image (no GPU):

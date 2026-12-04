@@ -132,7 +132,7 @@ either dies at boot or, worse, boots and is slower:
 | `VLLM_GDN_DECODE_KERNEL` env | `vllm/envs.py` |
 | `"qwen3"` reasoning parser; `"qwen3_coder"` (`run`) and `"qwen3_xml"` (`run-fp4local`) tool parsers | `vllm/reasoning/__init__.py`, `vllm/tool_parsers/__init__.py` |
 | `_update_nested` / `_apply_dict_overrides` still merge nested `--hf-overrides` | `vllm/config/model.py` |
-| QSA ring assert still not folded into the block-size LCM (if it is now, the `BLOCK_SIZE=auto` workaround can go) | `common/qsa_indexer.py` `QSARawKeyCache.get_kv_cache_spec` (it was `common/qsa_cache.py` until vllm#64110, at the `ae525e9` repin), `vllm/platforms/interface.py` `_align_hybrid_block_size` |
+| Upstream still rounds the block size up to the QSA key ring (vllm#71242): `get_supported_kernel_block_sizes` returns the ring alignment, and `_align_hybrid_block_size` applies it. The launchers' own workaround was removed at the `708fea5` repin, so a miss here means `SPEC_TOKENS=5..8` can die after the weight load: **stop and ask** | `common/qsa_indexer.py` `QSAIndexerBackend` and `QSARawKeyCache.get_block_size_alignment`, `vllm/platforms/interface.py` `_align_hybrid_block_size` |
 | PLE table still one `torch.empty(..., pin_memory=True)` (if chunked / registered, `PINNED_ROUND_MB` can go) | `common/ngram_embedding.py` `allocate_embedding_weight` |
 | `DraftSampleMethod` still offers `"probabilistic"` (`run-fp4local`'s `DRAFT_SAMPLE` default; +8–15% on code over greedy at temperature 0.6) | `vllm/config/speculative.py` |
 | QSA still honours `kv_cache_dtype_skip_layers` (`KV_SKIP_MTP=1`, the drafter's BF16 KV; +5–8% on code). The check: `cache_config.kv_cache_dtype_skip_layers` is still read in QSA. Without it the flag is accepted and does nothing | `qsa_kv_cache_dtype()` in `vllm/models/qwen4_exp/common/qsa_indexer.py`, still called from `nvidia/qsa.py` (the read moved there in vllm#64110, at the `ae525e9` repin) |
@@ -206,7 +206,7 @@ python3 container/patches/sm120-gemm-plans/test_sm120_gemm_plans.py
 ```
 
 For `container/patches/b12x` (a mounted package, no hooks): check `_B12X_SUBMODULES` in
-`vllm/utils/b12x.py` and the `"b12x"` extra pin in `setup.py` at `$NEW`, and whether the image's
+`vllm/utils/b12x.py` and the `"b12x"` extra in `setup.py` at `$NEW` (empty since `708fea5`), and whether the image's
 own dependencies now ship a top-level `b12x`. flashinfer-python ≥ 0.7.2 does. A mount would be
 shadowed there (its `.pth` appends to `sys.path`), so since Plan 06 T5 the launchers mount nothing on
 such an image. If flashinfer moved in step 1, its bundle check is part of this row.
@@ -233,7 +233,7 @@ before step 6 and report the table as far as it goes.
 | `container/patches/b12x` (opt path) | does the image still ship `b12x` itself? | step 4's b12x check, plus step 1's bundle check when flashinfer moved. Still bundled ⇒ **retired-kept** for this image (the launcher mounts nothing, Plan 06 T5; the mount still serves older tags). Bundle gone ⇒ **STOP** (step 1). Dropping the mount entirely is a Plan 06-style decision, not a repin edit |
 | ~~`qwen3.8-flash-next/patches/ple-ct-ignore`~~ | **DELETED at the `4d9a8d6` repin** — this row is history, not a task; the dir no longer exists, so do not go looking for it. It was retired upstream at `c32513b` (vllm#59431), an ancestor of every pin since, and a repin only moves forward, so it could never fire again | Keep the regression check, without the overlay: `git -C $V grep -n 'isinstance(quant_config, CompressedTensorsConfig)' $NEW -- vllm/models/qwen4_exp/common/ngram_embedding.py`. If that branch ever disappears, upstream regressed and there is no longer a local workaround — that is a stop-and-ask, not a re-derive |
 | launcher: `--hf-overrides` dtype fix | retires with a corrected checkpoint, not with a sha | step 3's cfgcheck shows whether the checkpoint still mislabels ⇒ **checkpoint-driven** |
-| launcher: `BLOCK_SIZE=auto`, `PINNED_ROUND_MB` | upstream's own fix retires them | the last two rows of step 3's table give the exact drop condition |
+| launcher: `PINNED_ROUND_MB` | upstream's own fix retires it | step 3's PLE table row gives the exact drop condition |
 | `muse/patches/*`, `run-legacy`, the other launchers | out of scope — bound to images this repin never moves (see Scope) | — |
 
 A **merged** row makes this commit bigger — see step 6's last bullet — and it is still one commit.
@@ -321,8 +321,8 @@ if the default moves, move this anchor with it.
 
 Expect: no `ngram_embedding.py` `-v` on the `docker ` line (there is no overlay to mount any more, so
 this is a check that the removal stayed removed, not that a skip fired), PLE dtype override
-`float8_e4m3fn`, no `--block-size` (the QSA ring capacity divides every 16-aligned size, so
-`BLOCK_SIZE=auto` drops it), and `--kv-cache-dtype fp8 --kv-cache-dtype-skip-layers 48
+`float8_e4m3fn`, no `--block-size` (`BLOCK_SIZE` is empty by
+default), and `--kv-cache-dtype fp8 --kv-cache-dtype-skip-layers 48
 --speculative-config {"method":"mtp","num_speculative_tokens":3} --moe-backend humming
 --gpu-memory-utilization 0.95` on `/models/nvidia/Qwen3.8-Flash-Next-NVFP4`, and no
 `sm120_gemm_plans.pth` mount (`SM120_SKINNY` defaults to 0). Those numbers are the launcher's own

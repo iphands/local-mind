@@ -93,6 +93,13 @@
 # a CSF weights transform to the ModelOpt configs; it runs inside AutoWeightsLoader,
 # downstream of should_skip_weight, and the MTP drafter's names reach it only after
 # _remap_mtp_weight_name, so the filter rule is unchanged. test_draft_load_filter.py passes.
+# Re-grepped at 708fea5 (2026-12-04, 2291 commits). All four hooked files changed.
+# should_skip_weight is still imported (weight_utils.py:53) and called at the same five sites
+# (safetensors 1161/1178/1196, instanttensor 1405/1413), and load_weights(self, model,
+# model_config) still calls model.load_weights(self.get_all_weights(...)).
+# _remap_mtp_weight_name (mtp.py:95, :479) and {"mtp.": None} (model.py:974, :1181) are on no
+# +/- line. Still needed: `git grep is_unused_checkpoint_weight` under vllm/models/qwen4_exp/
+# at 708fea5 returns nothing. test_draft_load_filter.py passes.
 #   vllm.model_executor.model_loader.weight_utils
 #       should_skip_weight   -- bound BY NAME from ep_weight_filter at import;
 #                               safetensors_weights_iterator resolves it as a

@@ -35,16 +35,17 @@
 #     build-time dependency policy (nvidia-cutlass-dsl) that the jit-cache
 #     backend declares; flashinfer-build now installs whatever the tree
 #     declares. See the comment in that stage.
-#   - main snapshot (VLLM_REF=main in ./build, pinned at ae525e9, 2026-11-03;
-#     was 40fe396, 2026-10-27, be03d19, 2026-10-23, fe8f214, 2026-10-18, 4d9a8d6, 2026-10-15, 698e79f, 2026-10-13, df6c7ad, 2026-10-13, 187a0eb, 2026-10-10, b6d8e8a, 2026-10-06, bdd31c3, 2026-10-04, 84bcbc6, 2026-10-03, 47de9d4, 2026-10-01, 2b9b55c, 2026-09-27, a44d7b5, 2026-09-25, 36f94d5, 2026-09-24, 826e300, 2026-09-22, 468663a, 2026-09-18,
+#   - main snapshot (VLLM_REF=main in ./build, pinned at 708fea5, 2026-12-04;
+#     was ae525e9, 2026-11-03, 40fe396, 2026-10-27, be03d19, 2026-10-23, fe8f214, 2026-10-18, 4d9a8d6, 2026-10-15, 698e79f, 2026-10-13, df6c7ad, 2026-10-13, 187a0eb, 2026-10-10, b6d8e8a, 2026-10-06, bdd31c3, 2026-10-04, 84bcbc6, 2026-10-03, 47de9d4, 2026-10-01, 2b9b55c, 2026-09-27, a44d7b5, 2026-09-25, 36f94d5, 2026-09-24, 826e300, 2026-09-22, 468663a, 2026-09-18,
 #     and 1ee4be4, 2026-09-12):
 #     READ THIS BEFORE QUOTING A PIN: the "same torch 2.13.0 / torchvision 0.28.0" below
 #     describes that 1ee4be4..698e79f line, NOT the current one. 4d9a8d6 moved to
 #     torch 2.14.0 / torchvision 0.29.0 and flashinfer 0.7.1, fe8f214 to
-#     flashinfer 0.7.2 (be03d19 keeps both), and 40fe396 to flashinfer
-#     0.7.2.post1 (ae525e9 keeps it) -- see the "698e79f -> 4d9a8d6",
-#     "4d9a8d6 -> fe8f214", "fe8f214 -> be03d19", "be03d19 -> 40fe396" and
-#     "40fe396 -> ae525e9" paragraphs further down; the last one is the current state.
+#     flashinfer 0.7.2 (be03d19 keeps both), 40fe396 to flashinfer 0.7.2.post1
+#     (ae525e9 keeps it), and 708fea5 to torchaudio 2.11.1 / torchvision 0.29.2 /
+#     flashinfer 0.7.6 -- see the "698e79f -> 4d9a8d6", "4d9a8d6 -> fe8f214",
+#     "fe8f214 -> be03d19", "be03d19 -> 40fe396", "40fe396 -> ae525e9" and
+#     "ae525e9 -> 708fea5" paragraphs further down; the last one is the current state.
 #     same torch 2.13.0 / torchaudio 2.11.0 /
 #     torchvision 0.28.0; up to 826e300 flashinfer 0.6.18.post1 (cubin wheel published at
 #     flashinfer.ai/whl), same requirements/build/cuda.txt, same
@@ -403,6 +404,26 @@
 #     (both in the cached layer 1, so they stay put), and numpy 2.3.5 (stays 2.2.6:
 #     base installs "numpy<2.3"). torch, torchaudio, flashinfer, humming-kernels
 #     0.1.18 and nvidia-cutlass-dsl 4.8.0 stay put.
+#     ae525e9 -> 708fea5 (2026-12-04, 2291 commits): torch stays 2.14.0, so
+#     torch-build is reused. torchaudio 2.11.0 -> 2.11.1 and torchvision 0.29.0 ->
+#     0.29.2 (vllm#55387) and flashinfer 0.7.2.post1 -> 0.7.6 (vllm#70075) move, so
+#     torchaudio-build, flashinfer-build, vllm-build and both vllm-openai layers
+#     rebuild. torchaudio's C++/CUDA sources are unchanged, only its packaging (one
+#     py3-none wheel) and a CUDA check that now compares the major version only.
+#     CMake: kernels are declared with optional_cuda_sources and per-compiler arch
+#     lists (vllm#71625). Evaluated for CUDA_ARCHS 12.0 with CUDA 13.2: the sm_120 and
+#     SM90+ kernels, DeepGEMM and FlashKDA get 12.0f, while FlashMLA and the Beam,
+#     Inkling 2 and SM100 kernels are empty. CHANGED: Marlin no longer has SM12x cubins
+#     (vllm#65540). Its GEMM kernels, 12.0f before, are now 8.0+PTX (fp16) and 9.0+PTX
+#     (bf16), which the driver JITs on this card. vllm#65542 also removes Marlin's
+#     8-bit activation kernels. vllm-flash-attention moves b273a02 -> 1b32c5c; both
+#     lines the sm120 hook edits are in its CMakeLists.txt exactly once.
+#     Runtime resolve (dry-run of the 708fea5 requirements/cuda.txt in the gae525e9
+#     image): transformers 5.22.1 -> 5.25.1, humming-kernels 0.1.18 -> 0.1.20,
+#     compressed-tensors 0.17.0 -> 0.20.1, xgrammar 0.2.8 -> 0.2.9, torchcodec 0.17.0 ->
+#     1.0.0, PyNvVideoCodec 2.0.4 -> 2.2.4, nvidia-cudnn-frontend 1.32.0 -> 1.33.0.
+#     humming-kernels now requires cuda-toolkit, which takes the pip CUDA runtime, nvrtc
+#     and nvcc from 13.4 to 13.5. triton 3.9.0 and nvidia-cutlass-dsl 4.8.0 stay put.
 #     Otherwise nothing in this file is snapshot-specific; ./build passes the pins.
 #
 # Source trees are supplied as named build-contexts (pytorch=, flashinfer=,

@@ -26,7 +26,7 @@
 #     verify "Available KV cache memory" at boot so the pinned PLE table + KV cache
 #     fit on one card.
 #   * MAX_NUM_SEQS=16 (run: 4), MAX_BATCHED_TOKENS=6019 (run: 4096),
-#     BLOCK_SIZE=64 (run: auto), CUDAGRAPH_MODE=FULL_AND_PIECEWISE (run: empty).
+#     BLOCK_SIZE=64 (run: empty), CUDAGRAPH_MODE=FULL_AND_PIECEWISE (run: empty).
 #   * override-generation-config temperature 1.0 (run: 0.95), matching the
 #     checkpoint's generation_config.json.
 #
@@ -34,9 +34,8 @@
 # --engram-config cpu_offload, HF_HUB_OFFLINE=1, --user 1000:1000, --gpus device=0,
 # the call order with env_extra_args/vllm_extra_args LAST) is identical to ./run.
 #
-# Last verified against main @ ae525e9 (2026-11-03: source re-checked by ./repin.md, NOT yet
-# built or booted; last booted and benched on the …gfe8f214 image, 2026-10-18 -- the …gbe03d19 and
-# …g40fe396 images are built, but no boot or bench of either is recorded here). ./repin.md
+# Last verified against main @ 708fea5 (2026-12-04: source re-checked by ./repin.md, NOT yet
+# built or booted; last booted and benched on the …gae525e9 image, 2026-11-04). ./repin.md
 # updates this line.
 #
 # CSF scales: this checkpoint stores its routed-expert NVFP4 block scales CSF-compressed
@@ -203,72 +202,13 @@ PY
   esac
 fi
 
-# --block-size for the QSA key ring (upstream gap, vLLM 47de9d4; still not folded in
-# at ae525e9, so still needed). With MTP, qwen4_exp/common/qsa_indexer.py (the
-# QSARawKeyCache spec; it was common/qsa_cache.py until vllm#64110 renamed it,
-# byte-identical logic) sizes each QSA layer's key ring as
-# capacity = cr * ceil((cr + k) / cr)   (cr = indexer_compress_ratio, k = SPEC_TOKENS)
-# and asserts block_size % capacity == 0 -- its comment says the ring joins
-# the LCM that sets the block size, but platforms/interface.py
-# _align_hybrid_block_size never adds it: it picks the smallest multiple of
-# max(16, --block-size) that holds the mamba page (1616 = 16 x 101 here).
-# With cr=4 the ring is 8 for k=1-4 and 16 for k=9-12 (fine), but 12 for
-# k=5-8: "QSA ring capacity 12 must divide the attention block size 1616",
-# after the full ~8 min weight load (2026-09-26, SPEC_TOKENS=5). Passing
-# --block-size lcm(16, capacity) (48) makes that same code pick a multiple of
-# 48 instead (1632 = 12 x 136, ~1% bigger pages); a user block size only skips
-# the backend-preference pass, the hybrid mamba alignment still runs. Drop
-# this once upstream folds the ring capacity into the LCM.
-BLOCK_ARG=
-if [[ "$BLOCK_SIZE" == auto ]]; then
-  if [[ "$SPEC_TOKENS" != "0" ]]; then
-    _blk=$(python3 - "$MODEL_ROOT/$MODEL" "$SPEC_TOKENS" <<'PY'
-import json, math, pathlib, sys
-m, k = pathlib.Path(sys.argv[1]), int(sys.argv[2])
-cfg = json.load(open(m / "config.json"))
-cr = (cfg.get("text_config") or cfg).get("indexer_compress_ratio")
-if not cr:
-    print("none no indexer_compress_ratio in config.json (no QSA ring)"); sys.exit(0)
-cap = cr * -(-(cr + k) // cr)
-align = math.lcm(16, cap)
-if align == 16:
-    print(f"none QSA ring capacity {cap} (cr={cr}, k={k}) divides every 16-aligned block size")
-else:
-    print(f"{align} QSA ring capacity {cap} (cr={cr}, k={k}) does not divide 16-aligned block sizes"
-          f" -> --block-size {align} (vLLM rounds it up to fit the mamba page)")
-PY
-    ) || { echo "QSA block-size check failed"; exit 1; }
-    echo "## block size: ${_blk#* }"
-    [[ "${_blk%% *}" != none ]] && BLOCK_ARG=${_blk%% *}
-  fi
-elif [[ -n "$BLOCK_SIZE" ]]; then
-  BLOCK_ARG=$BLOCK_SIZE
-fi
-# Validate a forced --block-size against the QSA key-ring capacity. With MTP,
-# qwen4_exp/common/qsa_indexer.py sizes the ring as cr*ceil((cr+k)/cr) and asserts
-# block_size % capacity == 0. The `auto` path above picks lcm(16, capacity); a
-# forced size that isn't a multiple of the capacity fails *after* an ~8-minute
-# weight load (QSA ring capacity 12 must divide the block size for k=5-8, so the
-# default BLOCK_SIZE=64 is fine for k=1-4 and 9-12 but not 5-8).
-if [[ -n "$BLOCK_ARG" ]]; then
-  _blk_cap=$(python3 - "$MODEL_ROOT/$MODEL" "$SPEC_TOKENS" "$BLOCK_ARG" <<'PY'
-import json, pathlib, sys
-m, k, bs = pathlib.Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
-cfg = json.load(open(m / "config.json"))
-cr = (cfg.get("text_config") or cfg).get("indexer_compress_ratio")
-if not cr:
-    print("ok no QSA ring"); sys.exit(0)
-cap = cr * -(-(cr + k) // cr)
-if bs % cap != 0:
-    print(f"fail QSA ring capacity {cap} (cr={cr}, k={k}) does not divide --block-size {bs}"
-          f" -> pick a multiple of {cap} or use BLOCK_SIZE=auto")
-else:
-    print(f"ok block size {bs} divisible by QSA ring capacity {cap}")
-PY
-  ) || { echo "QSA block-size validation failed"; exit 1; }
-  echo "## block size: ${_blk_cap#* }"
-  [[ "${_blk_cap%% *}" == fail ]] && exit 1
-fi
+# --block-size: a number is passed through, EMPTY passes none. Upstream sizes the block for
+# the QSA key ring itself since vllm#71242 (44693d5111, 2026-12-02): the ring is a power of two
+# and _align_hybrid_block_size rounds any block size up to a multiple of it. The workaround that
+# did this here (BLOCK_SIZE=auto) was removed at the 708fea5 repin; "auto" still works and means
+# EMPTY. On an image older than 708fea5, SPEC_TOKENS=5..8 needs BLOCK_SIZE=48 set by hand.
+BLOCK_ARG=$BLOCK_SIZE
+[[ "$BLOCK_ARG" == auto ]] && BLOCK_ARG=
 
 # Observed on the PR-branch image, unverified on main: warn, don't refuse.
 if [[ "$MOE_BACKEND" == marlin && "$SPEC_TOKENS" != "0" ]]; then

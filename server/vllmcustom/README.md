@@ -100,13 +100,10 @@ pins live in [`container/versions.env`](container/versions.env)** (with the reas
 | torchaudio | v2.11.0 (**from source**, small) | `TORCH_CUDA_ARCH_LIST=12.0` |
 | torchvision | 0.28.0 (`+cu132` wheel, `--no-deps`) | not perf-critical |
 
-torchaudio 2.11.0 alongside torch 2.13.0 is not a typo — that is upstream's own pairing, and it is
-still 2.11.0 next to the snapshot's torch 2.14.0 for the same reason: `main` pairs them that way, so
-the pin did not move even though torch did. What that does change is what it compiles against —
-`torchaudio-build` is `FROM torch-build`, so 2.11.0's sources now build against 2.14 headers. The
-CUDA major.minor import guard below is unaffected (both sides 13.2); whether the C++ lines up is
-unproven until that stage actually runs.
-torchaudio is built from source because no `+cu132` wheel exists and a `+cu130` one does
+torchaudio 2.11.0 alongside torch 2.13.0 is not a typo — that is upstream's own pairing. The main
+snapshot pairs torch 2.14.0 with torchaudio 2.11.1. `torchaudio-build` is `FROM torch-build`, so it
+compiles against whichever torch the set uses.
+torchaudio is built from source because 2.11.0 has no `+cu132` wheel and a `+cu130` one does
 **not** work: torchaudio and torchvision both compare their compiled CUDA major.minor with
 `torch.version.cuda` at import and raise (`PyTorch has CUDA version 13.2 whereas TorchAudio
 has CUDA version 13.0`); transformers imports torchaudio at module load, so that error
@@ -155,13 +152,13 @@ re-check its `requirements/cuda.txt` when you do. What differs from the release 
 
 | component | release (v0.29.0) | main snapshot (`VLLM_MAIN_SHA`) |
 |---|---|---|
-| FlashInfer | v0.6.18 | **v0.7.2.post1** (`VLLM_MAIN_FLASHINFER_REF`; vllm#63466 from `40fe396`, 0.7.2 from `fe8f214` (vllm#61913), was 0.6.18.post1 through `826e300`, 0.7.0 from `36f94d5`, 0.7.0.post1 from `47de9d4`, 0.7.1 from `4d9a8d6` (vllm#60948); cubin wheel is published). 0.7.2 (and 0.7.2.post1, same `pyproject.toml` mapping) also ships a top-level `b12x` compat package (b12x 1.5.0 embedded, flashinfer#5767), so the image carries b12x without the Plan 06 mount — see `container/patches/b12x/UPSTREAM`. 0.7.0 split the AOT jit-cache into a shim plus per-arch provider wheels (flashinfer#4514): flashinfer-build builds `flashinfer-jit-cache-sm120f` + the shim, and vllm-openai asserts the shim finds an sm120 provider |
-| torch / torchaudio / torchvision | 2.13.0 / 2.11.0 / 0.28.0 | **2.14.0 / 2.11.0 / 0.29.0** (`VLLM_MAIN_TORCH_REF` / `VLLM_MAIN_TORCHVISION_VERSION`; vllm#52183 from `4d9a8d6`). The **first repin to move torch**, so the snapshot no longer shares the release set's torch — torchaudio stays 2.11.0 because that is still main's own pairing. Consequence: `torch-build` is dead, the stages are a chain, so a snapshot bump that moves torch is a full multi-hour rebuild, not an incremental one |
-| runtime deps (from PyPI) | — | + `instanttensor` (floor now `>=0.2.2`; the image already carried 0.2.2), cutlass-dsl 4.8.0, quack 0.6.5, transformers ≥ 5.16.1 (< 5.23.0 from `ae525e9`, which resolves 5.22.1; < 5.21.0 / 5.20.2 from `be03d19`), huggingface_hub ≥ 2.0.0 (vllm#64779, `ae525e9`), triton **unpinned** (our source-built torch declares none, so the vLLM layer takes the newest: 3.9.0 from `ae525e9`, where official torch 2.14.0 and vLLM's CI use 3.8.0; both Flash-Next launchers pass `TRITON_DEFAULT_FP_FUSION=1`, keeping 3.8/3.9's default of FMA fusion ON when triton 3.10 flips it OFF), `humming-kernels[cu13]==0.1.18` (vllm#62816 from `be03d19`; 0.1.12 at `468663a`, 0.1.15 at `826e300`, 0.1.16 at `36f94d5`, 0.1.17 through `fe8f214`) — **on this launcher's default `--moe-backend`, so it is on the Flash-Next path** — `tokenspeed-mla==2.0.3` (2.0.2 at `4d9a8d6`, was 0.2.15; a major jump, MLA-only and off this path), and via flashinfer `nccl-extensions` / `nccl4py>=0.4.1`. The full `4d9a8d6` `requirements/cuda.txt` re-resolves clean with **no conflicts** (whole-graph `uv pip install --dry-run --upgrade` in the `g698e79f` image, 2026-10-15); torch moves to 2.14.0 as intended, and torch's own metadata additionally pulls `cuda-toolkit==13.0.3.0` and takes `nvidia-cuda-runtime` / `nvidia-cuda-nvrtc` **down** to 13.0.96 / 13.0.88 |
+| FlashInfer | v0.6.18 | **v0.7.6** (`VLLM_MAIN_FLASHINFER_REF`; vllm#70075 from `708fea5`, 0.7.2.post1 from `40fe396` (vllm#63466), 0.7.2 from `fe8f214` (vllm#61913), was 0.6.18.post1 through `826e300`, 0.7.0 from `36f94d5`, 0.7.0.post1 from `47de9d4`, 0.7.1 from `4d9a8d6` (vllm#60948); cubin wheel is published). 0.7.2 (and 0.7.2.post1, same `pyproject.toml` mapping) also ships a top-level `b12x` compat package (b12x 1.5.0 embedded, flashinfer#5767), so the image carries b12x without the Plan 06 mount — see `container/patches/b12x/UPSTREAM`. 0.7.0 split the AOT jit-cache into a shim plus per-arch provider wheels (flashinfer#4514): flashinfer-build builds `flashinfer-jit-cache-sm120f` + the shim, and vllm-openai asserts the shim finds an sm120 provider |
+| torch / torchaudio / torchvision | 2.13.0 / 2.11.0 / 0.28.0 | **2.14.0 / 2.11.1 / 0.29.2** (`VLLM_MAIN_TORCH_REF` / `VLLM_MAIN_TORCHAUDIO_REF` / `VLLM_MAIN_TORCHVISION_VERSION`; torch from `4d9a8d6` (vllm#52183), the other two from `708fea5` (vllm#55387)). `4d9a8d6` was the **first repin to move torch**, so the snapshot no longer shares the release set's torch. Consequence: `torch-build` is dead, the stages are a chain, so a snapshot bump that moves torch is a full multi-hour rebuild, not an incremental one |
+| runtime deps (from PyPI) | — | + `instanttensor` (floor now `>=0.2.2`; the image already carried 0.2.2), cutlass-dsl 4.8.0, quack 0.6.5, transformers ≥ 5.16.1 (< 5.26.0 from `708fea5`, which resolves 5.25.1; < 5.23.0 / 5.22.1 from `ae525e9`; < 5.21.0 / 5.20.2 from `be03d19`), huggingface_hub ≥ 2.0.0 (vllm#64779, `ae525e9`), triton **unpinned** (our source-built torch declares none, so the vLLM layer takes the newest: 3.9.0 from `ae525e9`, where official torch 2.14.0 and vLLM's CI use 3.8.0; both Flash-Next launchers pass `TRITON_DEFAULT_FP_FUSION=1`, keeping 3.8/3.9's default of FMA fusion ON when triton 3.10 flips it OFF), `humming-kernels[cu13]==0.1.20` (vllm#68007 from `708fea5`; 0.1.18 from `be03d19`; 0.1.12 at `468663a`, 0.1.15 at `826e300`, 0.1.16 at `36f94d5`, 0.1.17 through `fe8f214`) — **on this launcher's default `--moe-backend`, so it is on the Flash-Next path** — `tokenspeed-mla==2.0.3` (2.0.2 at `4d9a8d6`, was 0.2.15; a major jump, MLA-only and off this path), and via flashinfer `nccl-extensions` / `nccl4py>=0.4.1`. The full `4d9a8d6` `requirements/cuda.txt` re-resolves clean with **no conflicts** (whole-graph `uv pip install --dry-run --upgrade` in the `g698e79f` image, 2026-10-15); torch moves to 2.14.0 as intended, and torch's own metadata additionally pulls `cuda-toolkit==13.0.3.0` and takes `nvidia-cuda-runtime` / `nvidia-cuda-nvrtc` **down** to 13.0.96 / 13.0.88 |
 | system packages | — | **`libdw-dev`** in vllm-build, **`libdw1`** in vllm-openai: vllm#56876 repinned DeepGEMM (built for sm120) to the `vllm-project` fork, whose `deep_jit` submodule includes `<elfutils/libdwfl.h>` and `dlopen`s `libdw.so.1` for stack traces. Deliberately not in `base`, so torch/flashinfer layers stay cached |
 | new CUDA extensions | — | `_deepselect_C` (10.0f only → empty target on sm120, nothing compiled); FlashMLA repinned, still 9.0/10.x only |
-| vllm-flash-attention commit | `06bdd47` | `b273a02` (was `9cd61de`, before that `506341a`) — `CMakeLists.txt` byte-identical across the move, the sm120 patch applies (re-run against the new tag, 2026-10-13) |
-| wheel version | `0.29.0` | `0.34.0.dev<commit date>+g<sha7>` (`VLLM_NEXT_VERSION`; 0.34 because the v0.33.0 release branch was cut at `4135590`, 2026-10-26, before this sha; it was 0.33 from `698e79f` through `be03d19`, after the v0.32.0 cut at `fe341a5`) (`VLLM_VERSION_OVERRIDE`; `vllm --version` names the commit) |
+| vllm-flash-attention commit | `06bdd47` | `1b32c5c` (was `b273a02`, before that `9cd61de`) — both lines the sm120 patch edits are in its `CMakeLists.txt` exactly once (checked 2026-12-03) |
+| wheel version | `0.29.0` | `0.36.0.dev<commit date>+g<sha7>` (`VLLM_NEXT_VERSION`; 0.36 because the v0.35.0 release branch was cut at `6b013f5`, 2026-12-01, before this sha) (`VLLM_VERSION_OVERRIDE`; `vllm --version` names the commit) |
 
 The snapshot is tagged `cu1321-sm120-main` and `cu1321-sm120-main-vllm<next>.dev<commit date>-g<sha7>`
 (the `+` of the PEP 440 local segment is not tag-legal, so it becomes `-`) and **never** `:latest`,
@@ -296,8 +293,9 @@ import), so nothing usable is lost; the vllm stage drops ~260 of its ~400 CUDA c
 units. Verify any build with:
 
 ```bash
-./container/archs                       # every .so should say sm_120 only (a few Marlin +PTX
-                                        # fallbacks show as single sm_80/89/90 entries — fine)
+./container/archs                       # every .so should say sm_120 only, except Marlin's +PTX
+                                        # kernels (sm_80/89/90): a few up to ae525e9, all of its
+                                        # GEMM kernels from 708fea5 (vllm#65540)
 ```
 
 ## Trying other CUDA / versions
@@ -388,7 +386,8 @@ have one card).
   since 2026-11-04** (owner decision; `run` keeps 0, unmeasured there). The A/B
   (`scripts/flashnext-marlin-atomic-ab`, 4 runs per arm) was within noise on code and long and
   inconclusive on short; see `context/distilled.md`. Outputs are not bitwise reproducible with it on.
-  `MARLIN_ATOMIC_ADD=0` restores vLLM's default.
+  `MARLIN_ATOMIC_ADD=0` restores vLLM's default. Measured on `ae525e9`. From `708fea5` Marlin has no
+  native sm_120 kernels (vllm#65540), so re-measure before relying on it.
 
 `VLLM_LOG_STATS_INTERVAL=1` is on by default so each run prints live tok/s + MTP
 acceptance for comparison.

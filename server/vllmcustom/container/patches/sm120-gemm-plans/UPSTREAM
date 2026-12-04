@@ -49,6 +49,9 @@
 # capability dict now keys (10, 3) (10, 0) (9, 0) (12, 1) at :359-362.
 # QWEN4_EXP_SM121_GEMM_PLANS is still at :226. There is still no (12, 0), so still
 # needed (opt path, SM120_SKINNY=0 default). test_sm120_gemm_plans.py passes.
+# Re-grepped at 708fea5 (2026-12-04, 2291 commits): the capability dict keys (10, 3) (10, 0)
+# (9, 0) (12, 1) at :435-438. There is still no (12, 0), so still needed (opt path,
+# SM120_SKINNY=0 default). test_sm120_gemm_plans.py passes.
 # Verified at vLLM 187a0eb (2026-10-10) and in a throwaway container of the b6d8e8a image
 # (no GPU): the capability key type is a tuple subclass (DeviceCapability(12, 0) == (12, 0),
 # equal hash), the existing keys are exactly (10, 0) (10, 3) (12, 1) (9, 0), the hook applies

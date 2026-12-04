@@ -248,6 +248,17 @@ section**, which always stays last. Keep it dense.
   bench is the check. If it regresses, pin triton next to torch rather than in a repin. [SOURCE + `uv pip show
   triton` in `…g40fe396` (3.8.0, required by humming-kernels, xgrammar); PyPI JSON]
 
+## From `708fea5`: Marlin has no sm_120 kernels, and vLLM sizes the block for the QSA ring itself [SOURCE 2026-12-03]
+
+- vllm#65540 drops Marlin's SM12x cubins. Evaluating `cmake/utils.cmake` for `CUDA_ARCHS=12.0` / CUDA 13.2 gives
+  `12.0f` at `ae525e9`, and `8.0+PTX` (fp16) / `9.0+PTX` (bf16) at `708fea5`. The driver JITs that PTX on this card.
+  vllm#65542 also removes Marlin's 8-bit activation kernels. FP4-Local logged Marlin's atomic-add hint on `ae525e9`, so
+  at least one of its layers used Marlin there. The effect on decode is not measured.
+- vllm#71242 makes the QSA key ring a power of two and rounds any `--block-size` up to it, so `SPEC_TOKENS=5..8` no
+  longer needs `--block-size 48`. The launchers' `BLOCK_SIZE=auto` workaround is gone.
+- `humming-kernels` 0.1.20 requires `cuda-toolkit`. Our torch wheel pins none, so the image takes the newest pip
+  CUDA 13.x (13.5 in the dry-run, 13.4 before). Official torch 2.14.0 holds it at 13.0.3.
+
 ## torchvision 0.29.2 and torchaudio 2.11.1 ship one `py3-none` wheel per platform [SOURCE][LIVE 2026-12-03]
 
 - The cu132 index has `torchvision-0.29.2+cu132-py3-none-manylinux_2_28_x86_64.whl` and no `cp312` one. A check that

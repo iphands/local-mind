@@ -90,3 +90,7 @@
 # "flashinfer/experimental/b12x/_compat/b12x" (:77). vllm/utils/b12x.py is byte-identical
 # since 40fe396 (_B12X_SUBMODULES :37), and setup.py's extra is still b12x==1.5.1 (now
 # :1736).
+# 708fea5 repin (2026-12-04): retired-kept. flashinfer-python moves 0.7.2.post1 -> 0.7.6, whose
+# pyproject still maps "b12x" = "flashinfer/experimental/b12x/_compat/b12x" (:79), and all six
+# _B12X_SUBMODULES exist in its tree. vLLM now treats b12x as part of flashinfer-python: its
+# setup.py "b12x" extra is empty (:1750; it pinned b12x==1.5.1 before).
