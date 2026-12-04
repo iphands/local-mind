@@ -92,6 +92,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   the launchers pass the slot flag the image's engine takes; T2: image `cu1343-sm120-fb5945a` built, gate
   1–6 with 5b pass on it; T5: `./run-qwen4`, which serves since 2026-12-04); **T3** waits on the owner's boots of the other
   launchers. Then T4.
+- **Plan 23** — Held-fence patch to the output parser: in progress, 1/5 tasks done (T1: `patches/0002`,
+  gate step 2c, the README); next **T4**, the upstream draft; **T2** is **blocked on the owner's
+  `./build`** (no image holds `0002` yet), then **T3**, the owner's `./run-qwen4` boot. Then T5.
 
 ## Plans <!-- hp:plans -->
 
@@ -120,7 +123,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 19 | Repin Basalt to v0.6.2 and rebuild the image | 16 (T2), 12 (T1), completed 18 | in-progress | `111b050` → `9085245` (v0.6.2 tag commit, 507 commits and two releases on). The patch fits unchanged; no flag removed; two more models built. `./run-ink`'s pack-format words follow the engine. Owner builds and boots. |
 | 20 | Inkling 2 Mini serves four slots by default: `PARALLEL=4` in `./run-ink` | 19 (T2's image), 14 | in-progress | Owner request. The slots share one KV pool; by the engine's own sizing all four reach 362,144 at once with every expert on the card. One owner boot. |
 | 21 | Repin Basalt to `main` at `fb5945a` (Qwen4-35B-A3B) and rebuild the image | 19 (T2), 12 (T1), 20 (T1) | in-progress | `9085245` → `fb5945a`, unreleased, 499 commits on. `--parallel` became `--max-running`; launchers choose by image. Owner builds and boots. |
-| 23 | Local patch: a fence the thinking left open does not turn the answer's tool calls into text | 21 (T2's image), 12 (T1) | pending | Qwen4's six tool calls reached Opencode as text: a `` ```" `` line in the thinking left a fence open and the parser carried it into the answer. `patches/0002` to `serve/frontend.py`, gate step 2c, an upstream draft. Owner rebuilds and boots. |
+| 23 | Local patch: a fence the thinking left open does not turn the answer's tool calls into text | 21 (T2's image), 12 (T1) | in-progress | Qwen4's six tool calls reached Opencode as text: a `` ```" `` line in the thinking left a fence open and the parser carried it into the answer. `patches/0002` to `serve/frontend.py`, gate step 2c, an upstream draft. Owner rebuilds and boots. |
 
 ## Dependency Chain <!-- hp:chain -->
 

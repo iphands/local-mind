@@ -417,6 +417,53 @@ it will drift if nobody watches: **when you change how a file is classified, cha
 same commit**, and say so in the message. The alternative (a sourced helper under `context/audit/`)
 puts gate machinery outside the tracked launchers this gate exists to protect.
 
+**2c. The local patches on the pinned parser** (Plan 23 T1, 2026-12-04). `patches/0002` changes
+`serve/frontend.py`, which no other model-free step runs. This step exports `serve/` and `tools/` of
+`vendor/basalt` at its checked-out commit to two throwaway directories and applies the serve-side hunks of
+`patches/*.patch` to one (`vendor/basalt` is not touched; a patch with no `serve/` hunk, like `0001`, is
+skipped by `git apply --include`). It then asks both copies one question — a thinking whose closing fence
+line carries a quote, then a tool call — and runs upstream's own fence tests on the patched copy. Pass: the
+one line `patched parser ok (…)` and no `FAIL`. **The unpatched answer is part of the pass**: it is the
+negative control, and the day it changes, upstream has fixed the leak and `0002` should go. Needs `jinja2`
+for `python3` and a checked-out `vendor/basalt` (step 3 makes one); either missing is **fail**, not skip.
+Negative control (run it when this step or a `serve/` patch changes): the same block from a directory
+whose `patches/` holds no `0002` → `FAIL(2c) the patched parser does not take the call`.
+
+```bash
+# 2c — patches/*.patch against the pinned serve/: the unpatched parser sends the call as text, the patched one takes it
+if ! python3 -c 'import jinja2' 2>/dev/null; then echo 'FAIL(2c) python3 cannot import jinja2 (serve/frontend.py needs it)'
+elif [ ! -d vendor/basalt/serve ]; then echo 'FAIL(2c) no vendor/basalt/serve — run PREFLIGHT_ONLY=1 ./build'
+else
+  T=$(mktemp -d); np=0; bad=0
+  for d in plain patched; do mkdir "$T/$d"; git -C vendor/basalt archive HEAD serve tools | tar -x -C "$T/$d"; done
+  for p in patches/*.patch; do
+    [ -e "$p" ] || continue; np=$((np+1))
+    (cd "$T/patched" && git apply --include='serve/*' --include='tools/*' "$OLDPWD/$p") >/dev/null 2>&1 \
+      || { echo "FAIL(2c) does not apply to serve/: $p"; bad=1; }
+  done
+  cat > "$T/probe.py" <<'PY'
+import sys
+sys.path.insert(0, ".")
+from serve.frontend import OutputParser
+CALL = "<tool_call>\n<function=write>\n<parameter=path>\nfile.txt\n</parameter>\n</function>\n</tool_call>"
+THINK = 'The prompt says: "call it like\n```\nwrite(path="file.txt")\n```"\n\nSo I will call it.\n</think>\n\n'
+p = OutputParser(thinking=True, tools=[{"name": "write", "parameters": {"properties": {"path": {"type": "string"}}}}])
+evs = p.feed(THINK + "On it.\n\n" + CALL) + p.finish()
+print("calls=%s tag_in_content=%s" % ([e.call.name for e in evs if e.kind == "tool_call"],
+                                      "<tool_call>" in "".join(e.text for e in evs if e.kind == "content")))
+PY
+  plain=$(cd "$T/plain" && python3 -B "$T/probe.py" 2>&1); patched=$(cd "$T/patched" && python3 -B "$T/probe.py" 2>&1)
+  tests=$(cd "$T/patched" && python3 -B -m unittest serve.tests.test_content_fences 2>&1 | tail -1)
+  echo "  unpatched: $plain"; echo "  patched:   $patched"; echo "  serve.tests.test_content_fences (patched): $tests"
+  [ "$plain" = "calls=[] tag_in_content=True" ] \
+    || { echo 'FAIL(2c) the unpatched parser no longer sends the call as text: upstream changed — re-read patches/0002'; bad=1; }
+  [ "$patched" = "calls=['write'] tag_in_content=False" ] || { echo 'FAIL(2c) the patched parser does not take the call'; bad=1; }
+  [ "$tests" = OK ] || { echo 'FAIL(2c) serve.tests.test_content_fences fails on the patched copy'; bad=1; }
+  [ "$bad" = 0 ] && echo "patched parser ok ($np patches: unpatched text, patched call, fence tests OK)"
+  rm -rf "$T"
+fi
+```
+
 **3. Build preflight** (Plan 01 T2). Manages `vendor/basalt` (clones it on first use — network;
 refuses a dirty checkout, untracked files included; checks out `BASALT_SHA` detached), resolves
 both base digests, runs `docker build --check` (lint; the context is not sent, nothing is built)
@@ -670,7 +717,8 @@ both. A boot of the wrong image or pack passes every check above.
 **Look at it.** `./run` output, the boot log and one real `/v1/chat/completions` reply on `:8700`
 are read, not inferred, before a launcher task is `done`.
 
-**Prerequisites:** `bash`, `git`, `python3`, `shellcheck` 0.11.0 (`~/.local/bin`,
+**Prerequisites:** `bash`, `git`, `python3` (with `jinja2` importable, for step 2c: 3.1.6 under
+`/usr/bin/python3` 3.14.10 on 2026-12-04, Plan 23 T1), `shellcheck` 0.11.0 (`~/.local/bin`,
 2026-11-05). **Every version here is a minimum, not a pin, and each is a reading of one named
 shell** — no gate step enforces an exact version, and an unenforced exact prerequisite is what fails
 closed later; **re-check in the shell that will use the answer**, which is what `distilled.md`

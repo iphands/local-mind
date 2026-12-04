@@ -366,6 +366,28 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
   Src: `context/plans/16_basalt_repin_v060_tracker.md` Evidence;
   `context/plans/completed/18_inkling_mx8_pack_tracker.md` Evidence.
 
+## Basalt's server decides what is a tool call, by the text around it: a `<tool_call>` inside a code fence or inline code is sent as text [SOURCE][LIVE 2026-12-04]
+
+- `[SOURCE]` At `fb5945a`, `serve/frontend.py` `OutputParser` (the Qwen dialect, `serve/models/qwen.py`) parses
+  the model's output into reasoning, content and calls. A call is `<tool_call>` followed by `<function=NAME>`;
+  an opener inside a fenced block, an indented block or an inline code span is a quoted example and goes out
+  as content (`OutputParser.feed`, content state; `CodeTracker._in_code`). The client never sees the
+  difference except as a `text` part where a tool call should be.
+- `[SOURCE]` `CodeTracker._track` pairs fence lines by CommonMark: a closing line is a run of at least the
+  opening length with nothing but whitespace after it. A fence still open at `</think>` is kept for the
+  answer (`_reset_track(keep_fence=True)`, upstream `81f52ae1c`). No server flag changes either.
+- `[SOURCE]` Inside thinking, a call is taken only at the start of a line, outside code, with
+  `<function=` after it (`call_in_reasoning`); anything else is reasoning text.
+- `[LIVE 2026-12-04]` Qwen4-35B-A3B quoted a fenced block of its agent prompt in its thinking and closed
+  the quotation on the fence line (`` ```" ``). All six calls of that answer reached Opencode as text.
+  Plan 23 carries `patches/0002-held-fence-calls.patch`: a fence carried over `</think>` and not yet closed
+  by the answer does not make the answer's calls text. **In `patches/` since 2026-12-04; in an image only
+  from the first `./build` after that** — check the image's `ai.basalt.patches` label, not this line.
+- `[LIVE 2026-12-04]` The parser runs without an engine: `python3` with `jinja2`, from the root of a
+  checkout, `from serve.frontend import OutputParser`; `feed(text)` then `finish()` return the events.
+  The host's `python3` 3.14.10 lacks `regex`, `numpy` and `psutil`, so test modules that need
+  `regex` do not load there; the image's venv has them and ships `serve/tests`.
+
 ## Open Questions
 
 - ~~Does an NVFP4 Flash-Next pack fit entirely in 96 GiB VRAM, or which share lands in RAM, and

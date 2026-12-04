@@ -2,8 +2,8 @@
 
 ## Overview
 
-- Status: 0% complete (0/5 tasks)
-- Start date: — (set when T1 starts)
+- Status: 20% complete (1/5 tasks)
+- Start date: 2026-12-04
 - Plan: `context/plans/23_tool_call_fence_patch.md`
 - Evidence: the table below. The replays ran on throwaway copies of `vendor/basalt/serve` at `fb5945a`
   with the host's `python3` 3.14.10 (`jinja2` 3.1.6); the stored message they replay is the owner's
@@ -25,7 +25,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: the patch, gate step 2c, README | `patches/0002-held-fence-calls.patch`, `context/plans/RULES.md`, `README.md` | pending | |
+| 1 | T1: the patch, gate step 2c, README | `patches/0002-held-fence-calls.patch`, `context/plans/RULES.md`, `README.md`, `context/pitfalls.md`, `context/distilled.md` | done | The patch (`9b8185403b41`), 4 hunks, fits `fb5945a` by `git apply --check` and by the Dockerfile's `patch -p1 --fuzz=0` on an export. Gate 1a/1b/1c, 2, 2b, 2c, 3, 5, 5b, 6 pass; step 4 prints only the two `FAIL(dry:qwen4)` lines of Evidence row 4. Not in any image yet: T2. |
 | 2 | T2: the owner's rebuild; the image carries the patch | tracker, `README.md` | pending | |
 | 3 | T3: the owner's `./run-qwen4` boot and a client turn with tool calls | tracker | pending | |
 | 4 | T4: the upstream issue draft | plan § *Appendix* | pending | |
@@ -42,6 +42,9 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-04 | Row 2. `git -C vendor/basalt apply --check --verbose <the diff>` | `Checking patch serve/frontend.py...`, exit 0 | 1 | on `fb5945a`, clean checkout |
 | 2026-12-04 | Row 3. `python3 -B -m unittest <module>` for each of the 73 files under `serve/tests` matching `OutputParser\|frontend\|tool_call\|fence`, 100 s limit each, unpatched copy and patched copy | 1,562 tests; per-file result lines identical between the two copies; 67 files `OK`; 6 fail in both (`test_deepseek41_dialect`, `test_deepseek_context`, `test_detok`, `test_image_sources`, `test_quoted_tool_tags`, `test_server`): `test_deepseek41_dialect`, `test_detok`, `test_quoted_tool_tags` and `test_server` on `ModuleNotFoundError: No module named 'regex'`, the other two on `FileNotFoundError` for a path the copy does not hold (only `serve/` and `tools/` were copied) | 1 each | `test_quoted_tool_tags` did not import on the host, so it tested nothing here: T2 runs it in the image. The whole suite in one process did not finish in 540 s on the unpatched copy; cause not looked for |
 | 2026-12-04 | Row 4. The project gate, steps 1–6 with 5b, before any change of this plan, agent's shell | 1a/1b/1c pass (`PRODUCT_B=8 AUDIT_B=5`, `CLASSIFIED=15`, `env ok`), 2 and 2b `shellcheck ok`, 3 `preflight ok`, 5 `flags ok (3 engine, 15 server: 142 engine flags known)`, 5b five `pack flags ok` lines, 6 `imports ok (58 serve modules)`; **step 4 red**: `FAIL(dry:qwen4) missing: --max-running 3` and `FAIL(dry:qwen4) missing: --reasoning-effort high` | 1 | image `iphands/basalt-blackwell:cu1343-sm120`. The two failures are the owner's uncommitted `run-qwen4` lines (`PARALLEL=6`, `EFFORT=xhigh`): `HEAD`'s `run-qwen4`, run from a directory of symlinks to this project, prints both words. `docker` answered here, unlike the 2026-11-05 reading in `RULES.md` |
+| 2026-12-04 | Row 5. Gate step 2c, from the project root, `patches/` holding `0001` and `0002` | `unpatched: calls=[] tag_in_content=True`, `patched: calls=['write'] tag_in_content=False`, `serve.tests.test_content_fences (patched): OK`, `patched parser ok (2 patches: unpatched text, patched call, fence tests OK)` | 1 | host `python3` 3.14.10, `jinja2` 3.1.6 |
+| 2026-12-04 | Row 6. Negative control: the same block from a temp directory with `patches/` = `0001` only and `vendor` a link to this project's | `patched: calls=[] tag_in_content=True`, `FAIL(2c) the patched parser does not take the call`, no `ok` line | 1 | the control fires (R5) |
+| 2026-12-04 | Row 7. `PREFLIGHT_ONLY=1 ./build` | `== patch fits: 0001-buffered-io-switch.patch`, `== patch fits: 0002-held-fence-calls.patch`, `preflight ok` | 1 | `vendor/basalt` clean after it |
 
 ## Notes / Deviations
 

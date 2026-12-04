@@ -115,13 +115,18 @@ PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
 a dirty checkout. It also applies our local patches, `patches/*.patch`, inside the image build
 (never in `vendor/basalt`): each must fit the pin exactly or the build stops, and the image's
-`ai.basalt.patches` label names each with its hash. One so far (Plan 12):
+`ai.basalt.patches` label names each with its hash. The first (Plan 12):
 `0001-buffered-io-switch.patch` — with `BASALT_BUFFERED_IO=1` in its environment the engine reads
 files through the OS cache instead of with `O_DIRECT`; without it, upstream's behaviour. The image
 built for the pin carries it (label `ai.basalt.patches=0001-buffered-io-switch.patch:9749aedd8f99`).
 A repin must show the patch still fits: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: …` or
 stops. It stopped at v0.6.0, where upstream rewrote `DirectFile`'s open; the patch was re-fitted
-(Plan 16) and its hash changed with it; at v0.6.2 and at `fb5945a` it fits unchanged (Plans 19 and 21). The configure line passes `-DBASALT_MODELS=all`, required
+(Plan 16) and its hash changed with it; at v0.6.2 and at `fb5945a` it fits unchanged (Plans 19 and 21).
+A second one (Plan 23) is in `patches/` and **not in the image until the next `./build`**:
+`0002-held-fence-calls.patch`, to the server's output parser (`serve/frontend.py`). Without it, a code
+fence the model's thinking leaves open (a closing fence line with a quote after it is enough) makes the
+server send every tool call of the answer to the client as plain text, and none runs. With it, only a
+fence the answer itself opened makes a `<tool_call>` a quoted example. Gate step 2c shows both. The configure line passes `-DBASALT_MODELS=all`, required
 from v0.6.0: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
 `tools/`, `data/`, and a `.venv` with upstream's pinned server dependencies) because the binary takes
 the directory above its own `bin/` as its install root and runs the Python server from there.

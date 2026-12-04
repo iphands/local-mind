@@ -67,6 +67,7 @@ reports green because the thing it checks was never reached, or was looking some
 | *A hash retyped from scrollback came out as 64 valid hex characters that were not the hash* | four of ten wrong |
 | *A checker's self-test re-ran the checker unguarded — a fork bomb, and the checker had never once run* | code after an unconditional `sys.exit` |
 | *A census that drops wide-only hits cannot see a hard-coded URL* | wide hit, never promoted |
+| *A client shows raw `<tool_call>` text and runs nothing: the server sent the calls as the answer's text* | a fence miscounted in the thinking, carried into the answer |
 
 ## Item numbering, and what is frozen <!-- hp:pitfalls-numbering -->
 
@@ -1213,3 +1214,32 @@ control is cheaper and keeps the census's identity stable.
 **Grep:** `families.tsv` · `column6` · `\.wide\.tsv`
 
 **Src:** `context/audit/census.md` § Canaries 1–3, § *The URL/encoded sweep*; `context/audit/wave0/t3-census-rerun.txt`.
+
+## A client shows raw `<tool_call>` text and runs nothing: the server sent the calls as the answer's text
+
+**Trap.** [OBSERVED 2026-12-04, Plan 23] One Opencode turn on `./run-qwen4` (Qwen4-35B-A3B, Basalt
+`fb5945a`) showed six calls as text — `…while they work.<tool_call>` then `<function=todowrite>` … — ran none
+and ended `finish: stop`. It reads like a client that cannot parse the model's call format. It is not: the
+client's store held the turn as one `reasoning` part and one `text` part, so **the server had already
+decided the calls were text**. Its parser (`serve/frontend.py`, `CodeTracker`) treats a `<tool_call>` inside
+a code fence as a quoted example, follows CommonMark for fences (a closing line with anything after the
+run closes nothing) and carries a fence open at `</think>` into the answer. The thinking held the line
+`` ```" `` — the model closing a quotation on a fence line — so its ten fence lines paired off by one and
+the answer began "inside" a block. [MEASURED 2026-12-04, Plan 23] The stored parts replayed through the
+parser give 0 calls; with that one line as `` ``` ``, 6.
+
+**Guard.** Read **what kind of part the client stored** before reading the client: a `text` part holding
+`<tool_call>` is the server's verdict, a tool part that failed is the client's (R6 — name the population:
+which side produced the bytes). Then replay the stored `reasoning` + `</think>` + `text` through
+`OutputParser` on a copy of the pinned `serve/` and count the calls — a number, not a reading of the code
+(R1) — and change the suspect line to see the count move (R5). The replay needs no engine and no GPU.
+`patches/0002-held-fence-calls.patch` stops the answer's calls being lost to a fence the thinking left
+open; `RULES.md` § *Project gate* step 2c shows the unpatched parser failing and the patched one passing
+on a synthetic case. Not covered: a call written inside thinking that never closes (Plan 23 tracker,
+Follow-ups).
+
+**Grep:** `<tool_call>` in a client's text · `finish: stop` with no tool part · `keep_fence` · `_in_code` · `_held`
+
+**Src:** `context/plans/23_tool_call_fence_patch.md` § *Context*, § *Pre-Identified Bug/Issue*; its tracker,
+Evidence rows 1–3. Opencode's store: `opencode/container_data/local/share/opencode/opencode.db`, tables
+`session_message` and `session_part` (`type`, `data`), opened read-only.
