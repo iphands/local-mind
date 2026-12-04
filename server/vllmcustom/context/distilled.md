@@ -248,6 +248,11 @@ section**, which always stays last. Keep it dense.
   bench is the check. If it regresses, pin triton next to torch rather than in a repin. [SOURCE + `uv pip show
   triton` in `…g40fe396` (3.8.0, required by humming-kernels, xgrammar); PyPI JSON]
 
+## Qwen4-35B-A3B on this card: no NVFP4 KV cache, and not in our snapshot yet [DOC 2026-12-03]
+
+- vllm#71659 (open) adds `Qwen4MoeForConditionalGeneration`. Its docs reject `--kv-cache-dtype nvfp4` for this model on
+  SM12x at startup, although the vLLM recipe passes it for `rtx_pro_6000`. `./qwen4/run` uses FP8.
+
 ## From `708fea5`: Marlin has no sm_120 kernels, and vLLM sizes the block for the QSA ring itself [SOURCE 2026-12-03]
 
 - vllm#65540 drops Marlin's SM12x cubins. Evaluating `cmake/utils.cmake` for `CUDA_ARCHS=12.0` / CUDA 13.2 gives

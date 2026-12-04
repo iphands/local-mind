@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 0% complete (0/2 tasks)
+- Status: 50% complete (1/2 tasks)
 - Start date: 2026-12-03
 - Plan: `context/plans/09_qwen4_launcher.md`
 - Evidence: the launcher's echoed `docker … serve …` line (T1); boot log and bench rows (T2)
@@ -18,13 +18,14 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: write the launcher | `qwen4/run` | pending | |
+| 1 | T1: write the launcher | `qwen4/run` | done | Command line checked with a stub docker. Nothing booted. |
 | 2 | T2: boot and bench | — | blocked | Owner step: needs the image pulled and the GPU. |
 
 ## Evidence
 
 | Date | What ran (command / build / input) | Result | Runs | Spread / notes |
 |------|------------------------------------|--------|------|----------------|
+| 2026-12-03 | `./qwen4/run` with a stub docker, then with the real one and no image | expected `serve` line; then the `docker pull` hint, rc 1 | 1 | no GPU, no image |
 
 ## Notes / Deviations
 
