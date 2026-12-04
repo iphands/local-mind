@@ -1,0 +1,50 @@
+#!/bin/bash
+# Build vLLM main + the unmerged Qwen4 PR (vllm#71659), under a tag of its own.
+# TEMPORARY: once the PR merges this refuses to run. Repin instead (repin.md) and delete it.
+#
+#   ./container/build-qwen4                   # the PR's newest commit
+#   QWEN4_REF=<full sha> ./container/build-qwen4   # one exact commit of it (no merge check)
+#   PREFLIGHT_ONLY=1 ./container/build-qwen4  # check the pins and stop
+#
+# torch / flashinfer / torchaudio / torchvision are the main snapshot's (VLLM_MAIN_* in
+# versions.env). If the PR picks up a main that moved them, preflight stops the build.
+# The cu*-sm120-main image and container/.last-build are left as they were, so a bare
+# ./container/push never publishes this one.
+set -euo pipefail
+
+PR=71659
+here=$(cd "$(dirname "$0")" && pwd)
+# Before the fetch below: container/build refuses root too, but only after it.
+[[ $EUID != 0 ]] || { echo "## REFUSED: running as root. Run it as yourself." >&2; exit 1; }
+
+# shellcheck source-path=SCRIPTDIR source=versions.env
+source "$here/versions.env"
+src=${BUILD_DIR:-/mnt/noir/scratch/ai/vllm/build}/src/vllm
+tag=cu${CUDA_VERSION:-$DEFAULT_CUDA_VERSION}-sm120-qwen4
+tag=${tag//./}
+
+# container/build fetches branches and tags only, so the PR's commits have to be here first.
+echo "## fetching vllm#$PR"
+git -C "$src" fetch origin main "+refs/pull/$PR/head:refs/remotes/origin/pr-$PR"
+if [[ -z ${QWEN4_REF:-} ]]; then
+  if git -C "$src" grep -q Qwen4MoeForConditionalGeneration origin/main -- vllm/model_executor/models/registry.py; then
+    echo "## vllm#$PR is in main now. Repin (repin.md) and delete this script." >&2
+    exit 1
+  fi
+  QWEN4_REF=$(git -C "$src" rev-parse "origin/pr-$PR")
+fi
+echo "## building vllm#$PR at $QWEN4_REF"
+
+last=$here/.last-build
+saved=$(cat "$last" 2>/dev/null || true)
+
+TAG=$tag VLLM_REF=$QWEN4_REF \
+FLASHINFER_REF=$VLLM_MAIN_FLASHINFER_REF TORCH_REF=$VLLM_MAIN_TORCH_REF \
+TORCHAUDIO_REF=$VLLM_MAIN_TORCHAUDIO_REF TORCHVISION_VERSION=$VLLM_MAIN_TORCHVISION_VERSION \
+  "$here/build"
+
+[[ ${PREFLIGHT_ONLY:-0} != 1 ]] || exit 0
+if [[ -n $saved ]]; then printf '%s\n' "$saved" > "$last"; else rm -f "$last"; fi
+echo "## container/.last-build put back: a bare ./container/push does not publish this image."
+echo "## run it:"
+echo "##   IMAGE=${IMAGE:-iphands/vllm-blackwell} IMAGE_TAG=$tag RUST_FRONTEND=0 ./qwen4/run"
