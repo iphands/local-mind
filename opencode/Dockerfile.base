@@ -20,11 +20,19 @@ COPY .dnf-deps /dnf-deps
 RUN dnf install -y `cat /dnf-deps | grep -v '#'`
 
 # Drupal stuff
-RUN php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');"
-RUN php -r "if (hash_file('sha384', 'composer-setup.php') === 'c8b085408188070d5f52bcfe4ecfbee5f727afa458b2573b8eaaf77b3419b0bf2768dc67c86944da1544f06fa544fd47') { echo 'Installer verified'.PHP_EOL; } else { echo 'Installer corrupt'.PHP_EOL; unlink('composer-setup.php'); exit(1); }"
-RUN php composer-setup.php
-RUN php -r "unlink('composer-setup.php');"
-RUN mv composer.phar /usr/local/bin/composer
+# The installer's sha384 changes with every Composer installer release, so a hash
+# pinned here goes stale and fails the build as "Installer corrupt". Check against
+# the published signature instead (Composer's documented programmatic install).
+RUN EXPECTED="$(php -r "copy('https://composer.github.io/installer.sig', 'php://stdout');")" && \
+    php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');" && \
+    ACTUAL="$(php -r "echo hash_file('sha384', 'composer-setup.php');")" && \
+    if [ -z "$EXPECTED" ] || [ "$EXPECTED" != "$ACTUAL" ]; then \
+        echo "composer installer checksum mismatch: expected '$EXPECTED', got '$ACTUAL'" >&2; \
+        rm -f composer-setup.php; \
+        exit 1; \
+    fi && \
+    php composer-setup.php --install-dir=/usr/local/bin --filename=composer && \
+    rm composer-setup.php
 RUN echo "iphands ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 RUN alternatives --set java /usr/lib/jvm/java-25-openjdk/bin/java
 RUN alternatives --set javac /usr/lib/jvm/java-25-openjdk/bin/javac
