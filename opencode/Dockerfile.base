@@ -12,7 +12,7 @@ ARG FEDORA_RELEASE=45
 ARG ARCH_SUFFIX=
 FROM iphands/pkgcache-fedora:${FEDORA_RELEASE}${ARCH_SUFFIX} AS builder
 
-RUN echo "bump_017"
+RUN echo "bump_018"
 
 RUN dnf group install -y development-tools
 
