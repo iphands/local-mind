@@ -149,7 +149,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 | Knob (env) | Default | Basalt setting |
 |---|---|---|
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt` | `serve <pack>`; its directory is mounted read-only at `/models` |
-| `PARALLEL` | `3`; `1` with `--single` | `--parallel` (1..8) |
+| `PARALLEL` | `3`; `1` with `--single` | `--max-running` (1..8), or `--parallel` on an image of v0.6.2 or older: the launchers read which from the image's label. After v0.6.2 the slots share one KV pool and each can reach `MAX_CONTEXT`; up to it each holds its own cache |
 | ~~`SLOT_FULL_CONTEXT`~~ | gone | Basalt 0.6.0 removed `--slot-full-context` and the per-slot split: every slot holds the whole `MAX_CONTEXT`, at N× the KV cache, with no flag. `SLOT_FULL_CONTEXT=0` is refused; `1` is accepted and does nothing |
 | `MAX_CONTEXT` | `362144` | `--max-context` |
 | `KV` | `int8` | `--kv` (`fp16`, `int8`, `q4_0`, `k8v4`) |
@@ -189,7 +189,7 @@ because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, 
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`); `int8` is refused by the model |
 | `PLE_IO` | `ram` | `--ple-io ram`: the 59 GiB Engram table is read once at start and locked in RAM, held while the server runs. `direct` passes no flag (the engine's default: a 4 KiB read from the pack per row). An image older than v0.6.0 takes only `direct` |
-| `PARALLEL` | `1` | `--parallel` (1..8); each slot holds the whole `MAX_CONTEXT`. Above 1 is unproven here |
+| `PARALLEL` | `1` | as for `./run`. Above 1 is unproven here |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 | `BUFFERED_IO` | `1` | as for `./run`; `./preload` takes the same knob and must be given the same value |
 
@@ -227,7 +227,7 @@ Mini's own. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `E
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) whose routed experts the image can decode (NVFP4 or MXFP8 on the pinned one) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, an incomplete file with both byte counts |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum; the engine's own default is 8192) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`): 32 KiB a position, 16 KiB with `fp8` |
-| `PARALLEL` | `4` | `--parallel` (1..8; the engine takes up to 64 from v0.6.0). The owner's choice (Plan 20, 2026-12-02); before it, `1`. The slots share one KV pool and each can reach `MAX_CONTEXT`; by the engine's own sizing all four can hold 362,144 tokens at once with every expert on the card — not booted yet. `PARALLEL=1` serves one request at a time; `EXTRA_ARGS=--no-kv-pool` gives each slot a fixed cache |
+| `PARALLEL` | `4` | `--max-running`, or `--parallel`, as for `./run` (1..8; the engine takes up to 64 from v0.6.0). The owner's choice (Plan 20, 2026-12-02); before it, `1`. The slots share one KV pool and each can reach `MAX_CONTEXT`; by the engine's own sizing all four can hold 362,144 tokens at once with every expert on the card — not booted yet. `PARALLEL=1` serves one request at a time; `EXTRA_ARGS=--no-kv-pool` gives each slot a fixed cache |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 
 The model runs on one card: about 16.3 GiB of weights, so on this one every expert should stay in

@@ -443,20 +443,28 @@ did. Pass: no `FAIL` line, last line `dry-run ok`, and `storage/` was not create
 
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin'); export IMAGE_OVERRIDE=${img:-stub:none}
+sf=$(bash -c 'source lib/common.sh; slots_flag "$IMAGE_OVERRIDE"')   # --max-running, or --parallel up to v0.6.2 (Plan 21)
 d=$(DRY_RUN=1 ./run 2>&1); s=$(DRY_RUN=1 ./run --single 2>&1)
 need() { local where=$1 out=$2 w; shift 2; for w; do [[ $out == *"$w"* ]] || echo "FAIL(dry:$where) missing: $w"; done; }
 both=('-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0'
       '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv int8'
       '--ple-io ram'
       '--vision dynamic' 'serve /models/Qwen3.8-FN-NVFP4-DQ6_K.basalt' '(DRY_RUN) nothing started')
-need default "$d" "${both[@]}" '--parallel 3'
+need default "$d" "${both[@]}" "$sf 3"
+# the flag by literal, so slots_flag is checked and not only trusted: an unknown image is a new engine,
+# and the v0.6.2 rollback image (when it is on disk) takes the old name
+x=$(IMAGE_OVERRIDE=stub:none DRY_RUN=1 ./run 2>&1); [[ $x == *' --max-running 3 '* ]] || echo 'FAIL(dry:slots) no --max-running for a new image'
+old=iphands/basalt-blackwell:cu1343-sm120-9085245
+if docker image inspect "$old" >/dev/null 2>&1; then
+  for l in run run-hy4; do x=$(IMAGE_OVERRIDE=$old DRY_RUN=1 ./$l 2>&1); [[ $x == *' --parallel '* ]] || echo "FAIL(dry:slots) ./$l: no --parallel for the v0.6.2 image"; done
+fi
 # Basalt 0.6.0 removed --slot-full-context and the per-slot split: no launcher may pass the flag, the
 # knob's old 0 (the split) is refused by name, and its old 1 (what every slot now gets) still runs
 [[ $d == *--slot-full-context* ]] && echo 'FAIL(dry:default) has --slot-full-context'
 x=$(SLOT_FULL_CONTEXT=0 DRY_RUN=1 ./run 2>&1) && echo 'FAIL(dry:slot-split) took SLOT_FULL_CONTEXT=0'
 [[ $x == *SLOT_FULL_CONTEXT* ]] || echo 'FAIL(dry:slot-split) the refusal does not name the knob'
 SLOT_FULL_CONTEXT=1 DRY_RUN=1 ./run >/dev/null 2>&1 || echo 'FAIL(dry:slot-full) refused SLOT_FULL_CONTEXT=1'
-need single "$s" "${both[@]}" '--parallel 1'
+need single "$s" "${both[@]}" "$sf 1"
 [[ $s == *--slot-full-context* ]] && echo 'FAIL(dry:single) has --slot-full-context'
 n=$(DRY_RUN=1 ./run /tmp/x.ninfer 2>&1) && echo 'FAIL(dry:ninfer) exit 0'
 [[ $n == *../ninfer* ]] || echo 'FAIL(dry:ninfer) no ../ninfer pointer'
@@ -467,7 +475,7 @@ k=$(API_KEY=k3y DRY_RUN=1 ./run --single 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(
 hy=$(DRY_RUN=1 ./run-hy4 2>&1)
 need hy4 "$hy" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
      '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv fp16 --ple-io ram' \
-     '--parallel 1' '--vision dynamic' 'serve /models/Hy4-flash-NVFP4.basalt' '(DRY_RUN) nothing started'
+     "$sf 1" '--vision dynamic' 'serve /models/Hy4-flash-NVFP4.basalt' '(DRY_RUN) nothing started'
 # the Engram table in RAM by default (Plan 17); direct passes no flag, the form an engine before 0.6.0 takes
 x=$(PLE_IO=direct DRY_RUN=1 ./run-hy4 2>&1) || echo 'FAIL(dry:hy4-direct) refused PLE_IO=direct'
 [[ $x == *--ple-io* ]] && echo 'FAIL(dry:hy4-direct) passes --ple-io'
@@ -501,11 +509,11 @@ mkpack "$ikd/Fake-Inkling.basalt" inkling2 0; mkpack "$ikd/Cut-Short.basalt" ink
 ik=$(DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)
 need ink "$ik" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
      '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv fp16' \
-     '--parallel 4' '--vision dynamic' 'serve /models/Fake-Inkling.basalt' '(DRY_RUN) nothing started'
+     "$sf 4" '--vision dynamic' 'serve /models/Fake-Inkling.basalt' '(DRY_RUN) nothing started'
 [[ $ik == *'4 slots × up to 362144 (one KV pool)'* ]] || echo 'FAIL(dry:ink) the mode line does not say 4 slots'
 [[ $ik == *--ple-io* ]] && echo 'FAIL(dry:ink) passes --ple-io'
 x=$(PARALLEL=1 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)     # one request at a time, as before Plan 20
-[[ $x == *'--parallel 1 '* && $x == *'1 slot × 362144'* ]] || echo 'FAIL(dry:ink-parallel) PARALLEL=1 is not one slot'
+[[ $x == *"$sf 1 "* && $x == *'1 slot × 362144'* ]] || echo 'FAIL(dry:ink-parallel) PARALLEL=1 is not one slot'
 PARALLEL=9 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-parallel) took PARALLEL=9'
 [[ $ik == *--slot-full-context* ]] && echo 'FAIL(dry:ink) has --slot-full-context'
 c=$(DRY_RUN=1 ./run-ink "$ikd/Cut-Short.basalt" 2>&1) && echo 'FAIL(dry:ink-cut) took a pack shorter than its header says'
@@ -531,7 +539,7 @@ k=$(API_KEY=k3y DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1); [[ $k == *
 o=$(BUFFERED_IO=0 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)
 [[ $o == *'-e BASALT_BUFFERED_IO=0'* && $o == *'io=direct'* ]] || echo 'FAIL(dry:buffered-io) ./run-ink ignores BUFFERED_IO=0'
 ir=$(DRY_RUN=1 ./run-ink 2>&1)          # its default: the real pack
-need ink-default "$ir" '--max-context 362144' '--kv fp16' '--parallel 4' '--vision dynamic' \
+need ink-default "$ir" '--max-context 362144' '--kv fp16' "$sf 4" '--vision dynamic' \
      'serve /models/Inkling-2-Mini-NVFP4-MX8.basalt' '(DRY_RUN) nothing started'
 [[ $ir == *'cannot decode'* ]] && echo 'FAIL(dry:ink-default) the default pack is one the pinned engine cannot decode'   # note or report
 ink=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$ir")

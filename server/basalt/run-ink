@@ -15,9 +15,9 @@
 #                    (the NFS copy; a local one: PACK=models.local/<pack> ./run-ink)
 #   MAX_CONTEXT      362144                                     --max-context (1024..1048576; the engine's own default is 8192)
 #   KV               fp16                                       --kv   (fp16 | fp8); 32 KiB a position, 16 KiB with fp8
-#   PARALLEL         4                                          --parallel (1..8; owner's choice, Plan 20). The slots share
-#                    one KV pool and each can reach MAX_CONTEXT (EXTRA_ARGS=--no-kv-pool: a fixed cache per slot). 1 = one
-#                    request at a time, as before Plan 20.
+#   PARALLEL         4                                          --max-running (1..8; --parallel on an image of v0.6.2
+#                    or older; owner's choice, Plan 20). The slots share one KV pool and each can reach MAX_CONTEXT
+#                    (EXTRA_ARGS=--no-kv-pool: a fixed cache per slot). 1 = one request at a time, as before Plan 20.
 #                    --slot-full-context and SLOT_FULL_CONTEXT went with Basalt 0.6.0 (SLOT_FULL_CONTEXT=0 is refused)
 #   VISION           dynamic                                    --vision   (off | dynamic); no video
 #   BUFFERED_IO      1                                          -e BASALT_BUFFERED_IO: 1 = the engine reads files through the
@@ -171,6 +171,7 @@ fi
 
 RUN_IMAGE=${IMAGE_OVERRIDE:-$(image_for_pin)}
 [[ -n $RUN_IMAGE ]] || die "no $IMAGE image is labelled ai.basalt.ref=$BASALT_SHA; run ./build first."
+slot_flag=$(slots_flag "$RUN_IMAGE")               # --max-running, or --parallel on an image of v0.6.2 or older
 
 ensure_dir "$CACHE_DIR"
 
@@ -187,7 +188,7 @@ serve_args+=(
   --gpu 0
   --max-context "$MAX_CONTEXT"
   --kv "$KV"
-  --parallel "$PARALLEL"
+  "$slot_flag" "$PARALLEL"
 )
 slots="1 slot × $MAX_CONTEXT"
 if (( PARALLEL > 1 )); then

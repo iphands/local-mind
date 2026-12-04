@@ -1,6 +1,6 @@
 # Plan 21 — Repin Basalt to `main` at `fb5945a` (Qwen4-35B-A3B) and rebuild the image
 
-> **Status**: pending
+> **Status**: in-progress
 > **Created**: 2026-12-04
 > **Depends on**: Plan 19 T2 (the pin `9085245` this starts from); Plan 12 T1 (`patches/0001`, which must fit the new pin); Plan 20 T1 (`PARALLEL=4` in `./run-ink`); Plan 01 (the image recipe, `./build`, the gate)
 > **Goal**: `versions.env` pins Basalt `fb5945a` (`main` on 2026-12-04, unreleased), the image built from it passes the full gate with launchers that pass the slot flag it takes, and `./run` serves the Qwen4-35B-A3B pack on it.
@@ -75,7 +75,7 @@ running it (a container start in every dry run).
 |---|---|---|
 | New pin | `fb5945a3208863664524124014518fa8a9ec9524`, committed 2026-12-04T13:24:48Z, no tag; `CMakeLists.txt` still says `VERSION 0.6.2` | `git ls-remote --symref`, `git log -1`, `git grep`, 2026-12-04 |
 | Distance | 499 commits; `OLD` is an ancestor; 616 files (128 A, 14 D, 474 M) | `git rev-list --count`, `git merge-base --is-ancestor`, `git diff --name-status` |
-| Upstream's checks on `NEW` | 20 check runs: 6 success, the other 14 skipped, none failed | GitHub check-runs API, 2026-12-04 |
+| Upstream's checks on `NEW` | 20 check runs: 5 success, the other 15 skipped, none failed | GitHub check-runs API, 2026-12-04 |
 | Slot flag | server `--max-running N` (1..64); engine `--max-running N`; `--parallel`, `--batch`, `--slots` gone | `git diff OLD NEW -- serve/config.py src/program/cli/arguments.cpp` |
 | Slot memory | slots share a KV pool made beside one conversation of the whole `--max-context`; a request waits or a slot is preempted when the pool is short. For Flash-Next and Hy4-flash this replaces a full cache per slot | `[DOC]` `docs/running.md` at `NEW` |
 | `patches/0001` | fits: `patch --fuzz=0 --dry-run` on the three files at `NEW`, offsets only. `src/platform/file.cpp` changed in its Windows half | run 2026-12-04 |
@@ -192,7 +192,7 @@ refused flag, a failed load or failed requests. Rates are recorded, not judged: 
 
 ## Verification Checklist
 
-- [ ] T1: a dry run prints `--max-running 3` for an unknown image and `--parallel 3` for the v0.6.2 one; the gate passes
+- [x] T1: a dry run prints `--max-running 3` for an unknown image and `--parallel 3` for the v0.6.2 one; the gate passes
 - [ ] T2: the image's `ai.basalt.ref` label is `fb5945a3208863664524124014518fa8a9ec9524`; gate 1–6 with 5b pass on it
 - [ ] T3: the Qwen4 pack's boot is recorded with finished requests; each other launcher is recorded or `skipped` with its reason
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing

@@ -215,6 +215,20 @@ image_patches() {
   return 0
 }
 
+# Print the flag that sets an image's slot count. Upstream replaced --parallel with --max-running after
+# v0.6.2 (#1286) and neither engine takes the other's, so IMAGE_OVERRIDE to an older image needs the old
+# name. The list is every commit this project built up to v0.6.2; it never grows. It never fails its caller.
+slots_flag() {
+  local ref
+  ref=$("${DOCKER[@]}" image inspect -f '{{index .Config.Labels "ai.basalt.ref"}}' \
+          "${1:?slots_flag needs an image}" 2>/dev/null) || true
+  case $ref in
+    dc047a7*|d3b7574*|ad274aa*|ff0b978*|400b411*|111b050*|9085245*) echo --parallel ;;
+    *) echo --max-running ;;
+  esac
+  return 0
+}
+
 # Print the newest $IMAGE tag whose ai.basalt.ref label is BASALT_SHA; print nothing if none.
 # `docker images` lists newest first. mapfile, not `| head -1`: head closing the pipe would make
 # docker exit on SIGPIPE, which pipefail turns into a failure.

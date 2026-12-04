@@ -88,6 +88,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   for the MX8 pack). **T2** is half recorded: the owner's restart came up with `KV pool: 66813 MiB,
   1448576 positions across the 4 slots (362144 a slot when all are full)`, every expert on the card;
   finished requests are still to be read. Then T3.
+- **Plan 21** — Repin Basalt to `main` at `fb5945a` for Qwen4-35B-A3B: in progress, 1/4 tasks done (T1:
+  the launchers pass the slot flag the image's engine takes); next **T2**, the pin, which needs the
+  owner's `./build`. Then T3 (the Qwen4 pack's boot) and T4.
 
 ## Plans <!-- hp:plans -->
 
@@ -115,7 +118,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 18 | Inkling 2 Mini on v0.6.0: refuse a pack its decode cannot run, then serve the MX8 pack | 16 (T2, T3's finding), 14 | done | The 0.5.5 pack (Q8_0 experts in layers 20–23) loads on v0.6.0 and fails every request: `./run-ink` reads the pack's `experts.layout` and refuses it. The MX8 pack (sha256 the card's) is the default and served on v0.6.0 on 2026-11-28, first seven requests `end=stop`. → `completed/`. |
 | 19 | Repin Basalt to v0.6.2 and rebuild the image | 16 (T2), 12 (T1), completed 18 | in-progress | `111b050` → `9085245` (v0.6.2 tag commit, 507 commits and two releases on). The patch fits unchanged; no flag removed; two more models built. `./run-ink`'s pack-format words follow the engine. Owner builds and boots. |
 | 20 | Inkling 2 Mini serves four slots by default: `PARALLEL=4` in `./run-ink` | 19 (T2's image), 14 | in-progress | Owner request. The slots share one KV pool; by the engine's own sizing all four reach 362,144 at once with every expert on the card. One owner boot. |
-| 21 | Repin Basalt to `main` at `fb5945a` (Qwen4-35B-A3B) and rebuild the image | 19 (T2), 12 (T1), 20 (T1) | pending | `9085245` → `fb5945a`, unreleased, 499 commits on. `--parallel` became `--max-running`; launchers choose by image. Owner builds and boots. |
+| 21 | Repin Basalt to `main` at `fb5945a` (Qwen4-35B-A3B) and rebuild the image | 19 (T2), 12 (T1), 20 (T1) | in-progress | `9085245` → `fb5945a`, unreleased, 499 commits on. `--parallel` became `--max-running`; launchers choose by image. Owner builds and boots. |
 
 ## Dependency Chain <!-- hp:chain -->
 

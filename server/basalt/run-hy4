@@ -21,9 +21,10 @@
 #                    passes no flag — the engine's default, a 4 KiB read from the pack per row, which NFS cannot
 #                    keep up with unless ./preload has warmed a cache. An image older than Basalt 0.6.0 has no
 #                    --ple-io for this model: PLE_IO=direct is the only value it takes
-#   PARALLEL         1                                          --parallel (1..8); above 1 is unproven for this model. Each
-#                    slot holds the whole MAX_CONTEXT, at N× the KV cache: from Basalt 0.6.0 that is the engine's only
-#                    behaviour, so --slot-full-context and SLOT_FULL_CONTEXT are gone (SLOT_FULL_CONTEXT=0 is refused)
+#   PARALLEL         1                                          --max-running (1..8); --parallel on an image of v0.6.2 or
+#                    older. Above 1 is unproven for this model. Each slot can reach the whole MAX_CONTEXT: after v0.6.2 the
+#                    slots share one KV pool, up to it each holds its own. --slot-full-context and
+#                    SLOT_FULL_CONTEXT are gone (SLOT_FULL_CONTEXT=0 is refused)
 #   VISION           dynamic                                    --vision   (off | dynamic); no video
 #   BUFFERED_IO      1                                          -e BASALT_BUFFERED_IO: 1 = the engine reads files through the
 #                    page cache (our patch 0001, Plan 12); 0 = upstream's O_DIRECT reads, which no cache on this
@@ -138,6 +139,7 @@ fi
 
 RUN_IMAGE=${IMAGE_OVERRIDE:-$(image_for_pin)}
 [[ -n $RUN_IMAGE ]] || die "no $IMAGE image is labelled ai.basalt.ref=$BASALT_SHA; run ./build first."
+slot_flag=$(slots_flag "$RUN_IMAGE")               # --max-running, or --parallel on an image of v0.6.2 or older
 
 ensure_dir "$CACHE_DIR"
 
@@ -158,11 +160,12 @@ serve_args+=(
 # direct is the engine's default, and the only form an engine older than 0.6.0 accepts: pass nothing
 [[ $PLE_IO == ram ]] && serve_args+=(--ple-io ram)
 serve_args+=(
-  --parallel "$PARALLEL"
+  "$slot_flag" "$PARALLEL"
 )
 slots="1 slot × $MAX_CONTEXT"
 if (( PARALLEL > 1 )); then
   slots="$PARALLEL slots × $MAX_CONTEXT"
+  if [[ $slot_flag == --max-running ]]; then slots="$PARALLEL slots × up to $MAX_CONTEXT (one KV pool)"; fi
 fi
 serve_args+=(--vision "$VISION")
 [[ -n $API_KEY ]] && serve_args+=(--api-key "$API_KEY")

@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Serve a Basalt pack on :8700: ./run [--single] [PACK.basalt]
 #
-#   ./run                 3 slots, each with the whole 362144-token context
+#   ./run                 3 slots, each up to the whole 362144-token context
 #   ./run --single        1 slot, 362144 tokens (Basalt's single-stream path)
 #   DRY_RUN=1 ./run …     every check, then print the docker command; starts and creates nothing
 #
 # Knobs (env)        default                                    Basalt setting
 #   PACK / $1        /mnt/noir/…/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt   serve <pack> (its dir mounted :ro at /models)
 #                    (the NFS copy, owner's choice 2026-11-06; a local copy: PACK=models.local/<pack> ./run)
-#   PARALLEL         3; 1 with --single                         --parallel (1..8). Each slot holds the whole MAX_CONTEXT,
-#                    at N× the KV cache: from Basalt 0.6.0 that is the engine's only behaviour, so --slot-full-context
-#                    and the SLOT_FULL_CONTEXT knob are gone (SLOT_FULL_CONTEXT=0, the old per-slot split, is refused)
+#   PARALLEL         3; 1 with --single                         --max-running (1..8); --parallel on an image of v0.6.2 or
+#                    older. Each slot can reach the whole MAX_CONTEXT: after v0.6.2 the slots share one KV pool, up to it
+#                    each holds its own, at N× the KV cache. --slot-full-context and the SLOT_FULL_CONTEXT knob are
+#                    gone (SLOT_FULL_CONTEXT=0, the old per-slot split, is refused)
 #   MAX_CONTEXT      362144                                     --max-context
 #   KV               int8                                       --kv   (fp16 | int8 | q4_0 | k8v4)
 #   PLE_IO           ram                                        --ple-io (ram | direct): the 28.8 GB PLE n-gram
@@ -122,6 +123,7 @@ fi
 
 RUN_IMAGE=${IMAGE_OVERRIDE:-$(image_for_pin)}
 [[ -n $RUN_IMAGE ]] || die "no $IMAGE image is labelled ai.basalt.ref=$BASALT_SHA; run ./build first."
+slot_flag=$(slots_flag "$RUN_IMAGE")               # --max-running, or --parallel on an image of v0.6.2 or older
 
 ensure_dir "$CACHE_DIR"
 
@@ -139,11 +141,12 @@ serve_args+=(
   --max-context "$MAX_CONTEXT"
   --kv "$KV"
   --ple-io "$PLE_IO"
-  --parallel "$PARALLEL"
+  "$slot_flag" "$PARALLEL"
 )
 slots="1 slot × $MAX_CONTEXT"
 if (( PARALLEL > 1 )); then
   slots="$PARALLEL slots × $MAX_CONTEXT"
+  if [[ $slot_flag == --max-running ]]; then slots="$PARALLEL slots × up to $MAX_CONTEXT (one KV pool)"; fi
 fi
 serve_args+=(--vision "$VISION")
 [[ -n $API_KEY ]] && serve_args+=(--api-key "$API_KEY")
