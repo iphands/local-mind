@@ -9,7 +9,12 @@ Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-12-02):** built on Basalt v0.6.2 (`iphands/basalt-blackwell:cu1343-sm120-9085245`,
+**Status (2026-12-04):** built on Basalt `main` at `fb5945a` (`iphands/basalt-blackwell:cu1343-sm120-fb5945a`,
+Plan 21), an unreleased commit, because Qwen4-35B-A3B needs 0.7.0 and that is not tagged yet. The
+model-free gate passes on the image; **nothing has been booted on it yet**. The v0.6.2 image is the rollback
+for the other models: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-9085245 ./run-ink`.
+
+**Before that (2026-12-02):** Basalt v0.6.2 (`iphands/basalt-blackwell:cu1343-sm120-9085245`,
 Plan 19) with our buffered-io patch, which fits this release as it stands (§ *Build*); the
 model-free gate passes on that image. **Inkling 2 Mini serves on it** (`./run-ink`, 2026-12-02,
 Plan 19 T3): the MX8 pack loaded in 37.5 s from a cold NFS read, every expert on the card, and the
@@ -94,7 +99,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `9085245e` (the v0.6.2 tag's commit, pinned 2026-12-02; before that
+`versions.env`: Basalt `fb5945a3` (`main`, unreleased, pinned 2026-12-04; before that `9085245e`, v0.6.2,
 `111b050d`, v0.6.0, `400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
@@ -102,7 +107,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-9085245 (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-fb5945a (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -114,7 +119,7 @@ files through the OS cache instead of with `O_DIRECT`; without it, upstream's be
 built for the pin carries it (label `ai.basalt.patches=0001-buffered-io-switch.patch:9749aedd8f99`).
 A repin must show the patch still fits: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: …` or
 stops. It stopped at v0.6.0, where upstream rewrote `DirectFile`'s open; the patch was re-fitted
-(Plan 16) and its hash changed with it; at v0.6.2 it fits unchanged (Plan 19). The configure line passes `-DBASALT_MODELS=all`, required
+(Plan 16) and its hash changed with it; at v0.6.2 and at `fb5945a` it fits unchanged (Plans 19 and 21). The configure line passes `-DBASALT_MODELS=all`, required
 from v0.6.0: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
 `tools/`, `data/`, and a `.venv` with upstream's pinned server dependencies) because the binary takes
 the directory above its own `bin/` as its install root and runs the Python server from there.
@@ -127,7 +132,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-9085245` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-fb5945a` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a

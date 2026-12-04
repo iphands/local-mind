@@ -193,7 +193,7 @@ refused flag, a failed load or failed requests. Rates are recorded, not judged: 
 ## Verification Checklist
 
 - [x] T1: a dry run prints `--max-running 3` for an unknown image and `--parallel 3` for the v0.6.2 one; the gate passes
-- [ ] T2: the image's `ai.basalt.ref` label is `fb5945a3208863664524124014518fa8a9ec9524`; gate 1–6 with 5b pass on it
+- [x] T2: the image's `ai.basalt.ref` label is `fb5945a3208863664524124014518fa8a9ec9524`; gate 1–6 with 5b pass on it
 - [ ] T3: the Qwen4 pack's boot is recorded with finished requests; each other launcher is recorded or `skipped` with its reason
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: findings harvested into `context/` (Rule D)

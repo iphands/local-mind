@@ -88,9 +88,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   for the MX8 pack). **T2** is half recorded: the owner's restart came up with `KV pool: 66813 MiB,
   1448576 positions across the 4 slots (362144 a slot when all are full)`, every expert on the card;
   finished requests are still to be read. Then T3.
-- **Plan 21** — Repin Basalt to `main` at `fb5945a` for Qwen4-35B-A3B: in progress, 1/4 tasks done (T1:
-  the launchers pass the slot flag the image's engine takes); next **T2**, the pin, which needs the
-  owner's `./build`. Then T3 (the Qwen4 pack's boot) and T4.
+- **Plan 21** — Repin Basalt to `main` at `fb5945a` for Qwen4-35B-A3B: in progress, 2/4 tasks done (T1:
+  the launchers pass the slot flag the image's engine takes; T2: image `cu1343-sm120-fb5945a` built, gate
+  1–6 with 5b pass on it); next **T3**, the owner's boot of the Qwen4 pack. Then T4.
 
 ## Plans <!-- hp:plans -->
 
