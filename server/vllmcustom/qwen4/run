@@ -2,15 +2,13 @@
 # Serve Qwen4-35B-A3B-FP8 (35B MoE, 3B active, hybrid GDN + sparse attention, vision) on the
 # ONE RTX PRO 6000, tuned for single-stream decode.
 #
-#   docker pull vllm/vllm-openai:qwen4     # once, ~9 GB
+#   ./container/build-qwen4                # once: our build + the Qwen4 PR
 #   ./qwen4/run                            # Qwen/Qwen4-35B-A3B-FP8
 #   ./qwen4/run <path-or-name>             # another Qwen4 MoE checkpoint under models/vllm
 #
-# IMAGE: upstream's, not our sm120 build. Qwen4MoeForConditionalGeneration is vllm#71659, still
-# open on 2026-12-03, so our main snapshot (708fea5) cannot load this model. Once a repin includes
-# it, run our build with:
-#   IMAGE=iphands/vllm-blackwell IMAGE_TAG=cu1321-sm120-main RUST_FRONTEND=0 ./qwen4/run
-# (our image is built without the Rust API server).
+# IMAGE: our sm120 build of vllm#71659 (open on 2026-12-03). Once a repin includes the PR, change
+# the IMAGE_TAG default to cu1321-sm120-main. Upstream's image, which has the Rust API server:
+#   IMAGE=vllm/vllm-openai IMAGE_TAG=qwen4 RUST_FRONTEND=1 ./qwen4/run
 #
 # Base: https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=rtx_pro_6000. Differences:
 #   * --kv-cache-dtype fp8, not nvfp4. vLLM rejects the NVFP4 cache for this model on SM12x
@@ -29,7 +27,7 @@
 #   MAX_MODEL_LEN=262144   # native is 1048576; "auto" = as much of it as fits
 #   GPU_MEM_UTIL=0.85      # leaves room for llama-jev-6000 (8 GB) on the same card
 #   VISION=1               # 0 = --language-model-only
-#   RUST_FRONTEND=1        # the recipe's Rust API server; 0 = the Python one
+#   RUST_FRONTEND=0        # 1 = the recipe's Rust API server (upstream's image only)
 #   ENV_EXTRA=... EXTRA_ARGS=...   # as everywhere else
 #
 # Benchmark against the running server: ./bench/bench <label>
@@ -41,8 +39,8 @@ source "$HERE/../common/_run-lib.sh"
 
 # shellcheck disable=SC2034  # read by docker_core_args in common/_run-lib.sh
 NAME=vllm
-IMAGE=${IMAGE:-vllm/vllm-openai}
-IMAGE_TAG=${IMAGE_TAG:-qwen4}
+IMAGE=${IMAGE:-iphands/vllm-blackwell}
+IMAGE_TAG=${IMAGE_TAG:-cu1321-sm120-qwen4}
 vllm_image
 
 # shellcheck disable=SC2034  # read by resolve_model in common/_model-lib.sh
@@ -63,7 +61,7 @@ MAX_MODEL_LEN=${MAX_MODEL_LEN:-400000}
 MAX_NUM_SEQS=${MAX_NUM_SEQS:-16}
 MAX_BATCHED_TOKENS=${MAX_BATCHED_TOKENS:-8192}
 VISION=${VISION:-1}
-RUST_FRONTEND=${RUST_FRONTEND:-1}
+RUST_FRONTEND=${RUST_FRONTEND:-0}
 # Upstream's image gets its own cache root: kernels JIT-compiled by its torch must not mix with
 # our build's, which uses the same root as the other launchers.
 if [[ $IMAGE == vllm/vllm-openai ]]; then _cache=cache-qwen4; else _cache=cache; fi
@@ -79,7 +77,7 @@ for _k in KV_FP8 PLE_OFFLOAD VISION RUST_FRONTEND; do
 done
 
 "${DOCKER[@]}" image inspect "$CONTAINER" >/dev/null 2>&1 || {
-  echo "Image $CONTAINER not found. Pull it first:"
+  echo "Image $CONTAINER not found. Build it (./container/build-qwen4) or pull it:"
   echo "  ${DOCKER[*]} pull $CONTAINER"; exit 1; }
 
 mkdir -p "$CACHE_DIR"

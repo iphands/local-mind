@@ -47,4 +47,4 @@ TORCHAUDIO_REF=$VLLM_MAIN_TORCHAUDIO_REF TORCHVISION_VERSION=$VLLM_MAIN_TORCHVIS
 if [[ -n $saved ]]; then printf '%s\n' "$saved" > "$last"; else rm -f "$last"; fi
 echo "## container/.last-build put back: a bare ./container/push does not publish this image."
 echo "## run it:"
-echo "##   IMAGE=${IMAGE:-iphands/vllm-blackwell} IMAGE_TAG=$tag RUST_FRONTEND=0 ./qwen4/run"
+echo "##   IMAGE_TAG=$tag ./qwen4/run"

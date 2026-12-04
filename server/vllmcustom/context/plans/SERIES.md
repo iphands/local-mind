@@ -28,7 +28,7 @@ still stand — see `context/distilled.md`.
 
 **06 — b12x SM12x kernels as an opt-in overlay** (`in-progress`). T1–T2 landed (fetch + launcher mount); T3 is the owner's A/B boots.
 
-**09 — `./qwen4/run` for Qwen4-35B-A3B-FP8** (`in-progress`): launcher on upstream's `qwen4` image; T2 is the owner's boot.
+**09 — `./qwen4/run` for Qwen4-35B-A3B-FP8** (`in-progress`): launcher on our `cu1321-sm120-qwen4` build; booted, not benched (T2).
 
 **08 — Main snapshot takes torchaudio 2.11.1 / torchvision 0.29.2** is **done** (2026-12-03, `completed/`): build-script edits the `708fea5` repin needs.
 
@@ -53,7 +53,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 06 | b12x SM12x kernels as an opt-in overlay | — | in-progress | Pinned pure-Python wheel fetched to `$CACHE_DIR`, mounted + `.pth` when `MOE_BACKEND`/`NVFP4_BACKEND`=`b12x`; no rebuild. Owner A/B decides the Dockerfile. |
 | 07 | boot-timing: account for vLLM's extensible KV cache | 03 | done | Closed 2026-11-03 (`completed/`). Optional `Worker.extend_kv_cache` hook; owner boot: KV 16.8 = vLLM's 16.82 GiB, outside 14.7 → 1.7. |
 | 08 | Let the main snapshot take torchaudio 2.11.1 / torchvision 0.29.2 | — | done | Closed 2026-12-03 (`completed/`). Preflight accepts `py3-none` wheels; `VLLM_MAIN_TORCHAUDIO_REF` added. torchaudio 2.11.1's compile waits for the owner's build. |
-| 09 | `./qwen4/run`: serve Qwen4-35B-A3B-FP8 on the RTX PRO 6000 | — | in-progress | Uses `vllm/vllm-openai:qwen4` until vllm#71659 is in our snapshot. The recipe's NVFP4 KV cache is rejected on SM12x, so FP8. |
+| 09 | `./qwen4/run`: serve Qwen4-35B-A3B-FP8 on the RTX PRO 6000 | — | in-progress | Uses the `./container/build-qwen4` image until vllm#71659 is in our snapshot. The recipe's NVFP4 KV cache is rejected on SM12x, so FP8. |
 
 ## Pre-existing material <!-- hp:pre-existing -->
 
