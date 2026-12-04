@@ -2,8 +2,8 @@
 
 ## Overview
 
-- Status: 0% complete (0/2 tasks)
-- Start date: — (set when T1 starts)
+- Status: 50% complete (1/2 tasks)
+- Start date: 2026-12-03
 - Plan: `context/plans/08_snapshot_torchaudio_pin.md`
 - Evidence: preflight output, pasted below. No image, no GPU.
 
@@ -18,13 +18,14 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: preflight accepts py3-none wheels | `container/preflight` | pending | |
+| 1 | T1: preflight accepts py3-none wheels | `container/preflight` | done | 0.29.2 accepted, 0.29.9 still refused. |
 | 2 | T2: `VLLM_MAIN_TORCHAUDIO_REF` | `container/versions.env`, `container/build` | pending | |
 
 ## Evidence
 
 | Date | What ran (command / build / input) | Result | Runs | Spread / notes |
 |------|------------------------------------|--------|------|----------------|
+| 2026-12-03 | `container/preflight` at vLLM `708fea5`, torchvision 0.29.2 / torchaudio 2.11.1 / flashinfer 0.7.6 | before: MISMATCH, rc 1. After T1: `preflight OK`, rc 0. With 0.29.9: MISMATCH, rc 1 | 1 | pass/fail check |
 
 ## Notes / Deviations
 

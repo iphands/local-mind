@@ -1,6 +1,6 @@
 # Plan 08 — Let the main snapshot take torchaudio 2.11.1 / torchvision 0.29.2
 
-> **Status**: pending
+> **Status**: in-progress
 > **Created**: 2026-12-03
 > **Depends on**: N/A
 > **Goal**: `container/preflight` accepts a `py3-none` torchvision wheel, and the main snapshot has its own torchaudio pin.
