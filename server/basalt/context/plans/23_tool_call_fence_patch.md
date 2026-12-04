@@ -271,7 +271,128 @@ complete; move the plan (Rule C).
 - [x] T1: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: 0002-held-fence-calls.patch` — tracker Evidence row 7
 - [ ] T2: the image for the pin is labelled with `0002-held-fence-calls.patch:<hash>`, and its venv runs the four test modules `OK` and prints `True` for the patched `_in_code`
 - [ ] T3: `./run-qwen4` serves on that image and a client turn's tool calls run
-- [ ] T4: the draft is in § *Appendix*, holds no session text, and the owner has it
+- [ ] T4: the draft is in § *Appendix*, holds no session text, and the owner has it — the draft is written and checked (tracker Evidence row 8); unticked until the owner has filed it or declined to
 - [ ] All: the project gate (Rule A) passes on the final commit
 - [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
+
+---
+
+## Appendix: upstream issue draft
+
+For `jesdga95/basalt`. The owner files it; nothing here was posted by an agent. It holds no session text.
+
+**Title**: A code fence left open in the thinking turns every tool call of the answer into text
+
+**Version**: `main` at `fb5945a3`; the carry-over is from `81f52ae1c` ("serve: a fence the thinking ends
+inside still holds the answer"). Model: Qwen4-35B-A3B, thinking on, tools in the request.
+
+**What happened**: a coding client sent a turn with tools; the model thought, closed `</think>`, wrote one
+sentence and six well-formed `<tool_call>` blocks. The response carried all six in `content` and no
+`tool_calls`, `finish_reason: "stop"`. The client showed the raw tags and ran nothing.
+
+**Why**: in its thinking the model quoted a fenced block from its system prompt and closed the quotation on
+the fence line, `` ```" ``. `CodeTracker._track` follows CommonMark, so that line closes nothing; every later
+fence line of the thinking then pairs off by one and the thinking ends inside a block that is not there.
+`_reset_track(keep_fence=True)` carries it over `</think>`, and the content state reads each `<tool_call>` as
+a quoted example. One stray fence line anywhere in a long thinking is enough, and the cost is the whole
+turn.
+
+**Reproduction** (no engine; from the repository root, `python3` with `jinja2`):
+
+```python
+import sys
+sys.path.insert(0, ".")
+from serve.frontend import OutputParser
+CALL = "<tool_call>\n<function=write>\n<parameter=path>\nfile.txt\n</parameter>\n</function>\n</tool_call>"
+THINK = 'The prompt says: "call it like\n```\nwrite(path="file.txt")\n```"\n\nSo I will call it.\n</think>\n\n'
+for label, think in (("quote after the closing fence", THINK), ("clean closing fence", THINK.replace('```"', '```'))):
+    p = OutputParser(thinking=True, tools=[{"name": "write", "parameters": {"properties": {"path": {"type": "string"}}}}])
+    evs = p.feed(think + "On it.\n\n" + CALL) + p.finish()
+    print("%-30s calls=%s tag_in_content=%s" % (label, [e.call.name for e in evs if e.kind == "tool_call"],
+          "<tool_call>" in "".join(e.text for e in evs if e.kind == "content")))
+```
+
+```text
+quote after the closing fence  calls=[] tag_in_content=True
+clean closing fence            calls=['write'] tag_in_content=False
+```
+
+**Expected**: `calls=['write']` in both.
+
+**A second case, same cause, not fixed by the diff below**: a call written inside thinking that never
+closes. With the same `THINK` minus its `</think>` and the call on its own line after it, the first form
+gives `calls=[] tag_in_reasoning=True`, the second `calls=['write'] tag_in_reasoning=False`: the reasoning
+state asks `_in_code()` of the same miscounted fences.
+
+**What we run locally** (one file, fits `fb5945a3`): the fence carried over `</think>` is marked until the
+answer closes it, and the answer's call check does not count a marked fence. Fence lines still pair up as
+`81f52ae1c` wants, and `serve.tests.test_content_fences` passes unchanged. The other 72 test files that
+touch the parser give the same result per file with and without the diff (on a host where six of them
+stop on a missing dependency or file either way; we have not yet run them in a full environment).
+What it gives up: if the thinking
+truly ends inside a block and the answer writes a whole call in that block before closing it, that call
+now runs. You may prefer another rule — for instance a closing fence line that tolerates trailing
+punctuation, or a carry-over only when the answer's first lines continue the block.
+
+```diff
+--- a/serve/frontend.py
++++ b/serve/frontend.py
+@@ -1310,18 +1310,20 @@
+ 
+     fence, line, par_runs, par_open = "", "", 0, False
+     _prev_blank, _indented = False, False
++    _held = False           # the open fence is one the thinking left open, and the answer has not closed it
+ 
+     def _reset_track(self, keep_fence: bool = False) -> None:
+         """Forget the current line and the open spans; `keep_fence`: the fence the text is inside still holds."""
+         self.fence = self.fence if keep_fence else ""
++        self._held = bool(self.fence)
+         self.line, self.par_runs, self.par_open = "", 0, False
+         self._prev_blank, self._indented = False, False
+ 
+     def _snap(self) -> tuple:
+-        return (self.fence, self.line, self.par_runs, self.par_open, self._prev_blank, self._indented)
++        return (self.fence, self.line, self.par_runs, self.par_open, self._prev_blank, self._indented, self._held)
+ 
+     def _restore(self, snap: tuple) -> None:
+-        self.fence, self.line, self.par_runs, self.par_open, self._prev_blank, self._indented = snap
++        self.fence, self.line, self.par_runs, self.par_open, self._prev_blank, self._indented, self._held = snap
+ 
+     def _track(self, text: str) -> str:
+         """Follow the answer text that has gone out: the open code fence (``` or ~~~), the current line, the runs of
+@@ -1338,7 +1340,7 @@
+                     # opened it, with no trailing non-whitespace text (so ``` inside ```` or ```python cannot close it).
+                     run = len(s) - len(s.lstrip(self.fence[0]))
+                     if run >= len(self.fence) and not s[run:].strip():
+-                        self.fence = ""
++                        self.fence, self._held = "", False
+                 elif s[:3] in ("```", "~~~"):
+                     run = len(s) - len(s.lstrip(s[0]))
+                     if (s[0] * 3) not in s[run:]:
+@@ -1385,9 +1387,12 @@
+         """The current line is part of an indented code block: four spaces or a tab, after a blank line or another such line."""
+         return (self._prev_blank or self._indented) and self.line.startswith(("    ", "\t"))
+ 
+-    def _in_code(self) -> bool:
+-        """The text so far leaves the next character inside a code fence, an indented code block, or inline code."""
+-        if self.fence or self._in_indented_block():
++    def _in_code(self, held: bool = True) -> bool:
++        """The text so far leaves the next character inside a code fence, an indented code block, or inline code.
++        `held=False`: a fence the thinking left open, which the answer has not closed, does not count. The thinking's
++        fence lines do not always pair up (a closing line with a quote after it opens nothing and closes nothing), and
++        a fence miscounted there would turn every call of the answer into text."""
++        if (self.fence and (held or not self._held)) or self._in_indented_block():
+             return True
+         line_runs = self._backtick_runs(self.line)
+         if self.par_runs % 2 == 1 and self.par_open:
+@@ -1801,7 +1806,7 @@
+                 # an opener inside a code fence or inline code is a quoted example: text, decided by the text before it
+                 snap = self._snap()
+                 self._track(self.buf[:i])
+-                in_code = self._in_code()
++                in_code = self._in_code(held=False)
+                 self._restore(snap)
+                 if in_code:
+                     out.append(Event("content", self._track(self.buf[:i + len(CALL_START)])))
+```

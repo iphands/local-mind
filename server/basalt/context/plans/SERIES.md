@@ -92,9 +92,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   the launchers pass the slot flag the image's engine takes; T2: image `cu1343-sm120-fb5945a` built, gate
   1–6 with 5b pass on it; T5: `./run-qwen4`, which serves since 2026-12-04); **T3** waits on the owner's boots of the other
   launchers. Then T4.
-- **Plan 23** — Held-fence patch to the output parser: in progress, 1/5 tasks done (T1: `patches/0002`,
-  gate step 2c, the README); next **T4**, the upstream draft; **T2** is **blocked on the owner's
-  `./build`** (no image holds `0002` yet), then **T3**, the owner's `./run-qwen4` boot. Then T5.
+- **Plan 23** — Held-fence patch to the output parser: in progress, 2/5 tasks done (T1: `patches/0002`,
+  gate step 2c, the README; T4: the upstream draft, in the plan's appendix, for the owner to file); next
+  **T2**, **blocked on the owner's `./build`** (no image holds `0002` yet), then **T3**, the owner's
+  `./run-qwen4` boot. Then T5.
 
 ## Plans <!-- hp:plans -->
 

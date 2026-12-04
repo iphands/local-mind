@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 20% complete (1/5 tasks)
+- Status: 40% complete (2/5 tasks)
 - Start date: 2026-12-04
 - Plan: `context/plans/23_tool_call_fence_patch.md`
 - Evidence: the table below. The replays ran on throwaway copies of `vendor/basalt/serve` at `fb5945a`
@@ -28,7 +28,7 @@
 | 1 | T1: the patch, gate step 2c, README | `patches/0002-held-fence-calls.patch`, `context/plans/RULES.md`, `README.md`, `context/pitfalls.md`, `context/distilled.md` | done | The patch (`9b8185403b41`), 4 hunks, fits `fb5945a` by `git apply --check` and by the Dockerfile's `patch -p1 --fuzz=0` on an export. Gate 1a/1b/1c, 2, 2b, 2c, 3, 5, 5b, 6 pass; step 4 prints only the two `FAIL(dry:qwen4)` lines of Evidence row 4. Not in any image yet: T2. |
 | 2 | T2: the owner's rebuild; the image carries the patch | tracker, `README.md` | pending | |
 | 3 | T3: the owner's `./run-qwen4` boot and a client turn with tool calls | tracker | pending | |
-| 4 | T4: the upstream issue draft | plan § *Appendix* | pending | |
+| 4 | T4: the upstream issue draft | plan § *Appendix: upstream issue draft* | done | Written; its reproduction run on the unpatched pin prints the two quoted lines, and the thinking-side variant prints the two lines the draft cites. The owner files it (Follow-ups). |
 | 5 | T5: harvest and close | `context/`, `SERIES.md` | pending | |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
@@ -45,6 +45,7 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-04 | Row 5. Gate step 2c, from the project root, `patches/` holding `0001` and `0002` | `unpatched: calls=[] tag_in_content=True`, `patched: calls=['write'] tag_in_content=False`, `serve.tests.test_content_fences (patched): OK`, `patched parser ok (2 patches: unpatched text, patched call, fence tests OK)` | 1 | host `python3` 3.14.10, `jinja2` 3.1.6 |
 | 2026-12-04 | Row 6. Negative control: the same block from a temp directory with `patches/` = `0001` only and `vendor` a link to this project's | `patched: calls=[] tag_in_content=True`, `FAIL(2c) the patched parser does not take the call`, no `ok` line | 1 | the control fires (R5) |
 | 2026-12-04 | Row 7. `PREFLIGHT_ONLY=1 ./build` | `== patch fits: 0001-buffered-io-switch.patch`, `== patch fits: 0002-held-fence-calls.patch`, `preflight ok` | 1 | `vendor/basalt` clean after it |
+| 2026-12-04 | Row 8. The draft's reproduction, run from `vendor/basalt` at `fb5945a`; then the same with no `</think>` and the call on its own line | `quote after the closing fence  calls=[] tag_in_content=True` / `clean closing fence            calls=['write'] tag_in_content=False`; variant: `calls=[] tag_in_reasoning=True` / `calls=['write'] tag_in_reasoning=False` | 1 each | `grep -ci 'neckbeard\|cosmo\|opencode'` over the appendix → 0 |
 
 ## Notes / Deviations
 
@@ -57,4 +58,5 @@ the last three always carry a reason in the row's Notes cell.
 | Follow-up | Why | Lands in |
 |-----------|-----|----------|
 | A call written inside unclosed thinking is also lost to a miscounted fence | the reasoning state asks `_in_code()` of the thinking's own fences; the patch leaves it | the upstream issue (T4); a later plan if upstream declines |
+| The owner files the draft in the plan's appendix with `jesdga95/basalt`, or decides not to | nothing is posted by an agent; upstream's answer decides whether `0002` is dropped, replaced or kept | the owner; T5 records the outcome or the issue's number |
 | Drop or re-fit `patches/0002` at each repin | `./build` refuses a patch that does not fit; gate step 2c fails when upstream fixes the leak itself | the repin plan of the day |
