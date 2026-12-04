@@ -61,12 +61,28 @@ FROM ${CUDA_RUNTIME_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
 # Ubuntu 24.04 candidate on 2026-11-04: python3 3.12.3 (>= 3.10).
+# FFmpeg 6.x runtime libs for Basalt's video input (Plan 22). Basalt dlopens these four at
+# boot — src/vision/ffmpeg_api.cpp, the release-6 ABI row in include/basalt/vision/ffmpeg_abi.hpp
+# — and needs all four from one release. noble's ffmpeg is 6.1.1, sonames .60/.60/.58/.7. The
+# ldconfig check fails the build if any is missing, so the image cannot ship video-less silently.
+# A Basalt pin bump can move the ABI row: re-read ffmpeg_abi.hpp before editing these four.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         ca-certificates \
         python3 \
         python3-venv \
-    && rm -rf /var/lib/apt/lists/*
+        libavformat60 \
+        libavcodec60 \
+        libavutil58 \
+        libswscale7 \
+    && rm -rf /var/lib/apt/lists/* \
+    && ldconfig \
+    && ldconfig -p > /tmp/ldconfig.txt \
+    && grep -qF 'libavformat.so.60 ' /tmp/ldconfig.txt \
+    && grep -qF 'libavcodec.so.60 ' /tmp/ldconfig.txt \
+    && grep -qF 'libavutil.so.58 ' /tmp/ldconfig.txt \
+    && grep -qF 'libswscale.so.7 ' /tmp/ldconfig.txt \
+    && rm -f /tmp/ldconfig.txt
 
 COPY --from=build /opt/basalt/bin /opt/basalt/bin
 COPY --from=build /opt/basalt/serve /opt/basalt/serve

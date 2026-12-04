@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 0% complete (0/4 tasks; T1 in progress)
+- Status: 0% complete (0/4 tasks; T1 committed, blocked on the owner's gate 3–6)
 - Start date: 2026-12-04 (T1 staged)
 - Plan: `context/plans/22_ffmpeg_video.md`
 - Evidence: this tracker; the owner's pastes of `./build`, `docker logs basalt`, and one video request go in the Evidence table. This agent shell has **no docker** (socket permission denied), so every docker step is owner-run.
@@ -23,7 +23,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: Dockerfile FFmpeg libs + ldconfig assertion | `Dockerfile` | in-progress | in the worktree (first session staged it; second session corrected the plan's NVDEC/codec facts per the owner's takeover, 2026-12-04). Gate 1a/1b/1c/2/2b pass (Evidence). The commit waits on the owner's gate 3–6 — the Dockerfile is carve-out surface. |
+| 1 | T1: Dockerfile FFmpeg libs + ldconfig assertion | `Dockerfile` | blocked | committed 2026-12-04 on the owner's instruction ("make commits") **before** gate 3–6, which a surface commit cannot skip (SCOPE_HITS=1: the Dockerfile). Not done until the owner runs gate 3–6 and the T2 build — `PREFLIGHT_ONLY=1 ./build` is the first check that exercises this Dockerfile (Rule A.6). Gate 1a/1b/1c/2/2b pass (Evidence). |
 | 2 | T2: owner pre-flight + build | (owner) | pending | docker-blocked (owner) |
 | 3 | T3: owner recreate + boot + one video | (owner) | pending | docker-blocked (owner) |
 | 4 | T4: harvest + close | `context/` | pending | |
@@ -39,6 +39,8 @@
 | 2026-12-04 | `docker version` in the agent shell | `permission denied` on `/var/run/docker.sock` | 1 | confirms every docker step is owner-run |
 | 2026-12-04 | second session (owner's takeover): model-free gate steps 1a/1b/1c/2/2b on the tree as staged by the first session | `INTERPRETER bash=5.3.15(1)-release python=3.12.16`; no `FAIL`; `PRODUCT_B=8 AUDIT_B=5 TOTAL_B=13`; `env ok`; `shellcheck ok (product)`; `shellcheck ok (audit)` (5 files) | 1 | steps 3–6 need docker — owner-run, and required for the T1 commit (the Dockerfile is carve-out surface) |
 | 2026-12-04 | second session: the four package names + noble's ffmpeg build flags | all four in noble/universe (packages.ubuntu.com; the ffmpeg 6.1.1-3ubuntu5 source package's `debian/control`); libavcodec60 hard-depends on libaom3, libdav1d7, libvpx9, libx264-164, libx265-199, libswresample4; build-depends on `libffmpeg-nvenc-dev` ("autodetect: ffnvcodec") → cuvid/NVDEC compiled in | 1 | corrects the Key Fact "Ubuntu FFmpeg has no cuvid path"; whether the base image's sources enable universe is the T2 probe |
+| 2026-12-04 | second session: pre-commit scope check + gate, docs commit `c83371a` | `FILES=3 SCOPE_HITS=0`; `INTERPRETER bash=5.3.15(1)-release python=3.12.16`; no `FAIL`; `PRODUCT_B=8 AUDIT_B=5`; `env ok`; both shellcheck sets ok — raw output `captures/gate_2026-12-04_p22-plan.txt` | 1 | carve-out conditions (1)–(4): named in the commit, listing predates, `SCOPE_HITS=0`, class none |
+| 2026-12-04 | second session: pre-commit scope check + gate, T1 commit (this row's commit) | `FILES=2 SCOPE_HITS=1` (Dockerfile); gate lines in `captures/gate_2026-12-04_p22-t1.txt` | 1 | surface commit: no carve-out available; gate 3–6 outstanding — the owner directed the commit before them ("make commits", 2026-12-04); the T1 row stays blocked until they run |
 
 ## Notes / Deviations
 
@@ -49,6 +51,7 @@
 - The first session's Key Fact "Ubuntu FFmpeg has no cuvid path" was wrong, from review rather than from the package: noble's ffmpeg build-depends on `libffmpeg-nvenc-dev` ("autodetect: ffnvcodec") — cuvid/NVDEC is compiled in. The container's NVDEC gap is the driver capabilities (toolkit default `compute,utility`), not the FFmpeg build; the follow-up is one env line on the launchers, not a custom build.
 - The four package names and the ABI row were re-checked against noble (packages.ubuntu.com and the ffmpeg 6.1.1-3ubuntu5 source package's `debian/control`): all four exist, and libavcodec60 hard-depends on libaom3, libdav1d7, libvpx9, libx264-164, libx265-199, libswresample4 — the common formats need no Recommends.
 - `run-qwen4` carries uncommitted owner edits (2026-12-04 14:39: `PARALLEL=6`, `EFFORT=xhigh`) that gate step 4's qwen4 check does not expect (`--max-running 3`, `--reasoning-effort high`); they must be resolved before the owner runs gate 3–6 for the T1 commit. Not this plan's to fix.
+- Gate status, first invocation: `c83371a` (`[basalt][P22][plan]`, docs-only, `FILES=3 SCOPE_HITS=0`, class none — the plan's § *Gate status* pair with listing `aab418e`). The T1 commit is surface and invokes no carve-out: the owner directed it before gate 3–6 ("make commits", 2026-12-04); the row above stays blocked until they run.
 
 ## Follow-ups
 
