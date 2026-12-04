@@ -294,9 +294,11 @@ import), so nothing usable is lost; the vllm stage drops ~260 of its ~400 CUDA c
 units. Verify any build with:
 
 ```bash
-./container/archs                       # every .so should say sm_120 only, except Marlin's +PTX
-                                        # kernels (sm_80/89/90): a few up to ae525e9, all of its
-                                        # GEMM kernels from 708fea5 (vllm#65540)
+./container/archs                       # every .so should say sm_120 only, except the +PTX kernels
+                                        # in _C / _moe_C: Marlin (sm_80/90; all of its GEMM kernels
+                                        # from 708fea5, vllm#65540), one CUTLASS int8 (sm_89) and
+                                        # Hadamard (sm_90). Also one spare sm_103a GDN kernel from
+                                        # 708fea5 (vllm#69135)
 ```
 
 ## Trying other CUDA / versions

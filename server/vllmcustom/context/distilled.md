@@ -301,6 +301,15 @@ section**, which always stays last. Keep it dense.
   `_qutlass_C` is gone (vllm#65230), and `_moe_C_stable_libtorch` is sm_120 x28 (+1: the Muse Spark routing
   kernel); still sm_80 x1 + PTX. `_vllm_fa2_C` is still sm_120 x76 with no sm_80. `libtorch_cuda.so` is unchanged
   (sm_100 x10 open item below).
+- `…g708fea5` (2026-12-03, owner's run after the build): `_vllm_fa2_C` sm_120 x76, no sm_80, so the FA fetch patch
+  applies to vllm-flash-attention 1b32c5c too. The repin's pending-build FA row is settled. [LIVE 2026-12-03]
+  - `_C_stable_libtorch`: sm_120 x61, sm_80 x8, sm_90 x6, sm_89 x1, sm_103a x1. `_moe_C_stable_libtorch`: sm_120 x18,
+    sm_80 x11. `_flashkda_C` sm_120 x1. flashinfer_jit_cache (600 modules) sm_120 x2624 + sm_120a x26.
+    `libtorch_cuda.so` unchanged.
+  - Kernel names (`cuobjdump -elf -arch`): every sm_80 entry is Marlin, as vllm#65540 predicts. sm_90 is Marlin plus
+    the Hadamard transform (`hadacore`). sm_89 is a CUTLASS int8 GEMM, not Marlin.
+  - sm_103a is an extra copy of `gdn_prefill_conv` that upstream forces (vllm#69135, `CMakeLists.txt:521-527`). The
+    sm_120 copy is in the same file, so this card does not need it.
 - This answers two Open Questions, removed 2026-10-27: "archs not run on the `df6c7ad`/`187a0eb` images" (those
   images are superseded and still unmeasured) and "is FA2 still sm_120-native on main" (yes, as of both images).
 
