@@ -64,8 +64,10 @@ MAX_NUM_SEQS=${MAX_NUM_SEQS:-16}
 MAX_BATCHED_TOKENS=${MAX_BATCHED_TOKENS:-8192}
 VISION=${VISION:-1}
 RUST_FRONTEND=${RUST_FRONTEND:-1}
-# Its own cache root: kernels JIT-compiled by upstream's torch must not mix with our build's.
-CACHE_DIR=${CACHE_DIR:-/mnt/noir/scratch/ai/vllm/cache-qwen4}
+# Upstream's image gets its own cache root: kernels JIT-compiled by its torch must not mix with
+# our build's, which uses the same root as the other launchers.
+if [[ $IMAGE == vllm/vllm-openai ]]; then _cache=cache-qwen4; else _cache=cache; fi
+CACHE_DIR=${CACHE_DIR:-/mnt/noir/scratch/ai/vllm/$_cache}
 
 [[ "$SPEC_TOKENS" =~ ^[0-9]+$ ]] || { echo "SPEC_TOKENS must be a non-negative integer (got '$SPEC_TOKENS')"; exit 1; }
 case "$DRAFT_SAMPLE" in
