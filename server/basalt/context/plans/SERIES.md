@@ -99,7 +99,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 23** — Held-fence patch to the output parser: in progress, 3/5 tasks done (T1: `patches/0002`,
   gate step 2c, the README; T4: the upstream draft, in the plan's appendix, for the owner to file; T2: the
   owner's rebuild, image `1afdf20fb307` labelled with both patches, its venv runs the parser tests `OK`);
-  next **T3**, the owner's `./run-qwen4` boot and a client turn that calls tools. Then T5.
+  **T3** is half recorded (the owner's `./run-qwen4` boot is on that image) and **blocked on the owner**:
+  a client turn that calls tools. Then T5.
 
 ## Plans <!-- hp:plans -->
 
