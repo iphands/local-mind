@@ -41,6 +41,8 @@ CONTAINER_ARGS=(
   --memory 16g
   -e HOSTNAME=opencode
   -e OPENCODE_PASSWORD="$OPENCODE_PASSWORD"
+  # Container wall-clock: glibc tzset() honors TZ, so date/logs show Pacific (host is UTC)
+  -e TZ=America/Los_Angeles
   -p 0.0.0.0:8082:8080
   -v ${DATA}/config:/home/iphands/.config:rw
   -v ${DATA}/cache:/home/iphands/.cache:rw
