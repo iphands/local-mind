@@ -1,6 +1,6 @@
 # Plan 24 — Repin Basalt to v0.7.0 (`bf55f01`) for the new Qwen4 pack, and retire `patches/0002`
 
-> **Status**: pending
+> **Status**: in-progress
 > **Created**: 2026-12-05
 > **Depends on**: Plan 21 T2 (the pin `fb5945a` this starts from); Plan 12 T1 (`patches/0001`, which must fit the new pin); Plan 23 T1 (`patches/0002` and gate step 2c, which this plan retires and reworks); Plan 01 (the image recipe, `./build`, the gate)
 > **Goal**: `versions.env` pins Basalt `bf55f01` (the `v0.7.0` tag commit), the image built from it carries `patches/0001` only and passes the full gate, and `./run-qwen4` serves the Qwen4-35B-A3B pack of 2026-12-05 on it.
@@ -200,7 +200,7 @@ row. Its upstream draft (T4) is not to be filed: #1306 is fixed.
 
 ## Verification Checklist
 
-- [ ] T1: the image's `ai.basalt.ref` label is `bf55f01d0fcaa512f683524e24eaae744f4209d8` and `ai.basalt.patches` names `0001` only; gate 1–6 with 5b pass on it; step 2c's control at `fb5945a` fails
+- [x] T1: the image's `ai.basalt.ref` label is `bf55f01d0fcaa512f683524e24eaae744f4209d8` and `ai.basalt.patches` names `0001` only; gate 1–6 with 5b pass on it; step 2c's control at `fb5945a` fails
 - [ ] T2: `./run-qwen4` loads the 2026-12-05 pack with no missing-section error and serves requests `end=stop`; the other launchers are recorded or `skipped` with the reason
 - [ ] T3: Plan 23 and its tracker are in `abandoned/` with the reason; SERIES has its row
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing

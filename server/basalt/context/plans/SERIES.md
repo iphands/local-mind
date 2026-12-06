@@ -101,6 +101,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   owner's rebuild, image `1afdf20fb307` labelled with both patches, its venv runs the parser tests `OK`);
   **T3** is half recorded (the owner's `./run-qwen4` boot is on that image) and **blocked on the owner**:
   a client turn that calls tools. Then T5.
+- **Plan 24** — Repin Basalt to v0.7.0: in progress, 1/4 tasks done (T1: pin at `bf55f01`, `patches/0002`
+  retired, gate step 2c guards upstream's fence fix, image `cu1343-sm120-bf55f01` built with `0001` only, gate
+  1–6 with 5b pass on it); next **T2**, the owner's `./run-qwen4` boot of the 2026-12-05 pack (running), then
+  T3 (Plan 23 to `abandoned/`) and T4.
 
 ## Plans <!-- hp:plans -->
 
@@ -131,7 +135,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 21 | Repin Basalt to `main` at `fb5945a` (Qwen4-35B-A3B) and rebuild the image | 19 (T2), 12 (T1), 20 (T1) | in-progress | `9085245` → `fb5945a`, unreleased, 499 commits on. `--parallel` became `--max-running`; launchers choose by image. Owner builds and boots. |
 | 22 | FFmpeg runtime libs in the image: video input on | 21 (the Qwen4 pack it's proved on) | in-progress | The four release-6 libs Basalt dlopens (`libavformat60 libavcodec60 libavutil58 libswscale7`) + a build-time ldconfig assertion. Owner builds, recreates, boots Qwen4, sends one video. CPU decode; NVDEC out of scope. |
 | 23 | Local patch: a fence the thinking left open does not turn the answer's tool calls into text | 21 (T2's image), 12 (T1) | in-progress | Qwen4's six tool calls reached Opencode as text: a `` ```" `` line in the thinking left a fence open and the parser carried it into the answer. `patches/0002` to `serve/frontend.py`, gate step 2c, an upstream draft. Owner rebuilds and boots. |
-| 24 | Repin Basalt to v0.7.0 (`bf55f01`) for the new Qwen4 pack, and retire `patches/0002` | 21 (T2), 12 (T1), 23 (T1) | pending | The 2026-12-05 Qwen4 pack (`hc_fp8`, no `hc8`) does not load on `fb5945a`. v0.7.0 reads it; upstream fixed the fence leak (`d7a3f4e2d`), so `0002` goes and gate 2c guards the fix. |
+| 24 | Repin Basalt to v0.7.0 (`bf55f01`) for the new Qwen4 pack, and retire `patches/0002` | 21 (T2), 12 (T1), 23 (T1) | in-progress | The 2026-12-05 Qwen4 pack (`hc_fp8`, no `hc8`) does not load on `fb5945a`. v0.7.0 reads it; upstream fixed the fence leak (`d7a3f4e2d`), so `0002` goes and gate 2c guards the fix. |
 
 ## Dependency Chain <!-- hp:chain -->
 

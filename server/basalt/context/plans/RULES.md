@@ -417,25 +417,27 @@ it will drift if nobody watches: **when you change how a file is classified, cha
 same commit**, and say so in the message. The alternative (a sourced helper under `context/audit/`)
 puts gate machinery outside the tracked launchers this gate exists to protect.
 
-**2c. The local patches on the pinned parser** (Plan 23 T1, 2026-12-04). `patches/0002` changes
-`serve/frontend.py`, which no other model-free step runs. This step exports `serve/` and `tools/` of
-`vendor/basalt` at its checked-out commit to two throwaway directories and applies the serve-side hunks of
+**2c. The pinned parser takes a call after a fence the thinking left open** (Plan 23 T1, 2026-12-04;
+reworked by Plan 24 T1, 2026-12-05). Until v0.7.0 this step proved our `patches/0002` fixed that leak; upstream
+fixed it in `d7a3f4e2d` and `0002` was retired, so the step now guards the fix on every pin.
+`serve/frontend.py` is run by no other model-free step. This step exports `serve/` and `tools/` of
+`vendor/basalt` at `${GATE_2C_REV:-HEAD}` to two throwaway directories and applies the serve-side hunks of
 `patches/*.patch` to one (`vendor/basalt` is not touched; a patch with no `serve/` hunk, like `0001`, is
-skipped by `git apply --include`). It then asks both copies one question — a thinking whose closing fence
-line carries a quote, then a tool call — and runs upstream's own fence tests on the patched copy. Pass: the
-one line `patched parser ok (…)` and no `FAIL`. **The unpatched answer is part of the pass**: it is the
-negative control, and the day it changes, upstream has fixed the leak and `0002` should go. Needs `jinja2`
-for `python3` and a checked-out `vendor/basalt` (step 3 makes one); either missing is **fail**, not skip.
-Negative control (run it when this step or a `serve/` patch changes): the same block from a directory
-whose `patches/` holds no `0002` → `FAIL(2c) the patched parser does not take the call`.
+skipped by `git apply --include`, and with no serve-side patch the two copies are the same). It then asks both
+copies one question — a thinking whose closing fence line carries a quote, then a tool call, the shape that
+lost the owner's calls on 2026-12-04 — and runs upstream's own fence tests on the patched copy. Pass: the one
+line `parser ok (…)` and no `FAIL`. Needs `jinja2` for `python3` and a checked-out `vendor/basalt` (step 3
+makes one); either missing is **fail**, not skip.
+Negative control (run it when this step or a `serve/` patch changes): the same block with
+`GATE_2C_REV=fb5945a` (the last pin without upstream's fix) → `FAIL(2c) the pinned parser sends the call as text`.
 
 ```bash
-# 2c — patches/*.patch against the pinned serve/: the unpatched parser sends the call as text, the patched one takes it
+# 2c — the pinned serve/ (and any serve-side patches/*.patch on it) takes a call after a fence the thinking left open
 if ! python3 -c 'import jinja2' 2>/dev/null; then echo 'FAIL(2c) python3 cannot import jinja2 (serve/frontend.py needs it)'
 elif [ ! -d vendor/basalt/serve ]; then echo 'FAIL(2c) no vendor/basalt/serve — run PREFLIGHT_ONLY=1 ./build'
 else
-  T=$(mktemp -d); np=0; bad=0
-  for d in plain patched; do mkdir "$T/$d"; git -C vendor/basalt archive HEAD serve tools | tar -x -C "$T/$d"; done
+  T=$(mktemp -d); np=0; bad=0; R=${GATE_2C_REV:-HEAD}
+  for d in plain patched; do mkdir "$T/$d"; git -C vendor/basalt archive "$R" serve tools | tar -x -C "$T/$d"; done
   for p in patches/*.patch; do
     [ -e "$p" ] || continue; np=$((np+1))
     (cd "$T/patched" && git apply --include='serve/*' --include='tools/*' "$OLDPWD/$p") >/dev/null 2>&1 \
@@ -454,12 +456,12 @@ print("calls=%s tag_in_content=%s" % ([e.call.name for e in evs if e.kind == "to
 PY
   plain=$(cd "$T/plain" && python3 -B "$T/probe.py" 2>&1); patched=$(cd "$T/patched" && python3 -B "$T/probe.py" 2>&1)
   tests=$(cd "$T/patched" && python3 -B -m unittest serve.tests.test_content_fences 2>&1 | tail -1)
-  echo "  unpatched: $plain"; echo "  patched:   $patched"; echo "  serve.tests.test_content_fences (patched): $tests"
-  [ "$plain" = "calls=[] tag_in_content=True" ] \
-    || { echo 'FAIL(2c) the unpatched parser no longer sends the call as text: upstream changed — re-read patches/0002'; bad=1; }
+  echo "  pinned ($R): $plain"; echo "  patched:   $patched"; echo "  serve.tests.test_content_fences (patched): $tests"
+  [ "$plain" = "calls=['write'] tag_in_content=False" ] \
+    || { echo 'FAIL(2c) the pinned parser sends the call as text: upstream fix d7a3f4e2d is missing or regressed (abandoned/23_tool_call_fence_patch.md)'; bad=1; }
   [ "$patched" = "calls=['write'] tag_in_content=False" ] || { echo 'FAIL(2c) the patched parser does not take the call'; bad=1; }
   [ "$tests" = OK ] || { echo 'FAIL(2c) serve.tests.test_content_fences fails on the patched copy'; bad=1; }
-  [ "$bad" = 0 ] && echo "patched parser ok ($np patches: unpatched text, patched call, fence tests OK)"
+  [ "$bad" = 0 ] && echo "parser ok ($R, $np patches: pinned call, patched call, fence tests OK)"
   rm -rf "$T"
 fi
 ```
