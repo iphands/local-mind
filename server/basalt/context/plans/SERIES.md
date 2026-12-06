@@ -101,10 +101,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   owner's rebuild, image `1afdf20fb307` labelled with both patches, its venv runs the parser tests `OK`);
   **T3** is half recorded (the owner's `./run-qwen4` boot is on that image) and **blocked on the owner**:
   a client turn that calls tools. Then T5.
-- **Plan 24** — Repin Basalt to v0.7.0: in progress, 1/4 tasks done (T1: pin at `bf55f01`, `patches/0002`
+- **Plan 24** — Repin Basalt to v0.7.0: in progress, 2/4 tasks done (T1: pin at `bf55f01`, `patches/0002`
   retired, gate step 2c guards upstream's fence fix, image `cu1343-sm120-bf55f01` built with `0001` only, gate
-  1–6 with 5b pass on it); next **T2**, the owner's `./run-qwen4` boot of the 2026-12-05 pack (running), then
-  T3 (Plan 23 to `abandoned/`) and T4.
+  1–6 with 5b pass on it; T2: `./run-qwen4` serves the 2026-12-05 pack, 851 of 851 requests `end=stop`); next
+  **T3** (Plan 23 to `abandoned/`), then T4. The other launchers are not booted on the image.
 
 ## Plans <!-- hp:plans -->
 

@@ -201,7 +201,7 @@ row. Its upstream draft (T4) is not to be filed: #1306 is fixed.
 ## Verification Checklist
 
 - [x] T1: the image's `ai.basalt.ref` label is `bf55f01d0fcaa512f683524e24eaae744f4209d8` and `ai.basalt.patches` names `0001` only; gate 1–6 with 5b pass on it; step 2c's control at `fb5945a` fails
-- [ ] T2: `./run-qwen4` loads the 2026-12-05 pack with no missing-section error and serves requests `end=stop`; the other launchers are recorded or `skipped` with the reason
+- [x] T2: `./run-qwen4` loads the 2026-12-05 pack with no missing-section error and serves requests `end=stop`; the other launchers are recorded or `skipped` with the reason
 - [ ] T3: Plan 23 and its tracker are in `abandoned/` with the reason; SERIES has its row
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: findings harvested into `context/` (Rule D)
