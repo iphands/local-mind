@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `24`.** <!-- hp:next-free -->
+**Next free plan number: `25`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -131,6 +131,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 21 | Repin Basalt to `main` at `fb5945a` (Qwen4-35B-A3B) and rebuild the image | 19 (T2), 12 (T1), 20 (T1) | in-progress | `9085245` → `fb5945a`, unreleased, 499 commits on. `--parallel` became `--max-running`; launchers choose by image. Owner builds and boots. |
 | 22 | FFmpeg runtime libs in the image: video input on | 21 (the Qwen4 pack it's proved on) | in-progress | The four release-6 libs Basalt dlopens (`libavformat60 libavcodec60 libavutil58 libswscale7`) + a build-time ldconfig assertion. Owner builds, recreates, boots Qwen4, sends one video. CPU decode; NVDEC out of scope. |
 | 23 | Local patch: a fence the thinking left open does not turn the answer's tool calls into text | 21 (T2's image), 12 (T1) | in-progress | Qwen4's six tool calls reached Opencode as text: a `` ```" `` line in the thinking left a fence open and the parser carried it into the answer. `patches/0002` to `serve/frontend.py`, gate step 2c, an upstream draft. Owner rebuilds and boots. |
+| 24 | Repin Basalt to v0.7.0 (`bf55f01`) for the new Qwen4 pack, and retire `patches/0002` | 21 (T2), 12 (T1), 23 (T1) | pending | The 2026-12-05 Qwen4 pack (`hc_fp8`, no `hc8`) does not load on `fb5945a`. v0.7.0 reads it; upstream fixed the fence leak (`d7a3f4e2d`), so `0002` goes and gate 2c guards the fix. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -150,6 +151,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 19_basalt_repin_v062 ──(the v0.6.2 image)── 20_inkling_four_slots ──(edits run-ink and its gate checks)── 14_inkling_launcher
 19_basalt_repin_v062 ──(the pin at T2)── 21_basalt_repin_main_qwen4 ──(the slot flag in every launcher)── 20_inkling_four_slots
 21_basalt_repin_main_qwen4 ──(the fb5945a image; serve/frontend.py at that pin)── 23_tool_call_fence_patch ──(patches/, the Dockerfile step, ./build's fit check)── 12_buffered_io_patch
+21_basalt_repin_main_qwen4 ──(the pin at T2)── 24_basalt_repin_v070 ──(retires patches/0002, reworks gate 2c; patches/0001 must fit)── 23_tool_call_fence_patch, 12_buffered_io_patch
 16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── completed/18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
@@ -197,6 +199,9 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **24 — Repin to v0.7.0** (owner request, 2026-12-05: "0.7.0 JUST released! Lets repin to 0.7.0 now!"). The
+  Qwen4 pack published that day stores FP8 hyper-connections (`hc_fp8`) where `fb5945a` requires `hc8`, so it
+  does not load; the model card says 0.7.0 or later. Upstream's `d7a3f4e2d` fixed the leak `patches/0002` patched.
 - **21 — Repin to `main` for Qwen4** (owner request, 2026-12-04: "pin to latest commit on master"). The
   Qwen4-35B-A3B pack needs Basalt 0.7.0, "`main` until 0.7.0 is out". `main` removed `--parallel`, which every
   launcher passes, so the launchers change before the pin does.
