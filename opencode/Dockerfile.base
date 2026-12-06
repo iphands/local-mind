@@ -78,6 +78,16 @@ RUN npm config set prefix '~/.local/'
 RUN npm install -g @ast-grep/cli
 RUN npm install -g pyright typescript typescript-language-server
 
+# Headless Chromium (chromium + fonts from .dnf-deps): playwright-core drives
+# the system browser via executablePath /usr/bin/chromium-browser. Never
+# `playwright install`/`install-deps` here -- Playwright only supports
+# Debian/Ubuntu for bundled browsers, and its prebuilts target Ubuntu 24.04
+# libs, not Fedora's. In-container headless runs need
+# --no-sandbox --disable-dev-shm-usage.
+RUN npm install -g playwright-core
+ENV NODE_PATH="/home/iphands/.local/lib/node_modules"
+ENV PUPPETEER_EXECUTABLE_PATH="/usr/bin/chromium-browser"
+
 RUN git clone https://github.com/iphands/dotfiles.git && cd dotfiles && ./init
 
 RUN ln -s /home/iphands/prog/android           /home/iphands/

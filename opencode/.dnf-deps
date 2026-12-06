@@ -5,8 +5,10 @@ bzip2-devel
 cairo-devel
 cairo-gobject-devel
 cargo
+chromium
 clang
 clang-tools-extra
+dejavu-sans-fonts
 docker
 emacs-nox
 flatpak
@@ -17,6 +19,7 @@ gdk-pixbuf2-devel
 git
 glib2-devel
 glslc
+google-noto-sans-fonts
 gtk3-devel
 gtk4-devel
 java-25-openjdk
