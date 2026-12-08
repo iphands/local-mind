@@ -1080,6 +1080,7 @@ impl ProxyHandler {
                 backend.group_name.as_deref(),
                 method.clone(),
                 uri.clone(),
+                backend_request_for_dump,
             )
             .await
         }
@@ -1495,6 +1496,11 @@ impl ProxyHandler {
     // signature ("the parent fn keeps its args; shrink the body, not the
     // signature" - learnings, task 95). Trimming the 10 args would break the
     // call contract the seam split was built to preserve.
+    // P4-T2 [B2] ADDS one arg (never trims): `backend_request_for_dump` - the
+    // bytes the backend actually received - so the dump cannot show a request
+    // the rewrite layer did not send. The streaming arm's identical arg rides
+    // `handle_streaming_response`; the call site computes it once and the arms
+    // are exclusive.
     #[allow(clippy::too_many_arguments)]
     async fn handle_non_streaming_response(
         &self,
@@ -1507,6 +1513,7 @@ impl ProxyHandler {
         group_name: Option<&str>,
         request_method: Method,
         request_uri: axum::http::Uri,
+        backend_request_for_dump: Option<Vec<u8>>,
     ) -> Response {
         let status = backend_response.status();
         let headers = backend_response.headers().clone();
@@ -1683,11 +1690,20 @@ impl ProxyHandler {
 
             tokio::spawn(async move {
                 if let Some(req_json) = request_json_clone {
-                    let req_bytes = serde_json::to_vec(&req_json).unwrap_or_else(|e| {
-                        // A parsed Value re-serializes; but an empty request file WITH this
-                        // line beats the old silent empty file [C-L9].
-                        tracing::debug!(error = %e, "Dump: request JSON failed to serialize; writing an empty request body");
-                        Vec::new()
+                    // P4-T2 [B2]: prefer the bytes the backend ACTUALLY received - the
+                    // rewrite layer (stream:false forcing, stream_options stripping,
+                    // model/temperature overrides, augmentation) can make a re-serialization
+                    // of the client's parsed JSON differ from the wire body, and a dump
+                    // showing the client's body cannot explain the response beside it.
+                    // Mirrors the streaming path's preference (streaming.rs spawn_dump);
+                    // the re-serialize stays as the fallback for a None copy.
+                    let req_bytes = backend_request_for_dump.unwrap_or_else(|| {
+                        serde_json::to_vec(&req_json).unwrap_or_else(|e| {
+                            // A parsed Value re-serializes; but an empty request file WITH this
+                            // line beats the old silent empty file [C-L9].
+                            tracing::debug!(error = %e, "Dump: request JSON failed to serialize; writing an empty request body");
+                            Vec::new()
+                        })
                     });
                     if let Err(e) = dump::dump_request_response(
                         &dump_path_clone,
@@ -4206,6 +4222,63 @@ mod tests {
             serde_json::json!(false),
             "fake mode still forces stream:false, got: {raw}"
         );
+    }
+
+    /// P4-T2 [B2]: the buffered-path dump must record the bytes the backend actually
+    /// received, not a re-serialization of the client's parsed JSON. Fake mode forces
+    /// `stream:false`; before the fix the dump showed the client's `"stream": true`
+    /// and could not explain the response beside it. The streaming path already
+    /// preferred sent bytes (streaming.rs `spawn_dump`) - this pins the buffered path
+    /// to the same contract.
+    #[tokio::test]
+    async fn buffered_dump_records_the_bytes_actually_sent() {
+        let (port, rx) = recording_backend(completion_response_bytes()).await;
+        let balancer = Arc::new(RoundRobinBalancer::new(vec![node_at_port(port)]).unwrap());
+        let mut handler = handler_with_balancer(balancer, None, StreamingMode::default());
+
+        let dir = std::env::temp_dir().join(format!("lp-dump-test-{}", uuid::Uuid::new_v4()));
+        handler.state.dump_path = Some(Arc::new(dir.clone()));
+
+        // The client asks to stream; fake mode rewrites the body to stream:false
+        // before the backend sees it. The dump must show the REWRITTEN body.
+        let client_body = r#"{"model":"ghost-model","messages":[{"role":"user","content":"hi"}],"stream":true}"#;
+        let res = handler
+            .handle(request_with_body(
+                Method::POST,
+                "/v1/chat/completions",
+                Body::from(client_body),
+            ))
+            .await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let _raw = recorded_raw(rx).await; // the backend's view; the dump task races independently
+
+        // The dump is written by a spawned task: poll for it (bounded, then fail loudly).
+        let mut dumped: Option<String> = None;
+        for _ in 0..100 {
+            if let Ok(entries) = std::fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let req_file = entry.path().join("req.json");
+                    if req_file.is_file() {
+                        dumped = Some(std::fs::read_to_string(&req_file).expect("dump req readable"));
+                        break;
+                    }
+                }
+            }
+            if dumped.is_some() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let dumped = dumped.expect("the dump task must write req.json within 2s");
+        let parsed: serde_json::Value =
+            serde_json::from_str(&dumped).expect("dumped request is JSON (pretty-printed by the dump module)");
+        assert_eq!(
+            parsed["stream"],
+            serde_json::json!(false),
+            "the dump must show the bytes actually sent (stream:false), got: {dumped}"
+        );
+        assert_eq!(parsed["model"], serde_json::json!("ghost-model"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
