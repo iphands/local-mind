@@ -341,15 +341,26 @@ fn extract_usage(metrics: &mut RequestMetrics, response: &Value) {
         else if let Some(input) = usage.get("input_tokens").and_then(|t| t.as_u64()) {
             metrics.prompt_tokens = Some(input);
             metrics.completion_tokens = usage.get("output_tokens").and_then(|t| t.as_u64());
-            metrics.total_tokens = input.saturating_add(metrics.completion_tokens.unwrap_or(0));
             metrics.cached_tokens = usage.get("cache_read_input_tokens").and_then(|t| t.as_u64());
             metrics.cache_creation_tokens = usage.get("cache_creation_input_tokens").and_then(|t| t.as_u64());
-            // Anthropic's `input_tokens` counts only the tokens it did NOT read
-            // from or write to the cache, so it is disjoint from the two fields
-            // above -- unlike OpenAI's `prompt_tokens`, which subsumes them.
-            // The engine's KV occupancy is therefore the SUM, and this is the
-            // one place allowed to add them. `extract_timings` defers to a
-            // `context_used` that is already set for exactly this reason.
+            // P4-T5 [B5]: `total_tokens` means "every token the request moved" on
+            // BOTH shapes, so it reconciles with `total_tps` (the `work=` cell,
+            // computed as total_tokens/wall) and with `sum(total_tokens)` in
+            // InfluxDB. On OpenAI `prompt_tokens` subsumes the cached prefix, so
+            // prompt+completion already spans it; Anthropic's `input_tokens`
+            // counts ONLY the tokens it did NOT read from or write to the cache
+            // (disjoint from the two cache fields), so `total_tokens` must ADD
+            // them -- the same sum `context_used` below uses. Before this fix
+            // total_tokens was input+output, silently excluding the cached prefix
+            // and undercounting every cache-bearing Anthropic request.
+            metrics.total_tokens = input
+                .saturating_add(metrics.cached_tokens.unwrap_or(0))
+                .saturating_add(metrics.cache_creation_tokens.unwrap_or(0))
+                .saturating_add(metrics.completion_tokens.unwrap_or(0));
+            // Anthropic's `input_tokens` is disjoint from the two cache fields
+            // (above), so the engine's KV occupancy is the SUM of the three, and
+            // this is the one place allowed to add them. `extract_timings` defers
+            // to a `context_used` that is already set for exactly this reason.
             metrics.context_used = Some(
                 input
                     .saturating_add(metrics.cached_tokens.unwrap_or(0))
@@ -1706,13 +1717,49 @@ mod tests {
         let m = RequestMetrics::from_response(&response, &serde_json::json!({"messages": []}), false, 100.0);
 
         assert_eq!(m.prompt_tokens, Some(100), "input_tokens keeps its own meaning");
-        assert_eq!(m.total_tokens, 120, "the cost total stays input+output");
+        // P4-T5 [B5]: total_tokens now means "every token the request moved" on
+        // BOTH shapes. Anthropic's input_tokens is DISJOINT from the cache fields,
+        // so the total ADDS them: 100 + 30000 + 500 + 20 = 30620. (This test used
+        // to pin total=120, the input+output-only cost total that undercounted the
+        // cached prefix; the plan's Key Fact wrongly claimed no Anthropic test
+        // pinned total_tokens on the cache shape — recorded in the tracker.)
+        assert_eq!(m.total_tokens, 30620, "total spans every token the request moved");
         assert_eq!(m.cached_tokens, Some(30000));
         assert_eq!(m.cache_creation_tokens, Some(500));
         // KV occupancy = input_tokens + cache_read + cache_creation
         // (Anthropic's input_tokens excludes both cache fields; output_tokens
         // are not part of KV occupancy). 100 + 30000 + 500 = 30600.
         assert_eq!(m.context_used, Some(30600), "the engine held all of it in KV");
+    }
+
+    /// P4-T5 [B5]: the cross-shape contract — `total_tokens` spans every token the
+    /// request moved, so on the Anthropic shape (whose `input_tokens` is DISJOINT
+    /// from the cache fields) it must ADD cache_read + cache_creation. `total_tps`
+    /// (= total_tokens/wall, the `work=` cell) then reconciles with it.
+    #[test]
+    fn anthropic_total_tokens_spans_the_cached_prefix_and_reconciles_with_total_tps() {
+        let response = serde_json::json!({
+            "model": "m",
+            "usage": {
+                "input_tokens": 50_000,
+                "output_tokens": 100,
+                "cache_read_input_tokens": 10_000,
+                "cache_creation_input_tokens": 500
+            }
+        });
+        let duration_ms = 3030.0;
+        let m = RequestMetrics::from_response(&response, &serde_json::json!({"messages": []}), false, duration_ms);
+
+        // 50_000 input + 10_000 cache_read + 500 cache_creation + 100 output.
+        assert_eq!(m.total_tokens, 60_600);
+        // total_tps is computed as total_tokens/wall; it must reconcile.
+        assert!((m.total_tps - 20_000.0).abs() < 0.1, "total_tps was {}", m.total_tps);
+        assert!(
+            (m.total_tps * duration_ms / 1000.0 - m.total_tokens as f64).abs() < 1.0,
+            "total_tps must reconcile with total_tokens"
+        );
+        // prompt_tokens keeps its wire meaning (input only, disjoint from cache).
+        assert_eq!(m.prompt_tokens, Some(50_000));
     }
 
     /// The opposite rule for the opposite shape: OpenAI/vLLM `prompt_tokens`

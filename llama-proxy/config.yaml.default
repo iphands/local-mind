@@ -156,8 +156,9 @@ backend:
 # backend. With no backend split `pp=` reads n/a and you get `tg>=N work=M`: N is a FLOOR
 # on decode (completion tokens over the whole wall clock -- prefill, network, and in fake
 # mode the proxy's own synthesis -- so it understates), and M is a COST rate,
-# (prompt+completion) per wall, which on a long-context turn with a short completion runs
-# to thousands while decode runs at tens. Never read M as engine speed. `cache=N`, when
+# (prompt+completion) per wall (the Anthropic shape's prompt component is input+cache,
+# since total_tokens subsumes the cached prefix), which on a long-context turn with a short
+# completion runs to thousands while decode runs at tens. Never read M as engine speed. `cache=N`, when
 # shown, is prompt tokens the engine served from its prefix cache: it discounts the `pp=`
 # numerator only, never M. Full provenance: README, "The rate group has three tiers".
 # Both rate cells BOUND their value instead of widening: past 999.9 tok/s `tg=`/`tg>=` print

@@ -266,6 +266,9 @@ fixes DETECT but do NOT repair on that path. Both modes run fixes on buffered re
    - `total_tps` = (prompt+completion)/wall - a COST rate. On a long-context agent turn
      with a short completion it reads in the thousands while decode runs in the tens.
      Printed as `work=`; kept on the wire because it reconciles with `sum(total_tokens)`.
+     Computed as `total_tokens / wall`; on the Anthropic shape `input_tokens` is DISJOINT
+     from the cache fields, so `total_tokens` adds `cache_read`/`cache_creation` and the
+     "prompt" component spans input+cache (OpenAI's `prompt_tokens` subsumes them).
    Never print a derived number as a measurement, and never reinstate the hardcoded
    20/80 prefill/decode split that used to live here. (This is not in conflict with the
    compact line's rate CLAMP: that never re-labels a figure, it caps a column at a declared

@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 36% complete (4/11 tasks)
+- Status: 45% complete (5/11 tasks)
 - Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
@@ -27,7 +27,7 @@
 | 2 | T2: dump bytes-actually-sent (B2) | `src/proxy/handler.rs` | done | arg added (never trimmed — the F1 seam-split contract keeps its shape); prefer-sent-bytes mirrors streaming.rs `spawn_dump` |
 | 3 | T3: hop-by-hop request headers (B3) | `src/proxy/handler.rs` | done | `forwards_to_backend` now consults `is_hop_by_hop_header` + TRANSFER_ENCODING; predicate doc updated ("both directions"); `proxy_passthrough`'s inline loop (:1924) left per plan scope — follow-up row below |
 | 4 | T4: SSE accumulator guards (B4) | `src/proxy/streaming.rs` | done | non-object chunks skipped (top guard) + acc normalization; 4 message writes + finish_reason guarded object-or-null; anthropic `message_start` refuses non-object/non-null `message`. B4 was source-verified only — now pinned by 4 unit tests at the exact IndexMut sites |
-| 5 | T5: Anthropic total_tokens (B5) | `src/stats/collector.rs` + docs | pending | metrics-calculation change — this plan is the plan-gate item |
+| 5 | T5: Anthropic total_tokens (B5) | `src/stats/collector.rs` + docs | done | `total_tokens = input+cache_read+cache_creation+output`; docs synced (config.yaml.default, README, CLAUDE.md). **Re-pin**: `anthropic_cache_fields_are_extracted` had pinned total=120 (input+output) on a cache shape — see Notes |
 | 6 | T6: null-usage merge guard (B6) | `src/stats/collector.rs` | pending | |
 | 7 | T7: byte-preserving dup repair (B7) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | |
 | 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | after T7 |
@@ -50,12 +50,25 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T2: `cargo test --workspace --lib` | 963 passed (962 + 1 new pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings |
 | 2026-12-08 | T3: `cargo test --workspace --lib` | 965 passed (963 + 2 new pins: raw-frame wire test + predicate pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; plan's Verify for T3 is unit-level (no live leg) |
 | 2026-12-08 | T4: `cargo test --workspace --lib` | 969 passed (965 + 4 new pins at the IndexMut sites) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; plan's Verify for T4 is unit-level (B4 was source-verified, not live-proven, per plan) |
+| 2026-12-08 | T5: `cargo test --workspace --lib collector::` | 66 passed; 1 RED first (`anthropic_cache_fields_are_extracted` pinned total=120) → re-pinned to 30620 → green | 2 | new pin `anthropic_total_tokens_spans_the_cached_prefix_and_reconciles_with_total_tps` (60_600, total_tps 20_000 reconciles); no-cache Anthropic (397) + `never_discounted` (pp numerator) unchanged |
+| 2026-12-08 | T5: `cargo test --workspace --lib` | 970 passed (969 + 1 new pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; docs synced same commit (Rule B6) |
 
 ## Notes / Deviations
 
 **Anything the plan asserted that turned out to be wrong, and what was done instead
 (Rule E). Negative and inconclusive results too. Be blunt — a wrong Key Fact
 recorded honestly is worth more than a clean-looking tracker.**
+
+- **T5 — plan Key Fact wrong**: the plan's Key Fact table asserted "Anthropic tests do
+  not pin `total_tokens` on the cache shape" (citing `collector.rs:1469`, `:2175`).
+  FALSE: `anthropic_cache_fields_are_extracted` (:1703) pinned `total_tokens == 120`
+  (input+output) on a cache-bearing shape (input 100 / cache_read 30000 /
+  cache_creation 500 / output 20). T5 changes that number by design, so the test went
+  RED on the first run. Re-pinned to `30620` (100+30000+500+20) with a comment naming
+  the change; the no-cache Anthropic pins (397) and `never_discounted` (pp numerator)
+  were untouched and stayed green. The plan's cited line numbers (:1469/:2175) were the
+  no-cache and never_discounted tests — the cache-shape total pin was at :1720, which
+  the Key Fact's read missed.
 
 ## Follow-ups
 

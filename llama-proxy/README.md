@@ -581,7 +581,9 @@ whether it should subtract at all is unresolved upstream. The mechanics, and why
 discount on the **`pp=` numerator only**. `work=` deliberately still counts those tokens:
 it is a cost rate over everything the request moved and is kept on the wire precisely
 because it reconciles with `sum(total_tokens)`, so subtracting the cache there too would
-double-count the discount against a number that has to add up.
+double-count the discount against a number that has to add up. On the Anthropic shape the
+cached prefix is disjoint from `input_tokens`, so `total_tokens` — and `work=` with it —
+sums the two cache fields in rather than reading only `input_tokens`.
 
 A prefill rate your hardware could not physically produce is counted by the canary at
 `stats.max_plausible_prefill_tps` — see *A prefill rate that looks too good to be true*
