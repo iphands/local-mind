@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Read a pack's Engram table once, so it is in RAM before prompts need it: ./preload [--check|--list] [PACK.basalt] [SECTION…]
 #
-#   ./preload               read the Hy4-flash pack's engram section (59 GiB) from NFS, then check it
+#   ./preload               read the Hy4-flash pack's engram section (59 GiB), then check it
 #   ./preload --check       only sample it: is it still cached?
 #   ./preload --list        print the pack's sections (name, offset, bytes)
 #   DRY_RUN=1 ./preload     print the dd command; read nothing
@@ -19,7 +19,7 @@
 # from the pack's own section table.
 #
 # Knobs (env)   default
-#   PACK / *.basalt argument   /mnt/noir/…/vllm/jesdga/Hy4-flash-NVFP4.basalt
+#   PACK / *.basalt argument   models.local/Hy4-flash-NVFP4.basalt (./run-hy4's default; for an NFS copy, name it)
 #   sections (other arguments) engram
 #   BUFFERED_IO 1       see above
 #   BS          16M     dd block size for the read
@@ -49,7 +49,7 @@ done
 (( ${#want[@]} )) || want=(engram)
 
 DRY_RUN=${DRY_RUN:-0}
-PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4-flash-NVFP4.basalt}}
+PACK=${pack_arg:-${PACK:-$HERE/models.local/Hy4-flash-NVFP4.basalt}}
 BS=${BS:-16M}
 SAMPLES=${SAMPLES:-200}
 BUFFERED_IO=${BUFFERED_IO:-1}
@@ -76,7 +76,9 @@ fi
 fs=$(stat -f -c '%T' -- "$PACK")
 if [[ $fs != nfs* ]]; then
   echo "== $PACK is on $fs, not NFS: its rows come from the local disk at its own speed. Nothing to preload."
-  exit 0
+  # a dry run reports and goes on, as the launchers' do: it is a gate step, and the default pack is local (Plan 25 T1)
+  [[ $DRY_RUN == 1 ]] || exit 0
+  echo "== (DRY_RUN) a real run stops here; the read it would make for an NFS copy:"
 fi
 
 # Mean time of SAMPLES random 4 KiB reads in [off, off+size), in microseconds, read as the engine will. Each read is

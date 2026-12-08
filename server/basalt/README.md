@@ -66,16 +66,19 @@ a local copy of the pack (below); no boot from one is recorded yet.
 ## Prerequisites
 
 - Docker 29+ with BuildKit and the NVIDIA runtime, used as yourself (no `sudo`).
-- The pack (131.7 GB). `./run` defaults to the NFS copy,
-  `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt` (owner's choice,
-  2026-11-06; `models` here links to `/mnt/noir/scratch/ai/llm/models`). Basalt loads weights with
+- The pack (173.1 GB). `./run` defaults to the NFS copy,
+  `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-UD-Q6_K_XL.basalt` (owner's choice,
+  2026-12-07, Plan 25 T1; it was the DQ6_K pack, 131.7 GB, from 2026-11-06; `models` here links to
+  `/mnt/noir/scratch/ai/llm/models`). Its first boot from NFS hit the server's 900 s start timeout at 54% of
+  the weights (2026-12-07): Plan 25 reads them in file order. Basalt loads weights with
   `O_DIRECT`, which over that copy ran at ~5–10 MB/s on 2026-11-04, before it was defragmented.
   `PACK=<path> ./run` or a first argument serves any other copy, for example a local one in the
   gitignored `models.local/`. Prefill reads the PLE n-gram table at random, 16 rows a
   token, so `PLE_IO=direct` from NFS (~2.9k IOPS, 4 KiB random reads, 2026-11-06) stalls a cold
   121k-token prompt past the engine's 60 s watchdog; the default `PLE_IO=ram` reads it once at boot.
-- For `./run-hy4`, the Hy4-flash pack (158.7 GB). It defaults to the NFS copy,
-  `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4-flash-NVFP4.basalt`. Hy4-flash looks up 64 rows
+- For `./run-hy4`, the Hy4-flash pack (158.7 GB). It defaults to the local copy,
+  `models.local/Hy4-flash-NVFP4.basalt` (Plan 25 T1, 2026-12-07: the NFS copy was gone; name one with
+  `PACK=<path>`). Hy4-flash looks up 64 rows
   of its Engram n-gram table (59 GiB, 63.4 GB) for every prompt token. From Basalt 0.6.0 it takes
   `--ple-io`, and `./run-hy4` defaults to `PLE_IO=ram` (Plan 17): the table is read once at start
   and locked in RAM, as `./run` does for Flash-Next's. **Not booted yet** — the engine's parser
@@ -165,7 +168,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 
 | Knob (env) | Default | Basalt setting |
 |---|---|---|
-| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt` | `serve <pack>`; its directory is mounted read-only at `/models` |
+| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-UD-Q6_K_XL.basalt` | `serve <pack>`; its directory is mounted read-only at `/models` |
 | `PARALLEL` | `3`; `1` with `--single` | `--max-running` (1..8), or `--parallel` on an image of v0.6.2 or older: the launchers read which from the image's label. After v0.6.2 the slots share one KV pool and each can reach `MAX_CONTEXT`; up to it each holds its own cache |
 | ~~`SLOT_FULL_CONTEXT`~~ | gone | Basalt 0.6.0 removed `--slot-full-context` and the per-slot split: every slot holds the whole `MAX_CONTEXT`, at N× the KV cache, with no flag. `SLOT_FULL_CONTEXT=0` is refused; `1` is accepted and does nothing |
 | `MAX_CONTEXT` | `362144` | `--max-context` |
@@ -216,7 +219,7 @@ because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, 
 
 | Knob (env) | Default | Basalt setting |
 |---|---|---|
-| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run` |
+| `PACK` / first argument | `models.local/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run` |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`); `int8` is refused by the model |
 | `PLE_IO` | `ram` | `--ple-io ram`: the 59 GiB Engram table is read once at start and locked in RAM, held while the server runs. `direct` passes no flag (the engine's default: a 4 KiB read from the pack per row). An image older than v0.6.0 takes only `direct` |
@@ -236,7 +239,8 @@ the default `PLE_IO=ram` the engine reads the table itself at start. It takes th
 table and reads it the way the engine will: through the page cache with `BUFFERED_IO=1` (the default;
 this machine and noir both keep it), with `O_DIRECT` under `BUFFERED_IO=0` (only noir keeps it). The
 effect lasts until the pages are evicted or noir reboots; `--check` times 200 random 4 KiB reads
-(about 0.5 ms each when cached, 14 ms when noir has to seek). A local pack needs none of this.
+(about 0.5 ms each when cached, 14 ms when noir has to seek). A local pack needs none of this, and
+the default pack is local since 2026-12-07 (`./run-hy4`'s, Plan 25 T1): name the NFS copy to preload it.
 
 `PLE_IO=ram` is the owner's choice (2026-11-28, Plan 17). The other defaults are starting values
 (`./run`'s context, upstream's KV default), not measured.

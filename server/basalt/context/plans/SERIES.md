@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `25`.** <!-- hp:next-free -->
+**Next free plan number: `26`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -105,6 +105,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   retired, gate step 2c guards upstream's fence fix, image `cu1343-sm120-bf55f01` built with `0001` only, gate
   1–6 with 5b pass on it; T2: `./run-qwen4` serves the 2026-12-05 pack, 851 of 851 requests `end=stop`); next
   **T3** (Plan 23 to `abandoned/`), then T4. The other launchers are not booted on the image.
+- **Plan 25** — Local patch: the start reads the pack once, front to back: in progress, 1/7 tasks done (T1: `./run`
+  defaults to the Q6_K_XL pack, `./run-hy4` and `./preload` to the local Hy4-flash copy; gate 1–6 with 5b pass);
+  next **T2**, `patches/0003` (`BASALT_LOAD_ORDER=file`, `BASALT_LOAD_THREADS`), then T3 (launcher knobs) and
+  the owner's build (T4) and boots (T5).
 
 ## Plans <!-- hp:plans -->
 
@@ -136,6 +140,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 22 | FFmpeg runtime libs in the image: video input on | 21 (the Qwen4 pack it's proved on) | in-progress | The four release-6 libs Basalt dlopens (`libavformat60 libavcodec60 libavutil58 libswscale7`) + a build-time ldconfig assertion. Owner builds, recreates, boots Qwen4, sends one video. CPU decode; NVDEC out of scope. |
 | 23 | Local patch: a fence the thinking left open does not turn the answer's tool calls into text | 21 (T2's image), 12 (T1) | in-progress | Qwen4's six tool calls reached Opencode as text: a `` ```" `` line in the thinking left a fence open and the parser carried it into the answer. `patches/0002` to `serve/frontend.py`, gate step 2c, an upstream draft. Owner rebuilds and boots. |
 | 24 | Repin Basalt to v0.7.0 (`bf55f01`) for the new Qwen4 pack, and retire `patches/0002` | 21 (T2), 12 (T1), 23 (T1) | in-progress | The 2026-12-05 Qwen4 pack (`hc_fp8`, no `hc8`) does not load on `fb5945a`. v0.7.0 reads it; upstream fixed the fence leak (`d7a3f4e2d`), so `0002` goes and gate 2c guards the fix. |
+| 25 | Local patch: the start reads the pack once, front to back (`BASALT_LOAD_ORDER=file`, `BASALT_LOAD_THREADS`) | 24 (T1's image), 12 (T1) | in-progress | The Q6_K_XL pack from NFS hit the 900 s start timeout at 54%: ~19k expert blobs read in profile order, ~70 MB/s. `patches/0003`, launcher knobs, owner boots at 8/4/2 readers. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -156,6 +161,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 19_basalt_repin_v062 ──(the pin at T2)── 21_basalt_repin_main_qwen4 ──(the slot flag in every launcher)── 20_inkling_four_slots
 21_basalt_repin_main_qwen4 ──(the fb5945a image; serve/frontend.py at that pin)── 23_tool_call_fence_patch ──(patches/, the Dockerfile step, ./build's fit check)── 12_buffered_io_patch
 21_basalt_repin_main_qwen4 ──(the pin at T2)── 24_basalt_repin_v070 ──(retires patches/0002, reworks gate 2c; patches/0001 must fit)── 23_tool_call_fence_patch, 12_buffered_io_patch
+24_basalt_repin_v070 ──(the bf55f01 image and pin)── 25_load_in_file_order ──(patches/, ./build's fit check; edits run, run-hy4, run-ink, preload)── 12_buffered_io_patch
 16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── completed/18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```

@@ -6,8 +6,8 @@
 #   DRY_RUN=1 ./run …     every check, then print the docker command; starts and creates nothing
 #
 # Knobs (env)        default                                    Basalt setting
-#   PACK / $1        /mnt/noir/…/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt   serve <pack> (its dir mounted :ro at /models)
-#                    (the NFS copy, owner's choice 2026-11-06; a local copy: PACK=models.local/<pack> ./run)
+#   PACK / $1        /mnt/noir/…/vllm/jesdga/Qwen3.8-FN-UD-Q6_K_XL.basalt   serve <pack> (its dir mounted :ro at /models)
+#                    (the NFS copy, owner's choice 2026-12-07, was the DQ6_K pack; a local copy: PACK=models.local/<pack> ./run)
 #   PARALLEL         3; 1 with --single                         --max-running (1..8); --parallel on an image of v0.6.2 or
 #                    older. Each slot can reach the whole MAX_CONTEXT: after v0.6.2 the slots share one KV pool, up to it
 #                    each holds its own, at N× the KV cache. --slot-full-context and the SLOT_FULL_CONTEXT knob are
@@ -55,7 +55,7 @@ for a in "$@"; do
 done
 
 DRY_RUN=${DRY_RUN:-0}
-PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-NVFP4-DQ6_K.basalt}}
+PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-UD-Q6_K_XL.basalt}}
 if (( single )); then def_parallel=1; else def_parallel=3; fi
 PARALLEL=${PARALLEL:-$def_parallel}
 MAX_CONTEXT=${MAX_CONTEXT:-362144}

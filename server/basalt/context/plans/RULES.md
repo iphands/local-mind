@@ -478,7 +478,8 @@ PREFLIGHT_ONLY=1 ./build 2>&1 | tail -1    # → preflight ok
 
 **4. `./run`, `./run-hy4` and `./run-ink` dry runs** (Plan 01 T3; `./run-hy4` from Plan 11 T1,
 2026-11-20; `./run-ink` from Plan 14 T1, 2026-11-21). All three default packs
-must be readable (`/mnt/noir` mounted): each launcher reads its pack's header and
+must be readable (`/mnt/noir` mounted for `./run`'s and `./run-ink`'s; `./run-hy4`'s and `./preload`'s is
+`models.local/Hy4-flash-NVFP4.basalt` from Plan 25 T1, 2026-12-07): each launcher reads its pack's header and
 architecture. `./run-ink` is also checked on two packs this step writes and removes — a whole
 `inkling2` one, and one whose header claims more bytes than the file holds, which no real file can
 stand in for (they hold only what a launcher reads: the magic, the section count, the file length,
@@ -498,7 +499,7 @@ need() { local where=$1 out=$2 w; shift 2; for w; do [[ $out == *"$w"* ]] || ech
 both=('-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0'
       '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv int8'
       '--ple-io ram'
-      '--vision dynamic' 'serve /models/Qwen3.8-FN-NVFP4-DQ6_K.basalt' '(DRY_RUN) nothing started')
+      '--vision dynamic' 'serve /models/Qwen3.8-FN-UD-Q6_K_XL.basalt' '(DRY_RUN) nothing started')
 need default "$d" "${both[@]}" "$sf 3"
 # the flag by literal, so slots_flag is checked and not only trusted: an unknown image is a new engine,
 # and the v0.6.2 rollback image (when it is on disk) takes the old name
