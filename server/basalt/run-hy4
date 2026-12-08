@@ -29,6 +29,10 @@
 #   BUFFERED_IO      1                                          -e BASALT_BUFFERED_IO: 1 = the engine reads files through the
 #                    page cache (our patch 0001, Plan 12); 0 = upstream's O_DIRECT reads, which no cache on this
 #                    machine can serve
+#   LOAD_ORDER       file                                       -e BASALT_LOAD_ORDER: file = the engine's start reads the
+#                    pack once, front to back (our patch 0003, Plan 25); plan = upstream's order (the cards' share
+#                    first, the expert cache in profile order: random reads, slow from NFS)
+#   LOAD_THREADS     empty (the engine's 8)                     -e BASALT_LOAD_THREADS: the start's readers, 1..64
 #   PORT             8700                                       --port, and -p 0.0.0.0:$PORT:$PORT
 #   ALIAS            cosmo-6000                                 --alias   (the one name requests must use)
 #   ALLOWED_HOSTS    "cosmo.lan <hostname>"                     --allowed-host, one per name (Host-header check)
@@ -99,6 +103,7 @@ fi
 if ! [[ $PORT =~ ^[1-9][0-9]*$ ]] || (( PORT > 65535 )); then die "PORT must be 1..65535, got '$PORT'."; fi
 [[ -n $ALIAS ]] || die "ALIAS is empty: every request must name the served model."
 [[ $BUFFERED_IO =~ ^[01]$ ]] || die "BUFFERED_IO must be 0 or 1, got '$BUFFERED_IO'."
+check_load_knobs                                   # LOAD_ORDER, LOAD_THREADS (lib/common.sh)
 
 # ------------------------------------------------------------------ the pack
 
@@ -177,6 +182,7 @@ docker_args=(
   --user "$RUN_UID:$RUN_GID"
   -e HOME=/home/ubuntu
   -e "BASALT_BUFFERED_IO=$BUFFERED_IO"             # 1: read through the page cache (patches/0001)
+  "${load_env[@]}"                                # the start's read order and readers (patches/0003)
   --gpus device=0                                  # the RTX PRO 6000 only, never the 4060
   -p "0.0.0.0:$PORT:$PORT"
   --ulimit memlock=-1                              # the RAM tier's experts are page-locked
@@ -200,9 +206,10 @@ if [[ $BUFFERED_IO == 1 && $(image_patches "$RUN_IMAGE") != *buffered-io* ]]; th
   echo "==        BUFFERED_IO=1 changes nothing in it, its reads stay O_DIRECT. Rebuild with ./build."
   io="buffered asked, image reads direct"
 fi
+load_patch_note "$RUN_IMAGE"
 echo "== image: $RUN_IMAGE"
 echo "== pack:  $pack_real ($pack_bytes bytes, $(( pack_bytes / 1073741824 )) GiB)"
-echo "== mode:  $slots, kv=$KV, ple-io=$PLE_IO, vision=$VISION, io=$io, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
+echo "== mode:  $slots, kv=$KV, ple-io=$PLE_IO, vision=$VISION, io=$io, $load_mode, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
 echo "== cache: $CACHE_DIR"
 if [[ $PLE_IO == ram ]]; then
   echo "== note:  ple-io=ram: the engine reads the 59 GiB Engram table once at start and locks it in RAM,"

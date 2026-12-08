@@ -335,7 +335,7 @@ changes. Otherwise mark it `skipped`, with T5's numbers as the reason.
 
 - [x] T1 *(2026-12-07, tracker Evidence row 2)*: the dry runs serve `Qwen3.8-FN-UD-Q6_K_XL.basalt` and the local Hy4-flash pack; gate 1–6 with 5b pass, no `FAIL`
 - [x] T2 *(2026-12-07, tracker Evidence rows 3–6)*: `git apply --check` of `0003` on the pin is clean; host `loader_test` prints `loader_test: ok`; the strace harness shows `backward_steps=0` at 1 reader in file order; gate 1–6 with 5b pass
-- [ ] T3: every launcher's dry run carries `-e BASALT_LOAD_ORDER=file`; `LOAD_ORDER=x`, `LOAD_THREADS=0` and `65` are refused; the serve words are unchanged; gate passes
+- [x] T3 *(2026-12-07, tracker Evidence rows 7–8)*: every launcher's dry run carries `-e BASALT_LOAD_ORDER=file`; `LOAD_ORDER=x`, `LOAD_THREADS=0` and `65` are refused; the serve words are unchanged; gate passes
 - [ ] T4: the new image's label names `0003`; `loader_test: ok` with the card cases run
 - [ ] T5: a cold boot of the Q6_K_XL pack reaches `READY`; its weight pass's MB/s is recorded against 70 MB/s
 - [ ] T6: done or `skipped` with T5's numbers as the reason

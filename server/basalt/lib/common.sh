@@ -215,6 +215,34 @@ image_patches() {
   return 0
 }
 
+# LOAD_ORDER and LOAD_THREADS (Plan 25, patches/0003): the order and the readers of the engine's start
+# reads. Validates both (dies on a bad value) and sets, for the caller: load_env, the docker -e words;
+# load_mode, the word for the "== mode:" line. Unset LOAD_THREADS passes nothing: the engine's 8.
+check_load_knobs() {
+  LOAD_ORDER=${LOAD_ORDER:-file}
+  LOAD_THREADS=${LOAD_THREADS:-}
+  [[ $LOAD_ORDER == file || $LOAD_ORDER == plan ]] \
+    || die "LOAD_ORDER must be file (one pass, front to back) or plan (upstream's order), got '$LOAD_ORDER'."
+  if [[ -n $LOAD_THREADS ]] && ! [[ $LOAD_THREADS =~ ^[1-9][0-9]?$ && $LOAD_THREADS -le 64 ]]; then
+    die "LOAD_THREADS must be 1..64 or empty (the engine's 8), got '$LOAD_THREADS'."
+  fi
+  load_env=(-e "BASALT_LOAD_ORDER=$LOAD_ORDER")
+  [[ -z $LOAD_THREADS ]] || load_env+=(-e "BASALT_LOAD_THREADS=$LOAD_THREADS")
+  load_mode="load=$LOAD_ORDER${LOAD_THREADS:+×$LOAD_THREADS}"
+  return 0
+}
+
+# Note an image built without patches/0003, which ignores both knobs; load_mode then says so. After
+# check_load_knobs. It never fails its caller.
+load_patch_note() {
+  [[ $LOAD_ORDER == plan && -z $LOAD_THREADS ]] && return 0      # upstream's order and count: nothing asked
+  [[ $(image_patches "${1:?load_patch_note needs an image}") == *load-in-file-order* ]] && return 0
+  echo "== note:  $1 was built without the load-in-file-order patch (label ai.basalt.patches):"
+  echo "==        LOAD_ORDER and LOAD_THREADS change nothing in it; it reads in plan order with 8 threads. Rebuild with ./build."
+  load_mode="$load_mode asked, image reads in plan order"
+  return 0
+}
+
 # Print the flag that sets an image's slot count. Upstream replaced --parallel with --max-running after
 # v0.6.2 (#1286) and neither engine takes the other's, so IMAGE_OVERRIDE to an older image needs the old
 # name. The list is every commit this project built up to v0.6.2; it never grows. It never fails its caller.

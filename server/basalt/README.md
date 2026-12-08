@@ -180,6 +180,8 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 | `PLE_IO` | `ram` | `--ple-io`: `ram` locks the 28.8 GB PLE n-gram table in RAM at boot (~27 GiB, held for the server's life); `direct` reads 16 random 4 KiB rows per prompt token from the pack |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic`, `cpu`, a GPU number) |
 | `BUFFERED_IO` | `1` | `-e BASALT_BUFFERED_IO=1`: the engine reads files through the page cache (our patch, § *Build*); `0` is upstream's `O_DIRECT`, which no cache on this machine can serve. An image built before the patch ignores it, and the launcher says so |
+| `LOAD_ORDER` | `file` | `-e BASALT_LOAD_ORDER=file`: the engine's start reads the pack once, front to back (our patch `0003`, § *Build*; Plan 25); `plan` is upstream's order — the expert cache's ~19k blobs in profile order, random reads that ran at ~70 MB/s from NFS (2026-12-07). An image built before the patch ignores it, and the launcher says so |
+| `LOAD_THREADS` | empty (the engine's 8) | `-e BASALT_LOAD_THREADS=N`, 1..64: the start's readers (patch `0003`) |
 | `PORT` | `8700` | `--port`, published on `0.0.0.0` |
 | `ALIAS` | `cosmo-6000` | `--alias`: the one model name requests must use |
 | `ALLOWED_HOSTS` | `cosmo.lan` and `$(hostname)` | `--allowed-host` per name: Basalt refuses unknown `Host` names (IPs and `localhost` always pass) |
@@ -230,6 +232,7 @@ because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, 
 | `PARALLEL` | `1` | as for `./run`. Above 1 is unproven here |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 | `BUFFERED_IO` | `1` | as for `./run`; `./preload` takes the same knob and must be given the same value |
+| `LOAD_ORDER`, `LOAD_THREADS` | `file`, empty | as for `./run` |
 
 ```bash
 ./preload                  # read the pack's engram section (59 GiB) from NFS so the server caches it, then check
@@ -259,7 +262,7 @@ DRY_RUN=1 ./run-ink        # every check, print the docker command, start nothin
 
 Same container, port, alias, cache directory and refusals as `./run`; the engine flags are Inkling 2
 Mini's own. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `EXTRA_ARGS`,
-`IMAGE_OVERRIDE` and `BUFFERED_IO` work as above. The rest:
+`IMAGE_OVERRIDE`, `BUFFERED_IO`, `LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:
 
 | Knob (env) | Default | Basalt setting |
 |---|---|---|

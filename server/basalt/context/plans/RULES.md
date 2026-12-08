@@ -490,6 +490,9 @@ docker command; it starts nothing and creates nothing (a busy `:8700` is reporte
 vLLM is the daily driver). The image is the newest one built for `BASALT_SHA`; before one exists
 the step uses the stub `stub:none` and prints `image: stub:none` — say so in the tracker when it
 did. Pass: no `FAIL` line, last line `dry-run ok`, and `storage/` was not created by it.
+From Plan 25 T3 (2026-12-07) it also checks `LOAD_ORDER`/`LOAD_THREADS` in every launcher. Negative control (run it
+when that block or the knobs change): the block with `LOAD_ORDER=plan` exported → `FAIL(dry:load) …: not file order
+by default` for each launcher.
 
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin'); export IMAGE_OVERRIDE=${img:-stub:none}
@@ -620,6 +623,15 @@ for l in './run' './run --single' './run-hy4'; do
   [[ $o == *'-e BASALT_BUFFERED_IO=0'* && $o == *'io=direct'* ]] || echo "FAIL(dry:buffered-io) $l ignores BUFFERED_IO=0"
 done
 need preload-direct "$(BUFFERED_IO=0 DRY_RUN=1 ./preload 2>&1)" 'iflag=direct,skip_bytes,count_bytes'
+# LOAD_ORDER and LOAD_THREADS (Plan 25, patches/0003): every launcher reads in file order by default with the
+# engine's own readers; plan is upstream's order; both reach the engine; a bad value is refused
+for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4'; do
+  read -r -a cmd <<<"$l"; o=$(DRY_RUN=1 "${cmd[@]}" 2>&1)
+  [[ $o == *'-e BASALT_LOAD_ORDER=file '* && $o != *BASALT_LOAD_THREADS* && $o == *', load=file'* ]] || echo "FAIL(dry:load) $l: not file order by default"
+  o=$(LOAD_ORDER=plan LOAD_THREADS=4 DRY_RUN=1 "${cmd[@]}" 2>&1)
+  [[ $o == *'-e BASALT_LOAD_ORDER=plan '* && $o == *'-e BASALT_LOAD_THREADS=4 '* && $o == *', load=plan×4'* ]] || echo "FAIL(dry:load) $l: LOAD_ORDER=plan LOAD_THREADS=4 not passed"
+done
+for v in LOAD_ORDER=x LOAD_THREADS=0 LOAD_THREADS=65; do env "$v" DRY_RUN=1 ./run >/dev/null 2>&1 && echo "FAIL(dry:load) ./run took $v"; done
 DRY_RUN=1 ./preload no-such-section >/dev/null 2>&1 && echo 'FAIL(dry:preload) took an unknown section'
 echo "dry-run ok (image: $IMAGE_OVERRIDE)"; unset IMAGE_OVERRIDE
 ```
