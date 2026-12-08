@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `26`.** <!-- hp:next-free -->
+**Next free plan number: `27`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -110,6 +110,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   `BASALT_LOAD_ORDER=file` and `BASALT_LOAD_THREADS`, host-tested, not in an image yet; T3: `LOAD_ORDER=file` by
   default in every launcher, `LOAD_THREADS` to set the readers); T4 in progress: image `8d51390125eb` carries
   `0003`, gate passes on it; next **owner**: `scripts/loader-test` on the card, then T5, the boots.
+- **Plan 26** — Repin Basalt to v0.7.1: in progress, 0/3 tasks done. T1's agent half is done and uncommitted: the
+  pin moved to `7f065b4` in `versions.env`, both patches fit, `preflight ok`. Next **owner**: `./build`; until then the
+  launchers stop with "run ./build first" (`IMAGE_OVERRIDE` boots the v0.7.0 image). Then the gate, T2 boots, T3.
 
 ## Plans <!-- hp:plans -->
 
@@ -142,6 +145,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 23 | Local patch: a fence the thinking left open does not turn the answer's tool calls into text | 21 (T2's image), 12 (T1) | in-progress | Qwen4's six tool calls reached Opencode as text: a `` ```" `` line in the thinking left a fence open and the parser carried it into the answer. `patches/0002` to `serve/frontend.py`, gate step 2c, an upstream draft. Owner rebuilds and boots. |
 | 24 | Repin Basalt to v0.7.0 (`bf55f01`) for the new Qwen4 pack, and retire `patches/0002` | 21 (T2), 12 (T1), 23 (T1) | in-progress | The 2026-12-05 Qwen4 pack (`hc_fp8`, no `hc8`) does not load on `fb5945a`. v0.7.0 reads it; upstream fixed the fence leak (`d7a3f4e2d`), so `0002` goes and gate 2c guards the fix. |
 | 25 | Local patch: the start reads the pack once, front to back (`BASALT_LOAD_ORDER=file`, `BASALT_LOAD_THREADS`) | 24 (T1's image), 12 (T1) | in-progress | The Q6_K_XL pack from NFS hit the 900 s start timeout at 54%: ~19k expert blobs read in profile order, ~70 MB/s. `patches/0003`, launcher knobs, owner boots at 8/4/2 readers. |
+| 26 | Repin Basalt to v0.7.1 (`7f065b4`) and rebuild the image | 24 (T1), 12 (T1), 25 (T2) | in-progress | `bf55f01` → `7f065b4`, 133 commits on; a patch release: no flag removed, one added. `0001` and `0003` fit unchanged; their files are the same at both pins. Owner builds and boots. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -163,6 +167,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 21_basalt_repin_main_qwen4 ──(the fb5945a image; serve/frontend.py at that pin)── 23_tool_call_fence_patch ──(patches/, the Dockerfile step, ./build's fit check)── 12_buffered_io_patch
 21_basalt_repin_main_qwen4 ──(the pin at T2)── 24_basalt_repin_v070 ──(retires patches/0002, reworks gate 2c; patches/0001 must fit)── 23_tool_call_fence_patch, 12_buffered_io_patch
 24_basalt_repin_v070 ──(the bf55f01 image and pin)── 25_load_in_file_order ──(patches/, ./build's fit check; edits run, run-hy4, run-ink, preload)── 12_buffered_io_patch
+24_basalt_repin_v070 ──(the pin at T1)── 26_basalt_repin_v071 ──(patches/0001 and 0003 must fit)── 12_buffered_io_patch, 25_load_in_file_order
 16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── completed/18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
