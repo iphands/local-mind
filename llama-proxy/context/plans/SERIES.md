@@ -22,8 +22,6 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
      - **Plan NN** — <title>: in progress, X/Y tasks done; next TN (<short title>).
      When nothing is in progress: "None in progress — next up: Plan NN (`/hands-plan resume NN`)." -->
 
-- **Plan 04** — bug-hunt wave: in progress, 11/11 tasks done; all fixes committed. Remaining:
-  final verification pass (all repros vs the fixed build), context/ harvest, Rule C close.
 - **Plan 03** — columnar compact stats + honest vLLM prefill: in progress, 7/7 tasks done; all tasks
   committed, **not yet closed** — Rule C Verification Checklist and the `completed/` move are a human
   call. T7's one deferred item is the dead-notes-reference row below (human decision by its own cell)
@@ -38,7 +36,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 01 | stats columnar + prefill fix | N/A | done | columnar compact stats + corrected prefill TPS |
 | 02 | vllm-first docs + read-only vendor discovery | N/A | done | vLLM-first docs landed; `/vendor` read-only discovery + P3 rule; stale `PLAN.md` OBSOLETE-stamped |
 | 03 | columnar compact stats + honest vLLM prefill | Plan 1 | in-progress | Plan 01's columnar claim and prefill fix are both false on the live vLLM backend |
-| 04 | bug-hunt wave: panic guards, fix-layer fidelity, stats semantics | N/A | in-progress | 11/11 tasks done (T1 panic, T2 dump, T3 hop-by-hop, T4 SSE, T5 total_tokens, T6 null-usage, T7 byte surgery, T8 recursion-limit, T9 nested slots, T10 augment bound, T11 single-flight); final verification + harvest + Rule C close pending |
+| 04 | bug-hunt wave: panic guards, fix-layer fidelity, stats semantics | N/A | done | all 11 fixes committed + pinned; harvest in `completed/04_bug_hunt_wave_tracker.md`; one follow-up row owed (passthrough hop-by-hop) |
 
 ## Abandoned / Superseded <!-- hp:abandoned -->
 

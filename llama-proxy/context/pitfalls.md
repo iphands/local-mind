@@ -369,3 +369,45 @@ document that does not contain the claim").
   reported as a data error, unlike llama.cpp's saturating `prompt_n - cache_n`. **Staleness trigger:**
   a new usage shape, a new exporter field derived from the cache, or any edit to the prefill
   correction.
+
+## Fix-layer scanning and serde_json verdicts
+
+Harvested from Plan 04 (bug-hunt wave), 2026-12-08. Library facts behind these entries:
+`distilled.md`.
+
+- **[OBSERVED 2026-12-08] `from_str`-based malformed checks misclassify deep-but-VALID JSON
+  as broken.** Symptom: the toolcall fix layer logged ERROR + `FixAction::Failed` on
+  arguments that were valid JSON (Plan 04 B8: depth-130 nested arrays), and the repair path
+  ran on documents that were never broken. Why: serde_json's Value parser fails at nesting
+  depth ≥128 with `recursion limit exceeded at line 1 column N` — `is_syntax()` true, so it
+  is indistinguishable from a genuine syntax error. Do this: treat a recursion-limit parse
+  failure as "valid as far as we can tell" — match the error MESSAGE prefix and pin the
+  shape in a test so an upgrade that changes it fails loudly at test time — and use the
+  limit-free `json_scan.rs` walkers (`top_level_key_count`/`top_level_key_spans`) for
+  structure verdicts. Know the interaction: Plan 04 T7's byte surgery is gated on `from_str`
+  succeeding, so a deep document WITH a duplicate key still fail-safes (original bytes
+  forwarded, `Failed` recorded) — by design, not a bug. Do **not**: raise the global
+  recursion limit, or treat every `is_syntax()` error as malformed.
+
+- **[OBSERVED 2026-12-08] Scanning malformed JSON bytes: the malformed token itself desyncs
+  a naive scan.** Symptom: a string-aware depth scan over tool-call arguments mis-tracks
+  depth/string state on multi-slot `{}` documents (Plan 04 B9/T9). Why: the malformed slot's
+  own bytes (`{}` + stray `"` + `:`) are not a container, and the stray quote is not a string
+  delimiter — counting them moves depth and toggles `in_string` at the wrong place. Do this:
+  collect the regex match spans up front and SKIP each slot's bytes wholesale (region jump),
+  checking `in_string`/depth at the region start; refusal (`Err` → fail-safe keeps the
+  original bytes) beats guessing at unrepairable shapes. Do **not** assume "a `{}` inside a
+  JSON string cannot match the regex" — the escape invariant does not hold on the malformed
+  documents this code exists for; a `,`/`{` delimiter inside a string value can start a match
+  (the in-string arm refuses it).
+
+- **[OBSERVED 2026-12-08] `Value["key"] = ...` on an unverified body root is a
+  network-reachable panic.** Symptom: proxy worker panicked (`cannot access key "stream" in
+  JSON array`), client got an empty reply (curl exit 52) — on the plain buffered REQUEST path,
+  not just streaming (Plan 04 B1/T1). Why: serde_json's string IndexMut promotes ONLY `Null`
+  to an object; every other non-object root panics. Do this: guard the root type before any
+  IndexMut rewrite and forward bodies the rewrites cannot own VERBATIM — the proxy does not
+  reject bodies the backend should reject (transparency principle); note a `null` root is not
+  safe-by-accident either (it gets silently promoted and rewritten, so verbatim is the more
+  honest contract). Do **not**: answer 400 for such bodies, and do not assume the panic is
+  streaming-only.

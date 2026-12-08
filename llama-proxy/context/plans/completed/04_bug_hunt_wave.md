@@ -1,7 +1,8 @@
 # Plan 04 — Bug-hunt wave: panic guards, fix-layer fidelity, stats semantics
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-12-08
+> **Revised**: 2026-12-08 — closed at 11/11 tasks; T8's After-note outcome recorded as minimal (b)
 > **Depends on**: N/A
 > **Goal**: Fix the 11 bugs verified in the 2026-12-08 bug hunt — panic classes, fix-layer data corruption, stats semantics, dump fidelity, header hygiene, config bounds, scrape fan-out — one task per fix area, each with a pinning test.
 > **Agent**: implementation agent
@@ -327,18 +328,21 @@ Expected: new test — N=4 concurrent `kv_cache_info` calls against a mock `/met
 
 ## Verification Checklist
 
-- [ ] T1: B1 curls (`[1,2,3]`, `"hi"`, `42`, `true`, `/v1/messages` array) → no panic line in the proxy log, proxy answers its own backend-error path; object-root stream-rewrite tests green; null-root verbatim pinned
-- [ ] T2: live dump with fake mode + client `stream:true` → dumped `req.*` shows `"stream": false`
-- [ ] T3: mock-backend test → `Connection`/`TE`/`Transfer-Encoding` absent at the backend, custom headers present
-- [ ] T4: four malformed-chunk pins in `streaming::` tests → no panic, accumulators sane; pre-existing merge tests green
-- [ ] T5: Anthropic cache-shape test → total_tokens 60_600 and total_tps reconciles; no-cache Anthropic tests unchanged; docs synced in the same commit
-- [ ] T6: merge usage→null test → usage survives
-- [ ] T7: B7 inputs → number bytes verbatim + first-wins; pretty-print formatting preserved
-- [ ] T8: depth-130 no-dup args → no fix attempt, no ERROR log; deep-dup outcome recorded per After-note
-- [ ] T9: B9 input + `{`-delimiter variant + mixed → original bytes forwarded; top-level control still fixes
-- [ ] T10: huge `timeout_secs` → ConfigError::Validation naming the field; normal value loads
-- [ ] T11: 4 concurrent cold calls → exactly 1 scrape at the mock, all callers served
-- [ ] All: gate legs runnable on this box pass on the final commit (check/clippy-default/fmt/test-lib); the two `--features influxdb` legs remain unsatisfiable here (standing constraint) — stated, not implied
-- [ ] All: every B1-B11 reproduction re-run against the FINAL build (scratch crate + live binary), outputs in the tracker's Evidence table
-- [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
-- [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
+All boxes ticked 2026-12-08 at close; evidence = the tracker's Evidence table (per-task rows +
+the FINAL rows) unless named inline.
+
+- [x] T1: B1 curls (`[1,2,3]`, `"hi"`, `42`, `true`, `/v1/messages` array) → no panic line in the proxy log, proxy answers its own backend-error path; object-root stream-rewrite tests green; null-root verbatim pinned — FINAL live re-run: 6 requests, all HTTP 502 (own backend-error path), 0 panic lines, /health 200; `non_object_json_roots_on_completion_paths_forward_verbatim` green
+- [x] T2: live dump with fake mode + client `stream:true` → dumped `req.*` shows `"stream": false` — FINAL live re-run: `req.json` shows `"stream": false`
+- [x] T3: mock-backend test → `Connection`/`TE`/`Transfer-Encoding` absent at the backend, custom headers present — `hop_by_hop_request_headers_never_reach_the_backend` (handler.rs:4298) green in the final suite
+- [x] T4: four malformed-chunk pins in `streaming::` tests → no panic, accumulators sane; pre-existing merge tests green — the 4 pins green in the final suite
+- [x] T5: Anthropic cache-shape test → total_tokens 60_600 and total_tps reconciles; no-cache Anthropic tests unchanged; docs synced in the same commit — `anthropic_total_tokens_spans_the_cached_prefix_and_reconciles_with_total_tps` green; docs in the T5 commit
+- [x] T6: merge usage→null test → usage survives — the T6 pin green in the final suite
+- [x] T7: B7 inputs → number bytes verbatim + first-wins; pretty-print formatting preserved — FINAL scratch re-run verbatim + first-wins; `test_duplicate_filepath_repair_preserves_formatting` green
+- [x] T8: depth-130 no-dup args → no fix attempt, no ERROR log; deep-dup outcome recorded per After-note — `deep_but_valid_arguments_are_not_malformed` green (false → no attempt); outcome = minimal (b), tracker Notes
+- [x] T9: B9 input + `{`-delimiter variant + mixed → original bytes forwarded; top-level control still fixes — 3 pins green + FINAL scratch re-run
+- [x] T10: huge `timeout_secs` → ConfigError::Validation naming the field; normal value loads — pin green + FINAL CLI re-run (exit 1 naming the field; 300 loads)
+- [x] T11: 4 concurrent cold calls → exactly 1 scrape at the mock, all callers served — pin green + regression check (lock removed → 4 scrapes, test fails)
+- [x] All: gate legs runnable on this box pass on the final commit (check/clippy-default/fmt/test-lib); the two `--features influxdb` legs remain unsatisfiable here (standing constraint) — stated, not implied — FINAL gate re-run green (982 tests); code state == the T11 commit, the close commit touches only `context/` markdown; influxdb legs unsatisfiable (OpenSSL 4, pitfalls.md Toolchain)
+- [x] All: every B1-B11 reproduction re-run against the FINAL build (scratch crate + live binary), outputs in the tracker's Evidence table — FINAL rows: scratch REPRO1/2/3, live B1/B2, CLI B10; B3/B4/B5/B6/B11 reproduce as suite tests (the 982-test run IS the re-run)
+- [x] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read — `context/distilled.md` (new) + `context/pitfalls.md` "Fix-layer scanning and serde_json verdicts" (3 entries)
+- [x] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C) — this commit

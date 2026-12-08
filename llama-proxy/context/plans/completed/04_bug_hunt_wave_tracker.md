@@ -4,7 +4,7 @@
 
 - Status: 100% complete (11/11 tasks)
 - Start date: 2026-12-08
-- Plan: `context/plans/04_bug_hunt_wave.md`
+- Plan: `context/plans/completed/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
 
 ## Resume Instructions
@@ -64,6 +64,12 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T10: `cargo test --workspace --lib config::` + full suite | 124 config tests, full 981 passed (980 + 1 pin) | 1 | fmt clean; clippy clean (only the 2 pre-existing unused-dep manifest warnings) |
 | 2026-12-08 | T11: regression check — lock-hold temporarily removed, `kv_cache_info_concurrent_cold_callers_share_one_scrape` re-run | "4 concurrent cold callers -> 4 scrape(s), 0 spare frame(s) unconsumed", assertion FAILED — then restored, test green | 1 | proves the test catches B11 (fan-out is real: 4 callers = 4 scrapes without the lock) and the lock is what makes it 1 |
 | 2026-12-08 | T11: `cargo test --workspace --lib compat::` + full suite | 10 compat tests (9 existing + 1 new), full 982 passed | 1 | sequential + Failed-backoff tests unchanged; fmt clean; clippy clean (only the 2 pre-existing unused-dep manifest warnings) |
+| 2026-12-08 | FINAL: scratch-crate re-run (REPRO1/2/3 + CTRL1/2) against the post-T11 build | REPRO1 number bytes verbatim + first-wins `/a`; REPRO2 original forwarded; CTRL2 top-level fills; REPRO3 fail-safe unchanged | 1 | B7/B9/B8 fixed at the registry layer on the final build |
+| 2026-12-08 | FINAL: live B1 re-run (debug binary :18799, backend :9 unreachable) | `[1,2,3]`/`"hi"`/`42`/`true`/null roots + `/v1/messages` array → HTTP 502 (proxy's own backend-error path), 0 panic lines in the log, process survives, /health 200 | 6 requests | B1 fixed live; the verbatim-forward attribution is a debug-level line (off by default) |
+| 2026-12-08 | FINAL: live B2 re-run (config-dump.yaml, mock :18700, fake mode) | client `stream:true` → dumped `req.json` shows `"stream": false` | 1 | B2 fixed live: the dump records the bytes actually sent, not the client's |
+| 2026-12-08 | FINAL: B10 CLI re-run | poison `timeout_secs: 18446744073709551615` → exit 1, "augment-backend timeout_secs ... exceeds the supported maximum 86400"; sane (300) → exit 0 | 1 | B10 fixed at the CLI on the final build |
+| 2026-12-08 | FINAL: B3/B4/B5/B6/B11 re-run = full `cargo test --workspace --lib` on the final tree | 982 passed | 1 | these findings' reproductions are unit/mock tests inside the suite; the suite run IS the re-run |
+| 2026-12-08 | FINAL gate: `cargo check --workspace` + `clippy --all-targets` + `fmt --check` + `test --workspace --lib` | all green (982 tests); clippy: only the 2 pre-existing unused-dep manifest warnings; the two `--features influxdb` legs remain unsatisfiable here (standing constraint, pitfalls.md Toolchain) | 1 | code state == the T11 commit; the close commit touches only `context/` markdown |
 
 ## Notes / Deviations
 
