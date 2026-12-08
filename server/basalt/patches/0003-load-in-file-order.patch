@@ -1,0 +1,286 @@
+Local patch for iphands/local-mind server/basalt (Plan 25) — not upstream.
+
+Two switches for storage that is only fast when it is read in order (NFS onto spinning RAID):
+BASALT_LOAD_ORDER=file makes Loader::run put every file read of a plan — the cards' share and
+RAM's — in one queue sorted by file and offset, so the workers move through each file once,
+front to back (upstream reads the cards' share first, in the plan's order: for the expert-cache
+prefill that is profile rank order, ~19k scattered 4.4 MB reads). A file the plan names twice
+(by path and by descriptor) is ordered as one, by (st_dev, st_ino). BASALT_LOAD_THREADS=N
+(1-64) replaces the thread count of every Loader. Unset, empty or `plan`: upstream's order
+and counts, byte for byte. The card bookkeeping that assumed the cards' reads come first now
+asks each task whether it is a card's read, which is the same thing in upstream's order.
+Fits jesdga95/basalt at bf55f01d (v0.7.0); ./build checks the fit before building.
+
+diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
+--- a/src/core/loader.cpp
++++ b/src/core/loader.cpp
+@@ -14,10 +14,16 @@
+ #include <cerrno>
+ #include <chrono>
+ #include <cmath>
++#include <cstdlib>
+ #include <cstring>
+ #include <map>
+ #include <mutex>
+ #include <thread>
++#include <tuple>
++
++#ifndef _WIN32
++#include <sys/stat.h>
++#endif
+ 
+ namespace basalt::core {
+ 
+@@ -287,6 +293,39 @@
+     cudaEvent_t ev[2] = {nullptr, nullptr};
+ };
+ 
++// Local patch (basalt server/basalt patches/0003): two switches for storage that is only fast when read in order,
++// such as NFS on spinning disks.  Both are read once; unset, the loader behaves as upstream's.
++//   BASALT_LOAD_ORDER=file   every file read of a plan, for the cards and for RAM, in one queue sorted by file and
++//                            offset: the workers move through each file once, front to back.  Unset or `plan`: the
++//                            plan's order, the cards' share first.
++//   BASALT_LOAD_THREADS=N    the readers of every loader (1-64) in place of the count it was made with.
++// Read at each use (a test sets them in-process); each says what it does once, on its first use.
++bool file_order() {
++    static std::atomic<bool> said{false};
++    const char* v = std::getenv("BASALT_LOAD_ORDER");
++    if (v == nullptr || *v == '\0' || std::strcmp(v, "plan") == 0) return false;
++    const bool on = std::strcmp(v, "file") == 0;
++    if (!said.exchange(true)) {
++        if (on) basalt::log::info("basalt", "BASALT_LOAD_ORDER=file: each load reads its files once, in file order");
++        else basalt::log::warn("basalt", "BASALT_LOAD_ORDER=%s is not plan or file: the plan's order", v);
++    }
++    return on;
++}
++
++int load_threads(int asked) {
++    static std::atomic<bool> said{false};
++    const char* v = std::getenv("BASALT_LOAD_THREADS");
++    if (v == nullptr || *v == '\0') return asked;
++    char* end = nullptr;
++    const long t = std::strtol(v, &end, 10);
++    const bool ok = end != v && *end == '\0' && t >= 1 && t <= 64;
++    if (!said.exchange(true)) {
++        if (ok) basalt::log::info("basalt", "BASALT_LOAD_THREADS=%ld: every load reads with %ld threads", t, t);
++        else basalt::log::warn("basalt", "BASALT_LOAD_THREADS=%s is not 1-64: each loader keeps its own count", v);
++    }
++    return ok ? (int) t : asked;
++}
++
+ }  // namespace
+ 
+ struct Loader::Impl {
+@@ -423,7 +462,7 @@
+     }
+ };
+ 
+-Loader::Loader(int threads) : impl_(new Impl(threads)) {}
++Loader::Loader(int threads) : impl_(new Impl(load_threads(threads))) {}
+ 
+ bool Loader::prepare(const std::vector<int>& devices, std::string& err) {
+     int prev = 0;
+@@ -541,6 +580,35 @@
+     });
+     const size_t device_tasks = rounds[0].size();
+     rounds[0].insert(rounds[0].end(), host_reads.begin(), host_reads.end());
++    // BASALT_LOAD_ORDER=file (patches/0003): the cards' reads and RAM's in one queue, by file and offset.  A file the
++    // plan names twice (by path and by descriptor) is one file here: it is ordered by what it is, not by its name.
++    const bool in_file_order = file_order() && rounds[0].size() > 1;
++    if (in_file_order) {
++        std::vector<std::pair<uint64_t, uint64_t>> ids;   // (device, inode) of each file opened so far
++        std::vector<size_t> file_rank(handles.size());
++        for (size_t i = 0; i < handles.size(); ++i) {
++            std::pair<uint64_t, uint64_t> id{~0ull, i};   // a file that cannot be told apart is its own
++#ifndef _WIN32
++            struct stat st {};
++            const int fd = handles[i]->direct >= 0 ? handles[i]->direct : handles[i]->buffered;
++            if (fd >= 0 && fstat(fd, &st) == 0) id = {(uint64_t) st.st_dev, (uint64_t) st.st_ino};
++#endif
++            const auto at = std::find(ids.begin(), ids.end(), id);
++            file_rank[i] = (size_t) (at - ids.begin());
++            if (at == ids.end()) ids.push_back(id);
++        }
++        std::stable_sort(rounds[0].begin(), rounds[0].end(), [&](const Task& a, const Task& b) {
++            const LoadItem& ia = items[a.item];
++            const LoadItem& ib = items[b.item];
++            return std::make_tuple(file_rank[(size_t) ia.file], ia.off + a.off) <
++                   std::make_tuple(file_rank[(size_t) ib.file], ib.off + b.off);
++        });
++        uint64_t bytes = 0;
++        for (const Task& t : rounds[0]) bytes += t.len;
++        if (bytes >= (1ull << 30))
++            basalt::log::info("basalt loader", "file order: %zu reads, %.2f GiB from %zu file(s), %d threads", rounds[0].size(),
++                              (double) bytes / 1073741824.0, ids.size(), m.threads);
++    }
+     const int n_workers = (int) std::min<size_t>((size_t) m.threads, std::max(rounds[0].size(), rounds[1].size()));
+     if (!m.staging(n_workers, round_up(piece), out_piece > 0 ? round_up(out_piece) + kAlign : 0, any_dev, err)) return false;
+ 
+@@ -569,10 +637,12 @@
+     // the bar's label in the device sweep: the first card in that order whose share is not yet placed
+     std::mutex card_mu;
+     std::vector<std::pair<int, size_t>> card_left;   // (card, its tasks not yet placed), in the sweep's order
+-    for (size_t ti = 0; ti < device_tasks; ++ti) {
+-        const int d = items[rounds[0][ti].item].device;
+-        if (card_left.empty() || card_left.back().first != d) card_left.emplace_back(d, 0);
+-        ++card_left.back().second;
++    for (const Task& t : rounds[0]) {   // one entry a card: in file order a card's reads are not in one run
++        const LoadItem& it = items[t.item];
++        if (it.dev == nullptr) continue;
++        auto at = std::find_if(card_left.begin(), card_left.end(), [&](const auto& c) { return c.first == it.device; });
++        if (at == card_left.end()) at = card_left.emplace(card_left.end(), it.device, 0);
++        ++at->second;
+     }
+     auto card_label = [&]() {   // under card_mu
+         for (const auto& [d, left] : card_left)
+@@ -621,7 +691,7 @@
+         }
+     };
+     auto take = [&](int wi, const std::vector<Task>& tasks, std::atomic<size_t>& next) -> size_t {
+-        if (&tasks != &rounds[0] || device_tasks == 0) return next.fetch_add(1);
++        if (&tasks != &rounds[0] || device_tasks == 0 || in_file_order) return next.fetch_add(1);
+         if (n_workers >= 2 * kRamFirst && wi >= n_workers - kRamFirst && next.load() < device_tasks)
+             if (const size_t i = take_ram(true); i < tasks.size()) return i;
+         if (const size_t i = next.fetch_add(1); i < device_tasks) return i;
+@@ -719,7 +789,7 @@
+             }
+             LoadProgress::placed(scaled(it.count, t.off + t.len, it.bytes) - scaled(it.count, t.off, it.bytes),
+                                  share_of[t.item]);
+-            if (&tasks == &rounds[0] && ti < device_tasks) {
++            if (&tasks == &rounds[0] && it.dev != nullptr) {   // a card's read, wherever the order put it
+                 card_placed(it.device);
+                 if (device_left.fetch_sub(1) == 1) device_done();
+             }
+diff -u -r a/tests/core/loader_test.cpp b/tests/core/loader_test.cpp
+--- a/tests/core/loader_test.cpp
++++ b/tests/core/loader_test.cpp
+@@ -814,6 +814,121 @@
+     basalt::platform::free_aligned(h);
+ }
+ 
++// Local patch (patches/0003): BASALT_LOAD_ORDER=file and BASALT_LOAD_THREADS.  The same plan in file order lands the
++// same bytes: items queued against the file's order, the file named by path and by descriptor, an item of several
++// pieces, a conversion; with 1, 3 and 8 readers, and with values the loader refuses.
++void set_env(const char* k, const char* v) {
++#ifdef _WIN32
++    _putenv_s(k, v != nullptr ? v : "");
++#else
++    if (v != nullptr) setenv(k, v, 1);
++    else unsetenv(k);
++#endif
++}
++
++void file_order(const TestFile& f) {
++    struct R { uint64_t off, len; Conv conv; bool by_fd; };
++    // against the file's order, alternating the two names of the file; one item of three pieces
++    const R ranges[] = {{(30u << 20) + 5, 3 << 20, Conv::Copy, false}, {4096, 1 << 20, Conv::Copy, true},
++                        {(20u << 20) + 1, 40000, Conv::Copy, true},      {(2u << 20) + 4, (35u << 20) - 3, Conv::Copy, false},
++                        {(25u << 20), 1 << 16, Conv::Bf16High, true},    {7, 4089, Conv::Copy, false},
++                        {f.bytes.size() - 100, 100, Conv::Copy, true}};
++    const int fd = basalt::platform::open_fd_utf8(f.path);
++    check(fd >= 0, "file order: open the test file");
++    if (fd < 0) return;
++    for (const char* threads : {"1", "3", "8", "0", "many"}) {   // the last two are refused: the loader keeps its 8
++        set_env("BASALT_LOAD_ORDER", "file");
++        set_env("BASALT_LOAD_THREADS", threads);
++        LoadPlan plan;
++        const int by_path = plan.file(f.path);
++        const int by_fd = plan.file_fd(fd);
++        std::vector<std::vector<uint8_t>> out;
++        for (const R& r : ranges) out.emplace_back(conv_out_bytes(r.conv, r.len) + 8, (uint8_t) 0xEE);
++        for (size_t i = 0; i < out.size(); ++i) {
++            LoadItem it;
++            it.file = ranges[i].by_fd ? by_fd : by_path;
++            it.off = ranges[i].off;
++            it.bytes = ranges[i].len;
++            it.conv = ranges[i].conv;
++            it.host = out[i].data();
++            plan.add(it);
++        }
++        Loader loader;
++        std::string err;
++        check(loader.run(plan, err), "file order: run");
++        for (size_t i = 0; i < out.size(); ++i) {
++            const R& r = ranges[i];
++            const uint64_t n = conv_out_bytes(r.conv, r.len);
++            std::vector<uint8_t> want(n);
++            if (r.conv == Conv::Copy) std::memcpy(want.data(), f.bytes.data() + r.off, n);
++            else
++                for (uint64_t k = 0; k < r.len / 4; ++k) std::memcpy(want.data() + k * 2, f.bytes.data() + r.off + k * 4 + 2, 2);
++            check(std::memcmp(out[i].data(), want.data(), n) == 0, "file order: bytes");
++            check(out[i][n] == 0xEE, "file order: wrote past its end");
++        }
++    }
++    basalt::platform::close_fd(fd);
++
++    // with a card: a RAM read before the card's in the file is read first, so the bar reads the card's share only once
++    // both are placed (upstream's order, cards_first, places the card's bytes first)
++    if (has_device()) {
++        constexpr uint64_t kLen = 16u << 20;
++        void* d = nullptr;
++        uint8_t* h = (uint8_t*) basalt::platform::alloc_aligned(kLen, 4096);
++        if (cudaMalloc(&d, kLen) != cudaSuccess || h == nullptr) {
++            check(false, "file order: buffers");
++        } else {
++            set_env("BASALT_LOAD_THREADS", "1");
++            LoadPlan plan;
++            const int file = plan.file(f.path);
++            LoadItem card;
++            card.file = file;
++            card.off = (20u << 20) + 5;
++            card.bytes = kLen;
++            card.dev = d;
++            plan.add(card);
++            LoadItem ram = card;
++            ram.off = 8192;
++            ram.dev = nullptr;
++            ram.host = h;
++            plan.add(ram);
++            const std::string path = (std::filesystem::current_path() / "loader_test_order.txt").string();
++            std::fflush(stderr);
++            check(std::freopen(path.c_str(), "w", stderr) != nullptr, "file order: capture the bar");
++            Loader loader;
++            std::string err;
++            const bool ok = place_start(loader, plan, err);
++            std::fflush(stderr);
++            const std::string after = path + ".after";
++            check(std::freopen(after.c_str(), "w", stderr) != nullptr, "file order: release the bar");
++            check(ok, "file order: card run");
++            std::vector<uint8_t> back(kLen);
++            check(cudaMemcpy(back.data(), d, kLen, cudaMemcpyDeviceToHost) == cudaSuccess &&
++                      std::memcmp(back.data(), f.bytes.data() + card.off, kLen) == 0 &&
++                      std::memcmp(h, f.bytes.data() + ram.off, kLen) == 0,
++                  "file order: card and ram bytes");
++            std::ifstream in(path);
++            std::vector<std::string> seq;
++            for (std::string l; std::getline(in, l);) {
++                unsigned long long a = 0, b = 0;
++                char into[32] = {};
++                if (std::sscanf(l.c_str(), "basalt load: into %31s", into) == 1) seq.push_back(into);
++                else if (std::sscanf(l.c_str(), "basalt load: weights %llu %llu", &a, &b) == 2) seq.push_back(std::to_string(a));
++            }
++            in.close();
++            const std::vector<std::string> want = {"0", "cuda0", std::to_string(kLen), std::to_string(2 * kLen), "ram"};
++            check(seq == want, "file order: the ram bytes lower in the file are read before the card's");
++            std::error_code ec;
++            std::filesystem::remove(path, ec);
++            std::filesystem::remove(after, ec);
++        }
++        cudaFree(d);
++        basalt::platform::free_aligned(h);
++    }
++    set_env("BASALT_LOAD_ORDER", nullptr);
++    set_env("BASALT_LOAD_THREADS", nullptr);
++}
++
+ }  // namespace
+ 
+ int main() {
+@@ -834,6 +949,7 @@
+     descriptor(f);
+     device(f);
+     cards_first(f);
++    file_order(f);
+     std::printf("loader_test: %s\n", fails ? "FAIL" : "ok");
+     return fails ? 1 : 0;
+ }

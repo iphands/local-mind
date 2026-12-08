@@ -105,10 +105,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   retired, gate step 2c guards upstream's fence fix, image `cu1343-sm120-bf55f01` built with `0001` only, gate
   1–6 with 5b pass on it; T2: `./run-qwen4` serves the 2026-12-05 pack, 851 of 851 requests `end=stop`); next
   **T3** (Plan 23 to `abandoned/`), then T4. The other launchers are not booted on the image.
-- **Plan 25** — Local patch: the start reads the pack once, front to back: in progress, 1/7 tasks done (T1: `./run`
-  defaults to the Q6_K_XL pack, `./run-hy4` and `./preload` to the local Hy4-flash copy; gate 1–6 with 5b pass);
-  next **T2**, `patches/0003` (`BASALT_LOAD_ORDER=file`, `BASALT_LOAD_THREADS`), then T3 (launcher knobs) and
-  the owner's build (T4) and boots (T5).
+- **Plan 25** — Local patch: the start reads the pack once, front to back: in progress, 2/7 tasks done (T1: `./run`
+  defaults to the Q6_K_XL pack, `./run-hy4` and `./preload` to the local Hy4-flash copy; T2: `patches/0003`,
+  `BASALT_LOAD_ORDER=file` and `BASALT_LOAD_THREADS`, host-tested, not in an image yet); next **T3** (launcher
+  knobs), then the owner's build (T4) and boots (T5).
 
 ## Plans <!-- hp:plans -->
 
