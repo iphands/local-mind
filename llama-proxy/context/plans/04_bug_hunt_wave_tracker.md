@@ -1,0 +1,60 @@
+# Plan 04 — Bug-hunt wave: panic guards, fix-layer fidelity, stats semantics — Tracker
+
+## Overview
+
+- Status: 0% complete (0/11 tasks)
+- Start date: — (set when T1 starts)
+- Plan: `context/plans/04_bug_hunt_wave.md`
+- Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
+
+## Resume Instructions
+
+1. Read the project root `CLAUDE.md`, `context/plans/RULES.md` (in full), then `04_bug_hunt_wave.md`.
+2. Environment: plain `cargo` (1.100.1); the `--features influxdb` gate legs CANNOT build here (openssl-sys vs OpenSSL 4 — SERIES standing constraint); run the runnable legs: `cargo check --workspace`, `cargo clippy --all-targets` (READ the output — exit 0 alone does not prove zero warnings; the two unused-dep manifest warnings are pre-existing and out of scope), `cargo fmt --check` (run `cargo fmt` first if edits reflow), `cargo test --workspace --lib`.
+3. Ordering: T1→T11 in plan order. T7 before T8 (same file; T8's verdict rides T7's restructure). Each task: edit → pinning test → gate legs → tracker row → commit, all together (Rule B).
+4. Commit per task as `[proxy][P4][T<n>][<topic>] <summary>`, with **this tracker's row in the same commit**; the scope tag must match RULES.md Rule B (`[proxy]`, never `[llama-proxy]`).
+5. Git discipline: never push; no co-author trailers; history append-only; stage explicit paths only (`git add llama-proxy/...`) — the monorepo root carries OTHER projects' uncommitted work (server/basalt etc.) that must never be staged.
+
+## Open Unknowns
+
+- Whether any existing test pins the serde-normalized OUTPUT FORMAT of a dup-filePath repair (T7 would change it to verbatim bytes). Settle in T7 by running the suite and reading any failure; record the re-pin rationale in Notes.
+
+## Progress
+
+| # | Task | File / Module | Status | Notes |
+|---|------|---------------|--------|-------|
+| 1 | T1: non-object bodies verbatim (B1) | `src/proxy/handler.rs` | pending | |
+| 2 | T2: dump bytes-actually-sent (B2) | `src/proxy/handler.rs` | pending | |
+| 3 | T3: hop-by-hop request headers (B3) | `src/proxy/handler.rs` | pending | |
+| 4 | T4: SSE accumulator guards (B4) | `src/proxy/streaming.rs` | pending | |
+| 5 | T5: Anthropic total_tokens (B5) | `src/stats/collector.rs` + docs | pending | metrics-calculation change — this plan is the plan-gate item |
+| 6 | T6: null-usage merge guard (B6) | `src/stats/collector.rs` | pending | |
+| 7 | T7: byte-preserving dup repair (B7) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | |
+| 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | after T7 |
+| 9 | T9: depth-1 slot enforcement (B9) | `src/fixes/toolcall_malformed_arguments_fix.rs` | pending | |
+| 10 | T10: augment timeout bound (B10) | `src/config/loader.rs` | pending | |
+| 11 | T11: KV scrape single-flight (B11) | `src/proxy/compat.rs` | pending | |
+
+**Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
+the last three always carry a reason in the row's Notes cell.
+
+## Evidence
+
+| Date | What ran (command / build / input) | Result | Runs | Spread / notes |
+|------|------------------------------------|--------|------|----------------|
+| 2026-12-08 | `cargo test --workspace --lib` (pre-wave baseline) | 960 passed, 0 failed | 1 | pre-existing state, not a wave measurement |
+| 2026-12-08 | live: debug binary, single-backend :18799, `curl -d '[1,2,3]' /v1/chat/completions` | panic `cannot access key "stream" in JSON array` (index.rs:102), curl exit 52; `"hi"`/`42`/`true`/`/v1/messages`-array same; `null` root → 502 no panic; process survives, /health 200 | 1 per root type | B1 reproduction; process-survival observed, not measured |
+
+## Notes / Deviations
+
+**Anything the plan asserted that turned out to be wrong, and what was done instead
+(Rule E). Negative and inconclusive results too. Be blunt — a wrong Key Fact
+recorded honestly is worth more than a clean-looking tracker.**
+
+## Follow-ups
+
+**Everything left below the bar becomes a row here, naming this plan or a later one.**
+
+| Follow-up | Why | Lands in |
+|-----------|-----|----------|
+| (empty at plan creation) | | |
