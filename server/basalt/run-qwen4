@@ -14,10 +14,12 @@
 #                               xhigh "for complex tasks where quality matters most" — the owner's choice
 #   sampling         temperature 1.0, top-p 0.95, top-k 20, min-p 0, presence 0, repetition 1.0
 #   thinking cap     262144 tokens; smaller when a request's max_tokens is
+#   DRAFTER          mtp        --drafter: mtp (the pack's MTP layer, Qwen's weights of 2026-12-07) or dflash2
+#                               (the engine's own default on one card, as before Plan 27) — the owner's (2026-12-07)
 # The cards give no coding-only settings: these are Qwen's for thinking mode (Plan 21, 2026-12-04); six slots
 # and xhigh are the owner's (2026-12-04). They are defaults: PARALLEL and EFFORT from the caller win, what a
 # request sends wins, and EXTRA_ARGS goes after them, so it wins too.
-# Needs an image built after Basalt v0.6.2.
+# Needs an image built after Basalt v0.6.2 (--max-running, --drafter).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -28,7 +30,9 @@ esac
 export PACK=${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen4-35B-A3B-NVFP4.basalt}
 export MAX_CONTEXT=${MAX_CONTEXT:-400000}
 [[ " $* " == *' --single '* ]] || export PARALLEL=${PARALLEL:-6}     # --single is ./run's one slot
-preset="--reasoning-effort ${EFFORT:-xhigh} --reasoning-budget-tokens 262144"
+DRAFTER=${DRAFTER:-mtp}
+[[ $DRAFTER == mtp || $DRAFTER == dflash2 ]] || { echo "## DRAFTER must be mtp or dflash2, got '$DRAFTER'." >&2; exit 1; }
+preset="--reasoning-effort ${EFFORT:-xhigh} --reasoning-budget-tokens 262144 --drafter $DRAFTER"
 preset+=" --temperature 1.0 --top-p 0.95 --top-k 20 --min-p 0 --presence-penalty 0 --repetition-penalty 1.0"
 export EXTRA_ARGS="$preset ${EXTRA_ARGS:-}"
 exec "$HERE/run" "$@"

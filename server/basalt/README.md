@@ -210,12 +210,16 @@ remote for images: `data:` URLs work; image URLs and paths need `--image-url-hos
 ./run-qwen4                # 6 slots, each up to 400000 tokens, reasoning effort xhigh
 PARALLEL=3 ./run-qwen4     # fewer slots (1..8); ./run-qwen4 --single is one
 EFFORT=high ./run-qwen4    # the model card's own default effort
+DRAFTER=dflash2 ./run-qwen4  # the engine's own drafter on one card, as before 2026-12-07
 ```
 
 `./run` with other defaults, so every `./run` knob works: the Qwen4 pack, `MAX_CONTEXT=400000`,
 `PARALLEL=6` (six slots on one KV pool; `./run` itself starts three), `--reasoning-effort xhigh`
 (`EFFORT`; the card's default is `high`), thinking capped at 262,144 tokens, and temperature 1.0, top-p 0.95,
-top-k 20, no penalties. The model cards give no coding-only settings; these are Qwen's for thinking mode.
+top-k 20, no penalties, and `--drafter mtp` (`DRAFTER`): the pack's MTP layer, with Qwen's updated weights of
+2026-12-07, drafts in place of the DFlash 2 block drafter the engine picks on one card (Plan 27, the owner's choice;
+by the model card's numbers about as fast on structured output and faster on conversation and prose; not yet
+measured here). The model cards give no coding-only settings; these are Qwen's for thinking mode.
 What a request sends wins over them.
 
 ### Hy4-flash: `./run-hy4`

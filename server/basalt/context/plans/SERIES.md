@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `27`.** <!-- hp:next-free -->
+**Next free plan number: `28`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -113,6 +113,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 26** — Repin Basalt to v0.7.1: in progress, 1/3 tasks done (T1: pin at `7f065b4`, image `1e7dd216ad92` =
   `cu1343-sm120-7f065b4` built by the owner with `0001` and `0003`, gate 1–6 with 5b pass on it). Next **T2**, the owner's
   boots on it, then T3.
+- **Plan 27** — Qwen4 drafts with its MTP layer by default (`DRAFTER=mtp` in `./run-qwen4`): in progress, 1/3 tasks done
+  (T1: the knob, gate step 4, README; gate 1–6 with 5b pass on the v0.7.1 image). Next **T2**, the owner's boot, then T3.
 
 ## Plans <!-- hp:plans -->
 
@@ -146,6 +148,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 24 | Repin Basalt to v0.7.0 (`bf55f01`) for the new Qwen4 pack, and retire `patches/0002` | 21 (T2), 12 (T1), 23 (T1) | in-progress | The 2026-12-05 Qwen4 pack (`hc_fp8`, no `hc8`) does not load on `fb5945a`. v0.7.0 reads it; upstream fixed the fence leak (`d7a3f4e2d`), so `0002` goes and gate 2c guards the fix. |
 | 25 | Local patch: the start reads the pack once, front to back (`BASALT_LOAD_ORDER=file`, `BASALT_LOAD_THREADS`) | 24 (T1's image), 12 (T1) | in-progress | The Q6_K_XL pack from NFS hit the 900 s start timeout at 54%: ~19k expert blobs read in profile order, ~70 MB/s. `patches/0003`, launcher knobs, owner boots at 8/4/2 readers. |
 | 26 | Repin Basalt to v0.7.1 (`7f065b4`) and rebuild the image | 24 (T1), 12 (T1), 25 (T2) | in-progress | `bf55f01` → `7f065b4`, 133 commits on; a patch release: no flag removed, one added. `0001` and `0003` fit unchanged; their files are the same at both pins. Owner builds and boots. |
+| 27 | Qwen4-35B-A3B drafts with its MTP layer by default: `DRAFTER=mtp` in `./run-qwen4` | 26 (T1's image), 24 (T1) | in-progress | Owner request after the pack gained Qwen's MTP weights of 2026-12-07; the card's numbers favour MTP on conversation and prose. `DRAFTER=dflash2` is the way back. One owner boot. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -168,6 +171,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 21_basalt_repin_main_qwen4 ──(the pin at T2)── 24_basalt_repin_v070 ──(retires patches/0002, reworks gate 2c; patches/0001 must fit)── 23_tool_call_fence_patch, 12_buffered_io_patch
 24_basalt_repin_v070 ──(the bf55f01 image and pin)── 25_load_in_file_order ──(patches/, ./build's fit check; edits run, run-hy4, run-ink, preload)── 12_buffered_io_patch
 24_basalt_repin_v070 ──(the pin at T1)── 26_basalt_repin_v071 ──(patches/0001 and 0003 must fit)── 12_buffered_io_patch, 25_load_in_file_order
+26_basalt_repin_v071 ──(the v0.7.1 image)── 27_qwen4_mtp_drafter ──(edits run-qwen4 and its gate checks)── 21_basalt_repin_main_qwen4
 16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── completed/18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
 ```
