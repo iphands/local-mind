@@ -108,8 +108,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 25** — Local patch: the start reads the pack once, front to back: in progress, 3/7 tasks done (T1: `./run`
   defaults to the Q6_K_XL pack, `./run-hy4` and `./preload` to the local Hy4-flash copy; T2: `patches/0003`,
   `BASALT_LOAD_ORDER=file` and `BASALT_LOAD_THREADS`, host-tested, not in an image yet; T3: `LOAD_ORDER=file` by
-  default in every launcher, `LOAD_THREADS` to set the readers); next **T4**, **blocked on the owner**: `./build`
-  and `loader_test`'s card cases, then T5, the boots.
+  default in every launcher, `LOAD_THREADS` to set the readers); T4 in progress: image `8d51390125eb` carries
+  `0003`, gate passes on it; next **owner**: `scripts/loader-test` on the card, then T5, the boots.
 
 ## Plans <!-- hp:plans -->
 

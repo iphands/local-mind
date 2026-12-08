@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Build and run Basalt's loader_test from the pinned source with our patches: scripts/loader-test
+#
+#   scripts/loader-test            build in a throwaway directory, run it on the RTX PRO 6000, clean up
+#   GPU=none scripts/loader-test   the host cases only (no card visible); the card cases are skipped
+#   KEEP=1 scripts/loader-test     keep the build directory (printed) to run ./build/loader_test again
+#
+# Why: the image is built with -DBUILD_TESTING=OFF, so no test ships in it. This builds the one target,
+# loader_test (tests/core/loader_test.cpp, which patches/0003 extends; Plan 25), on this host, from an
+# export of vendor/basalt at BASALT_SHA with every patches/*.patch applied the way the Dockerfile
+# applies them (name order, patch -p1 --fuzz=0). vendor/basalt is read, never written.
+#
+# Knobs (env)   default
+#   GPU         0          CUDA_VISIBLE_DEVICES for the run, by PCI bus order (nvidia-smi's): 0 is the RTX PRO
+#                          6000. none = no card: the host cases only. The card cases use a few tens of MB
+#   JOBS        16         build parallelism
+#   CUDA_HOME   /opt/cuda  where nvcc is (bin/nvcc)
+#   KEEP        0          1 = keep the build directory
+#
+# Pass: the last line is "loader_test: ok" and, with a card, no "no CUDA device" line. Exit status is the test's.
+# Takes ~2 min to build (CPU); the run takes seconds. Runs as you, no docker.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+VENDOR=$HERE/vendor/basalt
+
+die() { printf '## %s\n' "$@" >&2; exit 1; }
+case ${1:-} in
+  -h|--help) sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}"; exit 0 ;;
+  '') ;;
+  *) die "no arguments (scripts/loader-test --help)." ;;
+esac
+
+GPU=${GPU:-0}
+JOBS=${JOBS:-16}
+CUDA_HOME=${CUDA_HOME:-/opt/cuda}
+KEEP=${KEEP:-0}
+[[ $GPU == none || $GPU =~ ^[0-9]+$ ]] || die "GPU must be a card index or none, got '$GPU'."
+[[ $JOBS =~ ^[1-9][0-9]*$ ]] || die "JOBS must be a positive integer, got '$JOBS'."
+[[ $KEEP =~ ^[01]$ ]] || die "KEEP must be 0 or 1, got '$KEEP'."
+[[ -x $CUDA_HOME/bin/nvcc ]] || die "no nvcc at $CUDA_HOME/bin/nvcc (set CUDA_HOME)."
+for t in cmake ninja patch git tar; do command -v "$t" >/dev/null || die "$t is not installed."; done
+
+# the pin, and a checkout that is at it: the test must be of the source the image is built from
+# shellcheck source-path=SCRIPTDIR source=../versions.env
+source "$HERE/versions.env"
+[[ -n ${BASALT_SHA:-} ]] || die "versions.env does not set BASALT_SHA."
+[[ -d $VENDOR/.git ]] || die "no $VENDOR checkout: run PREFLIGHT_ONLY=1 ./build first."
+head=$(git -C "$VENDOR" rev-parse HEAD)
+[[ $head == "$BASALT_SHA" ]] || die "vendor/basalt is at ${head:0:9}, the pin is ${BASALT_SHA:0:9}: run PREFLIGHT_ONLY=1 ./build."
+
+T=$(mktemp -d "${TMPDIR:-/tmp}/loader-test.XXXXXX")
+if [[ $KEEP == 1 ]]; then
+  trap 'echo "== kept:  $T"' EXIT
+else
+  trap 'rm -rf "$T"' EXIT
+fi
+mkdir "$T/src"
+git -C "$VENDOR" archive HEAD | tar -x -C "$T/src"
+echo "== source: vendor/basalt at ${BASALT_SHA:0:9}, exported to $T/src"
+n=0
+for p in "$HERE"/patches/*.patch; do
+  [[ -e $p ]] || continue
+  echo "== applying ${p##*/}"
+  patch -d "$T/src" -p1 --fuzz=0 --no-backup-if-mismatch < "$p" || die "${p##*/} does not apply to ${BASALT_SHA:0:9}."
+  n=$(( n + 1 ))
+done
+echo "== patches: $n applied"
+
+export PATH=$CUDA_HOME/bin:$PATH
+echo "== build:  loader_test ($JOBS jobs; log $T/build.log)"
+if ! { cmake -S "$T/src" -B "$T/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DBASALT_MODELS=qwen4exp \
+       && cmake --build "$T/build" --target loader_test --parallel "$JOBS"; } > "$T/build.log" 2>&1; then
+  tail -20 "$T/build.log" >&2
+  KEEP=1; trap 'echo "== kept:  $T (the build failed)"' EXIT
+  die "the build failed (log above; kept in $T/build.log)."
+fi
+warnings=$(grep -ci 'warning' "$T/build.log" || true)
+echo "== built:  $warnings warning lines"
+
+# the test writes its 40 MB file in its working directory
+cd "$T"
+if [[ $GPU == none ]]; then
+  echo "== run:    no card visible (GPU=none): host cases only"
+  export CUDA_VISIBLE_DEVICES=
+else
+  echo "== run:    on card $GPU ($(nvidia-smi -i "$GPU" --query-gpu=name --format=csv,noheader 2>/dev/null || echo 'nvidia-smi did not answer'))"
+  export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=$GPU
+fi
+set +e
+"$T/build/loader_test"
+rc=$?
+set -e
+echo "== exit:   $rc"
+exit "$rc"

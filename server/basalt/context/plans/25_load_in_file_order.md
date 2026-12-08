@@ -38,7 +38,8 @@ on in the launchers, and measure the Q6_K_XL boot from NFS that the 900 s start 
 
 ## Scope
 
-**In**: `patches/` (new `0003`), `run`, `run-hy4`, `run-ink`, `preload` (T1: its default pack), `lib/common.sh`, gate step 4 in
+**In**: `patches/` (new `0003`), `run`, `run-hy4`, `run-ink`, `preload` (T1: its default pack), `lib/common.sh`,
+`scripts/loader-test` (T4, the owner's request: the test build as a script), gate step 4 in
 `context/plans/RULES.md`, `README.md`, plan bookkeeping, `context/`. T6 only: a serve-side patch and the
 launchers' pass-through.
 **Out**: `versions.env`, `Dockerfile`, `build` (they already apply and label every `patches/*.patch`);

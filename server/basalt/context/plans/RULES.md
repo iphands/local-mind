@@ -241,10 +241,11 @@ if the line is ever used as a *threshold*, it needs a guard first. **A paste wit
 not a step failure**: it is an incomplete evidence file, and the remedy is to re-paste, not to mark the gate
 red. Do not infer redness from the absence of a `FAIL` that was never written.
 **Expected counts — two sets, split on 2026-11-05 at Plan 02 T3** (decision recorded below):
-**`8 b` product** (`lib/common.sh` from Plan 01 T1, `build` T2, `run` T3, `publish` — added
+**`9 b` product** (`lib/common.sh` from Plan 01 T1, `build` T2, `run` T3, `publish` — added
 2026-11-05 outside a plan, the owner's image publisher — from Plan 11 on 2026-11-20, `run-hy4`
 (T1, `4 b` → `5 b`) and `preload` (T5, → `6 b`), and from Plan 14 on 2026-11-21, `run-ink` (T1,
-→ `7 b`), and from Plan 21 on 2026-12-04, `run-qwen4` (T5, → `8 b`); no `.py`, no `.json`) and
+→ `7 b`), and from Plan 21 on 2026-12-04, `run-qwen4` (T5, → `8 b`), and from Plan 25 on 2026-12-07,
+`scripts/loader-test` (T4, → `9 b`); no `.py`, no `.json`) and
 **`5 b` audit helpers** (`context/audit/scripts/ledger-grid.sh`, `t2-census.sh`,
 `t3-model-file-poc.sh`, `t3-census.sh`, `t3-inputs.sh`). Bump these when a file is added or removed on
 purpose — a count that silently drops is the failure this step exists for. *(Moved `3 b` → `5 b` on
@@ -337,7 +338,7 @@ echo "PRODUCT_B=$PRODUCT_B AUDIT_B=$AUDIT_B TOTAL_B=$((PRODUCT_B+AUDIT_B))"
 # context/audit/ the paths are `scripts/t2-census.sh`, from the project root `context/audit/scripts/…`.
 # No count can detect that; only naming the files can. This is a locally-owned sentinel — do not DRY
 # it into a pointer at the expected-count line, because a sentinel replaced by a citation cannot fail.
-for f in run run-hy4 run-ink run-qwen4 preload build lib/common.sh; do
+for f in run run-hy4 run-ink run-qwen4 preload build lib/common.sh scripts/loader-test; do
   awk -F'\t' -v w="$f" '$2==w{g=1} END{exit !g}' "$TSV" || echo "FAIL(1b) missing product bash: $f"
 done
 # enumeration: the printed sets are the sets the two numbers count, per Rule A.4 "look at it"
@@ -372,7 +373,7 @@ linted *before* `git add` — see the decision note above. (An earlier draft of 
 sentence contradicted the decision note two pages back. Corrected 2026-11-05.)
 
 ```bash
-# 2 — product bash set: run, run-hy4, run-ink, run-qwen4, preload, build, publish, lib/common.sh (audit generators go to 2b)
+# 2 — product bash set: run, run-hy4, run-ink, run-qwen4, preload, build, publish, lib/common.sh, scripts/loader-test (audit generators go to 2b)
 git ls-files -z . | while IFS= read -r -d '' f; do
   case "$f" in context/audit/scripts/*) continue ;; esac
   case "$(head -n1 "$f" 2>/dev/null)" in

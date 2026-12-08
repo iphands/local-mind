@@ -138,7 +138,9 @@ checks that the pinned parser still takes such a call. A third (Plan 25), `0003-
 with `BASALT_LOAD_ORDER=file` the start's pass reads every file read (the cards' share and RAM's) in one queue
 sorted by file and offset, so a pack is read once, front to back, instead of the expert-cache prefill's ~19k
 blobs in profile order; `BASALT_LOAD_THREADS=N` (1–64) sets the readers (upstream: 8). Unset, upstream's
-order. It is not in an image yet (Plan 25 T4). The configure line passes `-DBASALT_MODELS=all`, required
+order. It is not in an image yet (Plan 25 T4). The image builds no tests (`-DBUILD_TESTING=OFF`):
+`scripts/loader-test` builds Basalt's `loader_test` on this host from the pin with every patch applied, as the
+Dockerfile applies them, and runs it on the RTX PRO 6000 (`GPU=none`: the host cases only; `--help`). The configure line passes `-DBASALT_MODELS=all`, required
 from v0.6.0: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
 `tools/`, `data/`, and a `.venv` with upstream's pinned server dependencies) because the binary takes
 the directory above its own `bin/` as its install root and runs the Python server from there.
