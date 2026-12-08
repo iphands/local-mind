@@ -110,9 +110,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   `BASALT_LOAD_ORDER=file` and `BASALT_LOAD_THREADS`, host-tested, not in an image yet; T3: `LOAD_ORDER=file` by
   default in every launcher, `LOAD_THREADS` to set the readers); T4 in progress: image `8d51390125eb` carries
   `0003`, gate passes on it; next **owner**: `scripts/loader-test` on the card, then T5, the boots.
-- **Plan 26** — Repin Basalt to v0.7.1: in progress, 0/3 tasks done. T1's agent half is done and uncommitted: the
-  pin moved to `7f065b4` in `versions.env`, both patches fit, `preflight ok`. Next **owner**: `./build`; until then the
-  launchers stop with "run ./build first" (`IMAGE_OVERRIDE` boots the v0.7.0 image). Then the gate, T2 boots, T3.
+- **Plan 26** — Repin Basalt to v0.7.1: in progress, 1/3 tasks done (T1: pin at `7f065b4`, image `1e7dd216ad92` =
+  `cu1343-sm120-7f065b4` built by the owner with `0001` and `0003`, gate 1–6 with 5b pass on it). Next **T2**, the owner's
+  boots on it, then T3.
 
 ## Plans <!-- hp:plans -->
 
