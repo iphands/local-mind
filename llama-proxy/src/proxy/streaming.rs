@@ -1270,10 +1270,23 @@ fn merge_anthropic_events(events: Vec<SseEvent>) -> serde_json::Value {
             "message_start" => {
                 // message_start contains the initial message object
                 if let Some(msg) = event.data.get("message") {
-                    message = msg.clone();
-                    // Ensure content array exists
-                    if message.get("content").is_none() {
-                        message["content"] = json!([]);
+                    // P4-T4 [B4]: `message` becomes the accumulator root that every
+                    // later event IndexMut's (content, stop_reason, usage). A
+                    // non-object, non-null root (a scalar or array `message`) would
+                    // panic serde_json's IndexMut on the very next write. Only an
+                    // object (or null, which promotes) can be adopted; otherwise keep
+                    // the current accumulator and attribute the drop.
+                    if msg.is_object() || msg.is_null() {
+                        message = msg.clone();
+                        // Ensure content array exists
+                        if message.get("content").is_none() {
+                            message["content"] = json!([]);
+                        }
+                    } else {
+                        tracing::warn!(
+                            message_type = ?msg,
+                            "message_start carried a non-object `message`; keeping the current accumulator"
+                        );
                     }
                 }
             }
@@ -1440,6 +1453,16 @@ fn merge_tool_call_slot(slot: &mut serde_json::Value, new_call: &serde_json::Val
 }
 
 fn merge_chunk(acc: Option<serde_json::Value>, chunk: serde_json::Value) -> serde_json::Value {
+    // P4-T4 [B4] THE RULE for every accumulator author: serde_json's string
+    // IndexMut panics on any root that is not an object (only Null is promoted,
+    // everything else — scalars, arrays — panics "cannot access key ..."). A
+    // malformed backend chunk that is not a JSON object carries no OpenAI
+    // envelope at all: skip it and keep the accumulator, so a later valid
+    // chunk still merges. The observer runs AFTER the bytes were forwarded, so
+    // a panic here is lost stats + panic noise, never client corruption.
+    if !chunk.is_object() {
+        return acc.unwrap_or_default();
+    }
     match (acc, chunk) {
         (None, chunk) => {
             // Start from the chunk's envelope with no choices, then merge the chunk into
@@ -1461,6 +1484,13 @@ fn merge_chunk(acc: Option<serde_json::Value>, chunk: serde_json::Value) -> serd
             merge_chunk(Some(envelope), chunk)
         }
         (Some(mut acc), chunk) => {
+            // P4-T4 [B4] defensive normalization: the non-object-chunk guard
+            // above keeps the accumulator object-or-null today; normalize a
+            // poisoned one anyway so a future entry point cannot reintroduce
+            // the IndexMut panic class.
+            if !acc.is_object() && !acc.is_null() {
+                acc = serde_json::json!({});
+            }
             // Merge choices
             if let Some(acc_choices) = acc.get_mut("choices").and_then(|c| c.as_array_mut()) {
                 if let Some(chunk_choices) = chunk.get("choices").and_then(|c| c.as_array()) {
@@ -1473,14 +1503,20 @@ fn merge_chunk(acc: Option<serde_json::Value>, chunk: serde_json::Value) -> serd
                         if let Some(acc_choice) = acc_choices.get_mut(i) {
                             if let Some(delta) = choice.get("delta") {
                                 if let Some(role) = delta.get("role").filter(|r| r.is_string()) {
-                                    if let Some(acc_msg) = acc_choice.get_mut("message") {
+                                    // P4-T4 [B4]: message must be object-or-null to IndexMut.
+                                    if let Some(acc_msg) =
+                                        acc_choice.get_mut("message").filter(|m| m.is_object() || m.is_null())
+                                    {
                                         acc_msg["role"] = role.clone();
                                     }
                                 }
 
                                 // Merge delta content
                                 if let Some(content) = delta.get("content").and_then(|c| c.as_str()) {
-                                    if let Some(acc_msg) = acc_choice.get_mut("message") {
+                                    // P4-T4 [B4]: message must be object-or-null to IndexMut.
+                                    if let Some(acc_msg) =
+                                        acc_choice.get_mut("message").filter(|m| m.is_object() || m.is_null())
+                                    {
                                         match acc_msg.get_mut("content") {
                                             Some(serde_json::Value::String(existing)) => existing.push_str(content),
                                             _ => acc_msg["content"] = serde_json::Value::String(content.to_string()),
@@ -1490,7 +1526,10 @@ fn merge_chunk(acc: Option<serde_json::Value>, chunk: serde_json::Value) -> serd
 
                                 // Merge reasoning_text (concatenate like content)
                                 if let Some(reasoning) = delta.get("reasoning_text").and_then(|r| r.as_str()) {
-                                    if let Some(acc_msg) = acc_choice.get_mut("message") {
+                                    // P4-T4 [B4]: message must be object-or-null to IndexMut.
+                                    if let Some(acc_msg) =
+                                        acc_choice.get_mut("message").filter(|m| m.is_object() || m.is_null())
+                                    {
                                         match acc_msg.get_mut("reasoning_text") {
                                             Some(serde_json::Value::String(existing)) => existing.push_str(reasoning),
                                             _ => acc_msg["reasoning_text"] = serde_json::Value::String(reasoning.to_string()),
@@ -1500,7 +1539,10 @@ fn merge_chunk(acc: Option<serde_json::Value>, chunk: serde_json::Value) -> serd
 
                                 // Merge reasoning_opaque (replace, not concat - it's a state blob)
                                 if let Some(opaque) = delta.get("reasoning_opaque") {
-                                    if let Some(acc_msg) = acc_choice.get_mut("message") {
+                                    // P4-T4 [B4]: message must be object-or-null to IndexMut.
+                                    if let Some(acc_msg) =
+                                        acc_choice.get_mut("message").filter(|m| m.is_object() || m.is_null())
+                                    {
                                         acc_msg["reasoning_opaque"] = opaque.clone();
                                     }
                                 }
@@ -1547,7 +1589,9 @@ fn merge_chunk(acc: Option<serde_json::Value>, chunk: serde_json::Value) -> serd
 
                             // Update finish reason
                             if let Some(finish) = choice.get("finish_reason") {
-                                if !finish.is_null() {
+                                // P4-T4 [B4]: acc_choice must be object-or-null to IndexMut;
+                                // a scalar choice seeded by a malformed chunk is skipped.
+                                if !finish.is_null() && (acc_choice.is_object() || acc_choice.is_null()) {
                                     acc_choice["finish_reason"] = finish.clone();
                                 }
                             }
@@ -1686,6 +1730,53 @@ mod tests {
         let acc = merge_chunk(None, json!({"id": "1", "usage": {"prompt_tokens": 5}}));
         let acc = merge_chunk(Some(acc), json!({"choices": [{"index": 0, "delta": {"content": "hi"}}]}));
         assert_eq!(acc["choices"][0]["message"]["content"].as_str(), Some("hi"));
+    }
+
+    /// P4-T4 [B4]: a non-object SSE `data` line (scalar/array/string) used to
+    /// IndexMut-panic the observer — "cannot access key \"choices\" in JSON ...".
+    /// Both arms are covered: a non-object FIRST chunk seeds nothing (the
+    /// (None, _) arm used to write `envelope["choices"]` on the scalar root), and a
+    /// non-object chunk MID-stream must not destroy the accumulator built so far.
+    #[test]
+    fn test_merge_chunk_non_object_chunk_is_skipped_not_panicked() {
+        for bad in [json!(42), json!([1, 2, 3]), json!("text"), json!(true)] {
+            assert!(merge_chunk(None, bad.clone()).is_null(), "root {bad} seeds nothing");
+        }
+        // Mid-stream garbage keeps the accumulator: "hello" must survive both.
+        let acc = merge_chunk(
+            None,
+            json!({"model": "m", "choices": [{"index": 0, "delta": {"content": "hel"}}]}),
+        );
+        let acc = merge_chunk(Some(acc), json!({"choices": [{"index": 0, "delta": {"content": "lo"}}]}));
+        let acc = merge_chunk(Some(acc), json!("not an object"));
+        let acc = merge_chunk(Some(acc), json!([1, 2]));
+        assert_eq!(acc["choices"][0]["message"]["content"].as_str(), Some("hello"));
+    }
+
+    /// P4-T4 [B4]: a choice whose `message` is a scalar (not object/null) used to
+    /// panic at `acc_msg["role"] = ...`. A choice with a scalar `message` and no
+    /// delta keeps that scalar through seed_choice; a later delta for the same
+    /// index then hit the write sites. They now require object-or-null.
+    #[test]
+    fn test_merge_chunk_scalar_message_delta_does_not_panic() {
+        let acc = merge_chunk(None, json!({"choices": [{"index": 0, "message": 5}]}));
+        let acc = merge_chunk(
+            Some(acc),
+            json!({"choices": [{"index": 0, "delta": {"content": "hi", "role": "assistant"}}]}),
+        );
+        // No panic; the scalar message is left untouched rather than IndexMut'd.
+        assert_eq!(acc["choices"][0]["message"], json!(5));
+    }
+
+    /// P4-T4 [B4]: a scalar choice seeded at index i used to panic at
+    /// `acc_choice["finish_reason"]` when a later chunk carried finish_reason for
+    /// the same index. The write now requires object-or-null.
+    #[test]
+    fn test_merge_chunk_scalar_choice_finish_reason_does_not_panic() {
+        let acc = merge_chunk(None, json!({"choices": [7]}));
+        let acc = merge_chunk(Some(acc), json!({"choices": [{"finish_reason": "stop"}]}));
+        // No panic; the scalar choice is left untouched.
+        assert_eq!(acc["choices"][0], json!(7));
     }
 
     #[test]
@@ -1886,6 +1977,23 @@ mod tests {
         assert_eq!(content.len(), 2);
         assert_eq!(content[0]["thinking"].as_str().unwrap(), "Let me think");
         assert_eq!(content[1]["text"].as_str().unwrap(), "Answer");
+    }
+
+    /// P4-T4 [B4]: a `message_start` carrying a scalar `message` used to become the
+    /// accumulator root and panic serde_json's IndexMut on the next write
+    /// (`message["content"]`, `message["stop_reason"]`, `message["usage"]`). The
+    /// non-object, non-null `message` is now refused; the accumulator keeps its
+    /// initial shape and the later events still merge into it.
+    #[test]
+    fn test_merge_anthropic_message_start_scalar_message_does_not_panic() {
+        let sse = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":42}\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"hi\"}}\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":5}}\n";
+
+        let result = parse_accumulated_sse(sse).unwrap();
+
+        assert!(result.is_object());
+        assert_eq!(result["content"].as_array().unwrap()[0]["text"].as_str(), Some("hi"));
+        assert_eq!(result["stop_reason"].as_str(), Some("end_turn"));
+        assert_eq!(result["usage"]["output_tokens"].as_u64(), Some(5));
     }
 }
 
