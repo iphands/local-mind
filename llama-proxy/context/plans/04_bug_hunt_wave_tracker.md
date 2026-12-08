@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 55% complete (6/11 tasks)
+- Status: 64% complete (7/11 tasks)
 - Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
@@ -29,7 +29,7 @@
 | 4 | T4: SSE accumulator guards (B4) | `src/proxy/streaming.rs` | done | non-object chunks skipped (top guard) + acc normalization; 4 message writes + finish_reason guarded object-or-null; anthropic `message_start` refuses non-object/non-null `message`. B4 was source-verified only — now pinned by 4 unit tests at the exact IndexMut sites |
 | 5 | T5: Anthropic total_tokens (B5) | `src/stats/collector.rs` + docs | done | `total_tokens = input+cache_read+cache_creation+output`; docs synced (config.yaml.default, README, CLAUDE.md). **Re-pin**: `anthropic_cache_fields_are_extracted` had pinned total=120 (input+output) on a cache shape — see Notes |
 | 6 | T6: null-usage merge guard (B6) | `src/stats/collector.rs` | done | `.filter(|v| !v.is_null())` on the usage get, matching the `model`/`metrics` siblings; docstring bullet updated |
-| 7 | T7: byte-preserving dup repair (B7) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | |
+| 7 | T7: byte-preserving dup repair (B7) | `src/fixes/toolcall_bad_filepath_fix.rs` | done | `cut_later_duplicates` byte surgery (spans → delete `preceding-comma..value.end`), `first_wins_filepath` gone; one test re-pinned (see Notes) |
 | 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | after T7 |
 | 9 | T9: depth-1 slot enforcement (B9) | `src/fixes/toolcall_malformed_arguments_fix.rs` | pending | |
 | 10 | T10: augment timeout bound (B10) | `src/config/loader.rs` | pending | |
@@ -53,6 +53,8 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T5: `cargo test --workspace --lib collector::` | 66 passed; 1 RED first (`anthropic_cache_fields_are_extracted` pinned total=120) → re-pinned to 30620 → green | 2 | new pin `anthropic_total_tokens_spans_the_cached_prefix_and_reconciles_with_total_tps` (60_600, total_tps 20_000 reconciles); no-cache Anthropic (397) + `never_discounted` (pp numerator) unchanged |
 | 2026-12-08 | T5: `cargo test --workspace --lib` | 970 passed (969 + 1 new pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; docs synced same commit (Rule B6) |
 | 2026-12-08 | T6: `cargo test --workspace --lib` | 971 passed (970 + 1 new pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; internal stats-accuracy fix, collector docstring is the doc surface (README does not document merge internals) |
+| 2026-12-08 | T7: scratch-crate REPRO1 via `create_default_registry().apply_fixes_with_context` | `size:123456789012345678901234567890` + `x:0.12345678901234567890123456789` byte-identical, first-wins `/a`, u64::MAX control intact (pre-fix: `1.2345678901234568e+29` / precision-lost) | 3 | B7 fixed at the registry layer, not just the direct `fix_arguments` call |
+| 2026-12-08 | T7: `cargo test --workspace --lib` | 973 passed (971 + 2 new pins; 1 re-pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; escaped-key scanner decode confirmed by `test_buffered_escaped_key_duplicate_first_wins` staying green |
 
 ## Notes / Deviations
 
@@ -70,6 +72,19 @@ recorded honestly is worth more than a clean-looking tracker.**
   were untouched and stayed green. The plan's cited line numbers (:1469/:2175) were the
   no-cache and never_discounted tests — the cache-shape total pin was at :1720, which
   the Key Fact's read missed.
+
+- **T7 — one test re-pinned (anticipated by the plan's Risk 1)**:
+  `test_buffered_nested_duplicates_untouched_and_single_key_byte_identical` asserted
+  that a NON-duplicate valid payload comes out as the serde round-trip
+  (`serde_json::to_string(from_str(args))`) — i.e. NORMALIZED spacing/escaped keys.
+  T7 removes the round-trip, so that path now returns VERBATIM. Re-pinned the
+  assertion to `fixed == args` (byte-identical to input), which is what the test's
+  own name ("single_key_byte_identical") always implied and what T7's contract
+  demands. The two nested-dup arms of the same test (pass-through untouched) were
+  unaffected. No production behavior depended on the normalization: the valid-JSON
+  branch's no-dup arm is unreachable behind the `is_malformed` gate (a valid doc
+  only reaches `fix_arguments` with filePath count > 1), so the re-pin touches a
+  defensive path only.
 
 ## Follow-ups
 

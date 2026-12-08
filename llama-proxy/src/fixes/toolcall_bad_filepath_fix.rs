@@ -41,7 +41,7 @@
 //! structural duplicate/malformed predicates, so a well-formed Write call of
 //! ANY shape passes through untouched.
 
-use super::json_scan::{depth1_keys, keys_after, top_level_key_count, top_level_key_spans};
+use super::json_scan::{depth1_keys, keys_after, top_level_key_count, top_level_key_spans, KeySpan};
 use super::registry::{truncate_snippet, SnippetLimit};
 use super::{FixAction, FixError, ResponseFix};
 use serde_json::Value;
@@ -76,13 +76,14 @@ fn swallowed_quote_in_value(value_raw: &str) -> bool {
 
 /// True when some depth-1 key OTHER than `filePath` appears two or more
 /// times. `filePath` duplicates are this fix's declared contract (FIRST-wins
-/// via spans); every other duplicated key would collapse LAST-wins silently
-/// inside the serde Value round-trip — a winner the module neither defines
-/// nor may pick. Callers refuse the repair on `true`. Nested duplicates stay
-/// out of scope, matching the task-23 depth discipline.
+/// via spans); every other duplicated key collapses LAST-wins on any JSON
+/// consumer's parser — a winner the module neither defines nor may pick, and
+/// this fix's byte surgery only speaks to `filePath`. Callers refuse the
+/// repair on `true`. Nested duplicates stay out of scope, matching the
+/// task-23 depth discipline.
 fn has_foreign_duplicate(args: &str) -> bool {
     let Some(keys) = depth1_keys(args) else {
-        return false; // not parseable: the round-trip never runs, nothing collapses
+        return false; // not a structurally sound object: no depth-1 key list to inspect
     };
     let mut seen: Vec<&str> = Vec::new();
     keys.iter().map(String::as_str).filter(|k| *k != "filePath").any(|k| {
@@ -134,19 +135,39 @@ impl ToolcallBadFilepathFix {
     /// whole payload here and was reported as Fixed (B-H1); the fixer now reports
     /// the failure so callers keep the ORIGINAL arguments.
     fn fix_arguments(&self, args: &str) -> Result<String, FixError> {
-        // Valid JSON? Normalize it — but resolve duplicate depth-1 `filePath`
-        // keys FIRST-wins ([B-M2]), the winner the legacy streaming path gave
-        // the client before task 29 deleted that machinery. Non-duplicate
-        // fields keep this serde round-trip byte-for-byte; only the winner
-        // choice is decided here.
-        if let Ok(mut json) = serde_json::from_str::<Value>(args) {
-            if let Some(first) = Self::first_wins_filepath(args) {
-                if let Value::Object(map) = &mut json {
-                    map.insert("filePath".to_string(), first);
-                }
+        // Valid JSON? Resolve duplicate depth-1 `filePath` keys FIRST-wins
+        // ([B-M2]) by BYTE SURGERY, not a serde round-trip. P4-T7 [B7]: the old
+        // path re-serialized the whole document through `Value` (no
+        // arbitrary_precision), corrupting big integers and high-precision
+        // decimals in NON-duplicate fields — and the winner value itself, whose
+        // parse-then-reserialize lost precision too. Deleting each later
+        // duplicate span's `preceding-comma..value.end` from the RAW string
+        // keeps every surviving byte verbatim. The is_malformed gate guarantees
+        // a duplicate exists on this branch, so the surgery is the normal path;
+        // the no-duplicate arm is a defensive verbatim return.
+        if serde_json::from_str::<Value>(args).is_ok() {
+            let spans = top_level_key_spans(args, "filePath");
+            let Some((_, later)) = spans.split_first() else {
+                // not a depth-1 object carrying filePath at all: verbatim.
+                return Ok(args.to_string());
+            };
+            if later.is_empty() {
+                // no duplicate filePath: verbatim. The is_malformed gate makes
+                // this unreachable, but the byte-preservation contract is
+                // absolute - never re-serialize a document this fix did not change.
+                return Ok(args.to_string());
             }
-            return serde_json::to_string(&json)
-                .map_err(|e| FixError::Rebuild(format!("re-serializing parsed arguments failed: {e}")));
+            return match Self::cut_later_duplicates(args, later) {
+                Some(rebuilt) if self.is_valid_json(&rebuilt) => Ok(rebuilt),
+                Some(rebuilt) => Err(FixError::Rebuild(format!(
+                    "byte surgery on duplicate filePath produced invalid JSON: {}",
+                    truncate_snippet(&rebuilt, 200, SnippetLimit::Chars)
+                ))),
+                None => Err(FixError::Rebuild(format!(
+                    "duplicate filePath spans carry no provable preceding comma - the cut is unknowable: {}",
+                    truncate_snippet(args, 200, SnippetLimit::Chars)
+                ))),
+            };
         }
 
         // Invalid JSON - apply schema-based truncation
@@ -206,24 +227,40 @@ impl ToolcallBadFilepathFix {
         )))
     }
 
-    /// Second parse pass over the RAW `args` using the task-23 structural
-    /// scanner: ordered depth-1 `filePath` spans. serde_json's `Value` map
-    /// collapses duplicate keys to the LAST occurrence, while the client
-    /// consuming streamed deltas keeps the FIRST value — its bytes were
-    /// forwarded before the object closes. [B-M2]
+    /// P4-T7 [B7]: the byte surgery behind FIRST-wins ([B-M2]). Deletes every
+    /// depth-1 `filePath` span after the first from the RAW `args`, cutting each
+    /// one's `preceding-comma..value.end` — the operation json_scan's span API
+    /// exists for (its test module proves the exposed offsets are sufficient).
+    /// No serde round-trip: every surviving byte — big integers, high-precision
+    /// decimals, formatting, and the winner's own value — is verbatim.
     ///
-    /// `Some` only when a duplicate exists; `None` leaves serde's collapsed
-    /// value in place, which is already the correct single winner. The value
-    /// parse cannot fail behind the valid-JSON gate that guards this call —
-    /// the scanner emits spans only for structurally sound input — and its
-    /// degenerate arm merely preserves the pre-existing behavior anyway.
-    fn first_wins_filepath(args: &str) -> Option<Value> {
-        let spans = top_level_key_spans(args, "filePath");
-        let (first, rest) = spans.split_first()?;
-        if rest.is_empty() {
-            return None;
+    /// `later` is the ordered spans after the first (from
+    /// `top_level_key_spans(args, "filePath")`). Returns `None` when a later
+    /// span has no provable preceding comma, so the caller fail-safes with
+    /// `Err(Rebuild)` rather than guessing at a cut point.
+    fn cut_later_duplicates(args: &str, later: &[KeySpan]) -> Option<String> {
+        let b = args.as_bytes();
+        let mut out = String::with_capacity(args.len());
+        let mut prev = 0usize;
+        for sp in later {
+            // Walk back over whitespace to the comma preceding this entry.
+            let mut s = sp.key.start;
+            while s > 0 && matches!(b[s - 1], b' ' | b'\t' | b'\n' | b'\r') {
+                s -= 1;
+            }
+            if s == 0 || b[s - 1] != b',' {
+                return None; // no provable comma: the cut is unknowable
+            }
+            let cut_start = s - 1;
+            let cut_end = sp.value.end;
+            if cut_start < prev {
+                return None; // defensive: cuts must be ordered and non-overlapping
+            }
+            out.push_str(&args[prev..cut_start]);
+            prev = cut_end;
         }
-        args.get(first.value.clone()).and_then(|raw| serde_json::from_str(raw).ok())
+        out.push_str(&args[prev..]);
+        Some(out)
     }
 
     /// Find the end of a JSON string value starting from position after colon.
@@ -282,11 +319,11 @@ impl ToolcallBadFilepathFix {
                                 if self.is_malformed(args) {
                                     // Root rule: FIRST-wins is defined for
                                     // filePath only. A duplicated ANY OTHER
-                                    // depth-1 key would silently collapse
-                                    // LAST-wins in the Value round-trip, so
-                                    // the whole repair is refused for this
-                                    // call — skipped without an action, WARN
-                                    // for the operator. No guessing.
+                                    // depth-1 key would collapse LAST-wins on
+                                    // the consumer's JSON parser, so the whole
+                                    // repair is refused for this call — skipped
+                                    // without an action, WARN for the operator.
+                                    // No guessing.
                                     if has_foreign_duplicate(args) {
                                         tracing::warn!(
                                             fix_name = self.name(),
@@ -949,8 +986,8 @@ mod tests {
     //
     // Every payload below is INVALID JSON whose SECOND `filePath` key is malformed
     // (missing colon/quotes), which is what routes `fix_arguments` through the
-    // truncation path rather than the serde round-trip. `content` is placed BEFORE
-    // `filePath` so the truncation preserves it, proving first-wins + content-kept.
+    // truncation path rather than the valid-JSON surgery branch. `content` is placed
+    // BEFORE `filePath` so the truncation preserves it, proving first-wins + content-kept.
 
     #[test]
     fn test_apply_buffered_cjk_multibyte_first_wins() {
@@ -1423,6 +1460,57 @@ mod tests {
         assert_eq!(parsed["filePath"].as_str(), Some("/first"), "got {fixed}");
     }
 
+    /// P4-T7 [B7]: the dup-`filePath` repair must be BYTE-PRESERVING. The old path
+    /// round-tripped the whole document through serde_json::Value (no
+    /// arbitrary_precision), corrupting big integers and high-precision decimals
+    /// in NON-duplicate fields — and the winner value itself. Byte surgery keeps
+    /// every surviving byte verbatim. These are the plan's exact B7 reproductions.
+    #[test]
+    fn test_duplicate_filepath_repair_is_byte_preserving() {
+        let fix = ToolcallBadFilepathFix::new();
+
+        // Big integer in a non-duplicate field: `size` must survive exactly.
+        let args = r#"{"content":"c","size":123456789012345678901234567890,"filePath":"/a","filePath":"/b"}"#;
+        let fixed = fix.fix_arguments(args).expect("dup must stay repairable");
+        assert!(
+            fixed.contains(r#""size":123456789012345678901234567890"#),
+            "big integer must be byte-identical, got {fixed}"
+        );
+        let parsed: Value = serde_json::from_str(&fixed).expect("fixed must be valid JSON");
+        assert_eq!(parsed["filePath"].as_str(), Some("/a"), "first wins");
+        assert_eq!(parsed["content"].as_str(), Some("c"));
+
+        // High-precision decimal in a non-duplicate field.
+        let args = r#"{"content":"c","x":0.12345678901234567890123456789,"filePath":"/a","filePath":"/b"}"#;
+        let fixed = fix.fix_arguments(args).expect("dup must stay repairable");
+        assert!(
+            fixed.contains(r#""x":0.12345678901234567890123456789"#),
+            "high-precision decimal must be byte-identical, got {fixed}"
+        );
+        let parsed: Value = serde_json::from_str(&fixed).expect("fixed must be valid JSON");
+        assert_eq!(parsed["filePath"].as_str(), Some("/a"), "first wins");
+
+        // Control: u64::MAX (the old path's corruption boundary) survives exactly.
+        let args = r#"{"content":"c","size":18446744073709551615,"filePath":"/a","filePath":"/b"}"#;
+        let fixed = fix.fix_arguments(args).expect("dup must stay repairable");
+        assert!(
+            fixed.contains(r#""size":18446744073709551615"#),
+            "u64::MAX must survive, got {fixed}"
+        );
+    }
+
+    /// P4-T7 [B7]: pretty-printed input keeps its formatting — the surgery cuts
+    /// bytes, it does not re-serialize.
+    #[test]
+    fn test_duplicate_filepath_repair_preserves_formatting() {
+        let fix = ToolcallBadFilepathFix::new();
+        let args = "{\n  \"content\":\"x\",\n  \"filePath\":\"/a\",\n  \"filePath\":\"/b\"\n}";
+        let fixed = fix.fix_arguments(args).expect("dup must stay repairable");
+        assert_eq!(fixed, "{\n  \"content\":\"x\",\n  \"filePath\":\"/a\"\n}");
+        let parsed: Value = serde_json::from_str(&fixed).expect("fixed must be valid JSON");
+        assert_eq!(parsed["filePath"].as_str(), Some("/a"));
+    }
+
     #[test]
     fn test_buffered_nested_duplicates_untouched_and_single_key_byte_identical() {
         let fix = ToolcallBadFilepathFix::new();
@@ -1443,19 +1531,20 @@ mod tests {
         assert!(!action.detected());
         assert_eq!(result, response, "single top-level key must be byte-identical");
 
-        // Non-duplicate parseable payloads keep the pre-task-25 serde
-        // round-trip byte-for-byte (normalization only, winner untouched).
+        // P4-T7 [B7]: non-duplicate parseable payloads now come out VERBATIM -
+        // the byte-surgery path never re-serializes, so formatting and any
+        // big-integer / high-precision value survive byte-for-byte. (This block
+        // used to assert the pre-task-25 serde round-trip, which NORMALIZED
+        // spacing and unescaped keys - i.e. it was not actually byte-identical
+        // to the input despite this test's name. T7 removed the round-trip, so
+        // the assertion now matches the name: fixed == args.)
         for args in [
             r#"{"content":"x","filePath":"/only"}"#,
             r#"{ "filePath" : "/spaced" }"#,
             r#"{"file\u0050ath":"/escaped-only"}"#,
         ] {
-            let fixed = fix.fix_arguments(args).expect("valid JSON round-trips");
-            assert_eq!(
-                fixed,
-                serde_json::to_string(&serde_json::from_str::<Value>(args).unwrap()).unwrap(),
-                "non-dup path must stay the plain serde round-trip for: {args}"
-            );
+            let fixed = fix.fix_arguments(args).expect("valid non-dup JSON returns verbatim");
+            assert_eq!(fixed, args, "non-dup path must be byte-identical to input for: {args}");
         }
     }
 
