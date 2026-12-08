@@ -55,6 +55,7 @@ here so they don't orphan when the tracker archives:
 |---|---|---|
 | Delete `PLAN.md` only after **human** review — currently OBSOLETE-stamped, kept for history | append-only ethos; deletion is a human call, never an agent's | human; next resync |
 | Resolve the 3× dead `../context/opencode_claude_llama_notes.md` reference (`CLAUDE.md` L93/L284/L404) — the file exists **nowhere** (deleted, not mis-pathed) | cited as "the comprehensive client notes"; a dead pointer an agent will trust and chase; needs a content call, not a path edit | human content decision (all 3 refs sit outside the hands-plan managed block) |
+| `proxy_passthrough`'s inline header loop (Plan 04 tracker cited `handler.rs:1924`; the HOST/AUTHORIZATION skip check sits at `handler.rs:1935` at close) still skips only those two — hop-by-hop request headers reach monitoring backends (/props, /slots, /v1/health GETs) | Plan 04 T3 scoped the fix to `forwards_to_backend`; same RFC 9110 §7.6.1 obligation, lower impact (GET monitoring probes); unify the skip sets or route the loop through `forwards_to_backend` | later code plan; detail in `completed/04_bug_hunt_wave_tracker.md` Follow-ups |
 
 Deferred to a later **code/docs plan** (not forgotten, tracked in the archived tracker's Follow-ups):
 the shipped-default surface still names llama.cpp — `src/main.rs:47` CLI `about` string and
