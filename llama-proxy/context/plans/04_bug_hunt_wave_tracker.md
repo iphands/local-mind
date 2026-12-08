@@ -2,8 +2,8 @@
 
 ## Overview
 
-- Status: 0% complete (0/11 tasks)
-- Start date: — (set when T1 starts)
+- Status: 9% complete (1/11 tasks)
+- Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
 
@@ -23,7 +23,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: non-object bodies verbatim (B1) | `src/proxy/handler.rs` | pending | |
+| 1 | T1: non-object bodies verbatim (B1) | `src/proxy/handler.rs` | done | guard before the rewrite block; `null` root now verbatim too — Open Question 5 chose itself in implementation, pinned in `non_object_json_roots_on_completion_paths_forward_verbatim` |
 | 2 | T2: dump bytes-actually-sent (B2) | `src/proxy/handler.rs` | pending | |
 | 3 | T3: hop-by-hop request headers (B3) | `src/proxy/handler.rs` | pending | |
 | 4 | T4: SSE accumulator guards (B4) | `src/proxy/streaming.rs` | pending | |
@@ -44,6 +44,8 @@ the last three always carry a reason in the row's Notes cell.
 |------|------------------------------------|--------|------|----------------|
 | 2026-12-08 | `cargo test --workspace --lib` (pre-wave baseline) | 960 passed, 0 failed | 1 | pre-existing state, not a wave measurement |
 | 2026-12-08 | live: debug binary, single-backend :18799, `curl -d '[1,2,3]' /v1/chat/completions` | panic `cannot access key "stream" in JSON array` (index.rs:102), curl exit 52; `"hi"`/`42`/`true`/`/v1/messages`-array same; `null` root → 502 no panic; process survives, /health 200 | 1 per root type | B1 reproduction; process-survival observed, not measured |
+| 2026-12-08 | T1: rebuilt debug binary (mtime checked vs log), same curls against the FIXED build | all roots → http 502 (verbatim forwarded, backend unreachable), `grep -c panicked` = 0 | 6 | pre-fix: panic + curl exit 52; post-fix: the proxy's own 502 error path. The debug attribution line needs RUST_LOG=debug to show (same level as its [C-L9] sibling) |
+| 2026-12-08 | T1: `cargo test --workspace --lib` | 962 passed (960 baseline + 2 new pins) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings |
 
 ## Notes / Deviations
 

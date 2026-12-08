@@ -1406,6 +1406,22 @@ impl ProxyHandler {
         if !Self::looks_like_completion_request(&json, backend.effective_path(path)) {
             return (body.to_vec(), false);
         }
+        // P4-T1 [B1]: a completion-shaped body whose JSON root is NOT an object cannot
+        // take member rewrites - serde_json's string IndexMut panics on scalar/array
+        // roots (only Null is promoted to an object), and an array root once took the
+        // connection task down with it (live repro 2026-12-08: POST `[1,2,3]` to
+        // /v1/chat/completions -> "cannot access key \"stream\" in JSON array").
+        // Forward verbatim, attributed like the unparseable arm above [C-L9]: the
+        // backend rejects the body it is handed. This also retires the silent
+        // Null -> {"stream": false} promotion - a root the rewrites cannot own is a
+        // root they do not touch.
+        if !json.is_object() {
+            tracing::debug!(
+                body_size = body.len(),
+                "Request rewrites skipped: completion-shaped request body is not a JSON object, forwarding it verbatim"
+            );
+            return (body.to_vec(), false);
+        }
 
         let client_wants_stream = json.get("stream").and_then(|s| s.as_bool()).unwrap_or(false);
         let keep_stream = allow_stream && client_wants_stream;
@@ -2107,6 +2123,54 @@ mod tests {
             ProxyHandler::apply_backend_overrides_bytes(&raw, &bare_node(None), true, "/v1/chat/completions");
         assert_eq!(bytes, raw);
         assert!(!sent_stream);
+    }
+
+    /// P4-T1 [B1]: a non-object JSON root on a completion-shaped path used to reach
+    /// serde_json's IndexMut and panic the connection task ("cannot access key
+    /// \"stream\" in JSON array" - live repro 2026-12-08, curl exit 52). The rewrites
+    /// cannot own such a root: it forwards verbatim, byte-for-byte, in both modes.
+    /// `null` is included deliberately: the guard also retires the silent
+    /// Null -> {"stream": false} promotion (plan 04 Open Question 5).
+    #[test]
+    fn non_object_json_roots_on_completion_paths_forward_verbatim() {
+        for raw in [
+            "[1,2,3]".to_string(),
+            r#""hi""#.to_string(),
+            "42".to_string(),
+            "true".to_string(),
+            "null".to_string(),
+        ] {
+            for allow_stream in [true, false] {
+                let (bytes, sent_stream) = ProxyHandler::apply_backend_overrides_bytes(
+                    raw.as_bytes(),
+                    &bare_node(Some("renamed")),
+                    allow_stream,
+                    "/v1/chat/completions",
+                );
+                assert_eq!(
+                    bytes,
+                    raw.as_bytes(),
+                    "root {raw:?} must be forwarded byte-for-byte (allow_stream={allow_stream})"
+                );
+                assert!(!sent_stream);
+            }
+        }
+    }
+
+    /// The same guard covers the Anthropic-shaped path and the sibling override write
+    /// sites (model/temperature): a node WITH overrides must not panic on `[1]` either.
+    #[test]
+    fn non_object_roots_survive_overrides_and_the_messages_route() {
+        let node = BackendNode {
+            model: Some("renamed".to_string()),
+            temperature: Some(0.5),
+            ..bare_node(None)
+        };
+        for path in ["/v1/messages", "/completions", "/v1/chat/completions"] {
+            let (bytes, sent_stream) = ProxyHandler::apply_backend_overrides_bytes(br#"[1]"#, &node, false, path);
+            assert_eq!(bytes, br#"[1]"#, "path {path}: array root must forward verbatim");
+            assert!(!sent_stream);
+        }
     }
 
     #[test]

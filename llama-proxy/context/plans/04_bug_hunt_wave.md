@@ -1,6 +1,6 @@
 # Plan 04 — Bug-hunt wave: panic guards, fix-layer fidelity, stats semantics
 
-> **Status**: pending
+> **Status**: in-progress
 > **Created**: 2026-12-08
 > **Depends on**: N/A
 > **Goal**: Fix the 11 bugs verified in the 2026-12-08 bug hunt — panic classes, fix-layer data corruption, stats semantics, dump fidelity, header hygiene, config bounds, scrape fan-out — one task per fix area, each with a pinning test.
