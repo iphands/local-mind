@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 82% complete (9/11 tasks)
+- Status: 91% complete (10/11 tasks)
 - Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
@@ -32,7 +32,7 @@
 | 7 | T7: byte-preserving dup repair (B7) | `src/fixes/toolcall_bad_filepath_fix.rs` | done | `cut_later_duplicates` byte surgery (spans → delete `preceding-comma..value.end`), `first_wins_filepath` gone; one test re-pinned (see Notes) |
 | 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | done | `is_recursion_limit` (message-prefix marker) + `is_malformed` deep arm; **After-note outcome = minimal (b)**: deep-no-dups → not malformed (noise gone); deep-with-dups → malformed but fail-safe (surgery gate still needs `from_str`) |
 | 9 | T9: depth-1 slot enforcement (B9) | `src/fixes/toolcall_malformed_arguments_fix.rs` | done | `first_nested_slot` string-aware scan (skip-regions for `{}`+stray-quote+`:` so the malformed shape cannot desync depth) → `Err(Rebuild)` on depth≠1 or in-string slot, checked BEFORE `candidate_keys`; REPRO2 now forwards original bytes, top-level control still fills |
-| 10 | T10: augment timeout bound (B10) | `src/config/loader.rs` | pending | |
+| 10 | T10: augment timeout bound (B10) | `src/config/loader.rs` + `src/config/validate.rs` | done | `validate_augment_timeout_secs` (pub(crate) wrapper over `reject_over`, exact field name `augment-backend timeout_secs`) called from the augment arm; consistency bound — panic consequence already REFUTED in the plan (tokio sleep clamps) |
 | 11 | T11: KV scrape single-flight (B11) | `src/proxy/compat.rs` | pending | |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
@@ -60,6 +60,8 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T8: `cargo test --workspace --lib` | 976 passed (973 + 3 new pins) | 1 | fmt clean; clippy clean after renaming a camelCase test fn (snake_case lint) |
 | 2026-12-08 | T9: scratch-crate REPRO2 + CTRL2 | REPRO2 out == in (nested slot refused, original bytes forwarded); CTRL2 top-level control still fills `file_path` | 1 | B9 fixed at the registry layer; pre-fix the old code injected `file_path` INTO the nested slot |
 | 2026-12-08 | T9: `cargo test --workspace --lib toolcall_malformed_arguments` | 41 passed (37 + 4 new pins); `test_nested_empty_string_key_is_not_a_slot` + `test_braces_inside_string_value_are_not_slots` unchanged | 1 | full suite 980 passed; fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; in-string regex claim verified by `in_string_slot_is_refused` |
+| 2026-12-08 | T10: `check-config` CLI on a poisoned config (`timeout_secs: 18446744073709551615`) | exit 1: "augment-backend timeout_secs 18446744073709551615 exceeds the supported maximum 86400"; sane control (300) exit 0 | 1 | the plan's third Verify leg, run live; loader unit pin covers reject + cap/default/absent-load arms |
+| 2026-12-08 | T10: `cargo test --workspace --lib config::` + full suite | 124 config tests, full 981 passed (980 + 1 pin) | 1 | fmt clean; clippy clean (only the 2 pre-existing unused-dep manifest warnings) |
 
 ## Notes / Deviations
 
@@ -116,6 +118,18 @@ recorded honestly is worth more than a clean-looking tracker.**
   JSON string cannot match the regex per the escape invariant" is NOT quite true: a
   `,`/`{` delimiter inside a string value can start a match (e.g. `"x,{}":"/y"` inside
   a value); the scan refuses that case in-string, per the plan's own in_string arm.
+
+- **T10 — B6 assessment: no README/config.yaml.default surface to update.** The
+  bound changes an operator-visible outcome (a >86400 `timeout_secs` now fails
+  `check-config` instead of loading and silently meaning "never times out"), but
+  neither doc mentions `augment-backend.timeout_secs` at all (grep at commit
+  time). The only sibling that appears in either doc is `chunk_delay_ms` (README
+  synthesis example, :154) — and it states no cap either: NO bound is documented
+  as a cap anywhere; their home is validate.rs's F12-R2 comment block + the
+  loader pins. T10 follows that convention. The plan's Rejected Claims already
+  refuted the panic consequence (tokio `sleep` clamps to far_future), so the
+  helper doc and test comment say "consistency bound, not a crash fix" — the
+  tracker does not upgrade that claim.
 
 ## Follow-ups
 

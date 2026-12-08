@@ -144,6 +144,17 @@ pub(crate) fn validate_timeout_seconds(secs: u64, where_: &str) -> Result<(), Co
     reject_over(&format!("{where_} timeout_seconds"), secs, MAX_TIMEOUT_SECONDS)
 }
 
+/// Augment-backend call timeout upper bound. The F12-R2 sweep bounded every
+/// sibling field but missed this one (B10): the field is `timeout_secs`, not
+/// the backends' `timeout_seconds`. The panic consequence is REFUTED — reqwest's
+/// client timeout goes through `tokio::time::sleep`, which `checked_add`s and
+/// clamps to `Instant::far_future()` — so this is a consistency bound, not a
+/// crash fix: unbounded, the value silently means "never times out" and is
+/// refused at load like its siblings.
+pub(crate) fn validate_augment_timeout_secs(secs: u64) -> Result<(), ConfigError> {
+    reject_over("augment-backend timeout_secs", secs, MAX_TIMEOUT_SECONDS)
+}
+
 /// Per-group failure cooldown upper bound (the instant-overflow source).
 pub(crate) fn validate_failure_cooldown_secs(secs: u64, group: &str) -> Result<(), ConfigError> {
     reject_over(

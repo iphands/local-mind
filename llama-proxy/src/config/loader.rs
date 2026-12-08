@@ -2,8 +2,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::validate::{
-    require_nonempty, validate_allowed_origins, validate_bind_host, validate_failure_cooldown_secs, validate_http_url,
-    validate_reprompt_max_total_ms, validate_synthesis, validate_temperature, validate_timeout_seconds,
+    require_nonempty, validate_allowed_origins, validate_augment_timeout_secs, validate_bind_host,
+    validate_failure_cooldown_secs, validate_http_url, validate_reprompt_max_total_ms, validate_synthesis,
+    validate_temperature, validate_timeout_seconds,
 };
 use super::{AppConfig, ConfigError};
 
@@ -30,6 +31,7 @@ pub fn load_config<P: AsRef<Path>>(path: P) -> Result<AppConfig, ConfigError> {
     if let Some(ref augment) = config.augment_backend {
         validate_http_url(&augment.url, "Augment backend")?;
         require_nonempty(&augment.model, "augment-backend model")?;
+        validate_augment_timeout_secs(augment.timeout_secs)?;
     }
     // influxdb2's Client::new panics on an unparseable URL, and this is the one
     // URL the loader never passed to validate_http_url — so an enabled exporter's
@@ -1047,6 +1049,37 @@ augment-backend:
         );
         let err = loaded(&yaml, "timeout_huge").expect_err("u64::MAX backend timeout must be rejected at load");
         assert!(err.to_string().contains("timeout_seconds"), "got {err}");
+    }
+
+    /// P4-T10 [B10]: `augment-backend.timeout_secs` was the one sibling the
+    /// F12-R2 sweep missed — url+model were validated, the timeout was not.
+    /// The panic consequence is REFUTED (reqwest -> tokio sleep clamps to
+    /// far_future), so this is the consistency bound: unbounded, the value
+    /// silently means "never times out" and is refused at load like its
+    /// siblings.
+    #[test]
+    fn t_p4_rejects_unbounded_augment_timeout_at_load() {
+        let augment = |timeout: &str| {
+            format!(
+                "{BASE}augment-backend:\n  enabled: true\n  url: \"http://localhost:8701\"\n  model: \"fast-model\"\n  timeout_secs: {timeout}\n"
+            )
+        };
+
+        let err = loaded(&augment("18446744073709551615"), "augment_timeout_huge")
+            .expect_err("u64::MAX augment timeout must be rejected at load");
+        assert!(err.to_string().contains("augment-backend timeout_secs"), "got {err}");
+
+        // new_input_parsing guard: the cap itself and a realistic value still
+        // load, and the absent-key default (15) is untouched.
+        assert!(
+            loaded(&augment("86400"), "augment_timeout_cap").is_ok(),
+            "the cap itself must load"
+        );
+        assert!(loaded(&augment("300"), "augment_timeout_300").is_ok(), "300 must load");
+        assert!(
+            loaded(BASE, "augment_timeout_absent").is_ok(),
+            "absent augment section must load"
+        );
     }
 
     #[test]
