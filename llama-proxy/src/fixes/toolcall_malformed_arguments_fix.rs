@@ -99,6 +99,15 @@ impl ToolcallMalformedArgumentsFix {
             return Ok(None);
         };
 
+        // P4-T9 [B9]: refuse slots that do not sit at depth 1. The bijection
+        // below proves presence only for TOP-LEVEL schema keys, so a `{}` slot
+        // nested inside a value would be filled with a top-level key — a schema
+        // violation, not a repair. Cheaper to refuse here than to run the
+        // candidate scan; consistent with the mismatch arms below.
+        if let Some(reason) = self.first_nested_slot(args_str) {
+            return Err(FixError::Rebuild(reason));
+        }
+
         let candidates = self.candidate_keys(args_str, schema_params);
         let slots = self.malformed_pattern.find_iter(args_str).count();
         match candidates.len() {
@@ -122,6 +131,72 @@ impl ToolcallMalformedArgumentsFix {
             }
             n => Err(FixError::Rebuild(format!("ambiguous: {n} candidates for {slots} slots"))),
         }
+    }
+
+    /// P4-T9 [B9]: the first `{}` slot that is NOT a top-level property, as a
+    /// refusal reason, or `None` when every slot sits at depth 1 outside a
+    /// string. The bijection (`candidate_keys` -> `top_level_key_count`) only
+    /// proves presence for TOP-LEVEL keys, so a nested slot would be filled
+    /// with a top-level schema key — a schema violation this fix must refuse,
+    /// not guess at.
+    ///
+    /// String-aware raw scan. It SKIPS each match's `{}` + stray-quote + `:`
+    /// token: that region is not a container (its braces must not count) and
+    /// its stray quote is not a string delimiter (it must not toggle
+    /// `in_string`). Counting those bytes naively desyncs the depth on
+    /// multi-slot documents — the malformed shape this fix exists for.
+    fn first_nested_slot(&self, args_str: &str) -> Option<String> {
+        let b = args_str.as_bytes();
+        // Skip regions `[key.start, key.end + 2)`: `{}`, the stray `"`, the `:`.
+        // captures_iter yields source order, so the regions are sorted and
+        // non-overlapping (a match is >= 5 bytes: delimiter + `{}` + `"` + `:`).
+        let mut regions: Vec<(usize, usize)> = Vec::new();
+        for caps in self.malformed_pattern.captures_iter(args_str) {
+            if let Some(key) = caps.name("key") {
+                regions.push((key.start(), (key.end() + 2).min(args_str.len())));
+            }
+        }
+        let mut i = 0usize;
+        let mut region_idx = 0usize;
+        let mut depth = 0i32;
+        let mut in_string = false;
+        let mut escaped = false;
+        while i < b.len() {
+            if region_idx < regions.len() && i == regions[region_idx].0 {
+                // A slot: the enclosing depth is the current depth (the skip
+                // region keeps the `{}` token itself from counting as a level).
+                if in_string {
+                    return Some("slot appears inside a JSON string - not a repairable property name".to_string());
+                }
+                if depth != 1 {
+                    return Some(format!(
+                        "nested slot at depth {depth} - the bijection only addresses top-level slots"
+                    ));
+                }
+                i = regions[region_idx].1;
+                region_idx += 1;
+                continue;
+            }
+            let c = b[i];
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if c == b'\\' {
+                    escaped = true;
+                } else if c == b'"' {
+                    in_string = false;
+                }
+            } else {
+                match c {
+                    b'"' => in_string = true,
+                    b'{' | b'[' => depth += 1,
+                    b'}' | b']' => depth -= 1,
+                    _ => {}
+                }
+            }
+            i += 1;
+        }
+        None
     }
 
     /// Schema keys not present in `args_str`, in schema order. Presence is proven
@@ -862,6 +937,96 @@ mod tests {
             .unwrap()
             .expect("top-level slot must be fixed");
         assert_eq!(fixed, r#"{"outer":{"":1},"content":"x","path":"/tmp/a"}"#);
+    }
+
+    /// P4-T9 [B9]: `{}` slots nested deeper than depth 1 must be REFUSED. The
+    /// bijection only proves presence for TOP-LEVEL keys, so filling a nested
+    /// slot with a top-level schema key violates the schema (and leaves the real
+    /// top-level parameter missing). These are the B9 reproductions: the old code
+    /// injected `file_path` into the nested slot; the guard refuses.
+    #[test]
+    fn nested_empty_key_slots_are_refused_not_filled() {
+        let fix = ToolcallMalformedArgumentsFix::new();
+        let schemas = schema_map(&["file_path", "content"]);
+
+        // B9 repro: the slot is nested inside "meta"; content is top-level, so
+        // the old bijection (1 candidate / 1 slot) injected file_path at depth 2.
+        let b9 = r#"{"content":"c","meta":{"a":1,{}":"/y"}}"#;
+        let err = fix
+            .fix_arguments(b9, "write", &schemas)
+            .expect_err("nested slot must be refused");
+        assert!(matches!(err, FixError::Rebuild(_)));
+        assert!(err.to_string().contains("nested slot at depth 2"), "got: {err}");
+
+        // Pure-nested `{`-delimiter variant: the slot is meta's first key.
+        let brace_delimited = r#"{"content":"c","meta":{{}":"/y"}}"#;
+        assert!(
+            fix.fix_arguments(brace_delimited, "write", &schemas).is_err(),
+            "pure-nested {{-delimiter slot must be refused"
+        );
+
+        // Mixed top-level + nested: 2 slots / 2 candidates is a bijection the old
+        // code would have filled (including the nested slot); the guard refuses
+        // on the nested one before the candidate scan.
+        let mixed = r#"{{}":"/top","meta":{{}":"/nested"}}"#;
+        assert!(
+            fix.fix_arguments(mixed, "write", &schemas).is_err(),
+            "mixed top+nested slots must be refused"
+        );
+    }
+
+    /// P4-T9 [B9]: the top-level control still fills — the nesting guard must not
+    /// spill onto a legitimate bijection.
+    #[test]
+    fn top_level_slot_still_fills_after_nesting_guard() {
+        let fix = ToolcallMalformedArgumentsFix::new();
+        let schemas = schema_map(&["file_path", "content"]);
+        let control = r#"{"content":"c",{}":"/y"}"#;
+        let fixed = fix
+            .fix_arguments(control, "write", &schemas)
+            .expect("top-level bijection")
+            .expect("fills");
+        assert_eq!(fixed, r#"{"content":"c","file_path":"/y"}"#);
+    }
+
+    /// P4-T9 [B9]: a slot whose `{}` token sits INSIDE a string value is refused
+    /// too (the plan's in_string arm). The regex CAN match on bytes inside a
+    /// string when the document is malformed enough that the string boundary is
+    /// ambiguous — the escape invariant the plan cited does not hold on these
+    /// documents. Refusal (Err -> fail-safe forwards the original) beats
+    /// splicing bytes into a value.
+    #[test]
+    fn in_string_slot_is_refused() {
+        let fix = ToolcallMalformedArgumentsFix::new();
+        let schemas = schema_map(&["file_path", "content"]);
+        // The `,{}":` bytes live inside the value string "x,{}" (the raw `"`
+        // after {} closes it): malformed, and the scanner sees in_string at the
+        // slot's key span.
+        let args = r#"{"content":"x,{}":"y"}"#;
+        let err = fix
+            .fix_arguments(args, "write", &schemas)
+            .expect_err("in-string slot must be refused");
+        assert!(matches!(err, FixError::Rebuild(_)));
+        assert!(err.to_string().contains("inside a JSON string"), "got: {err}");
+    }
+
+    /// P4-T9 [B9] at the registry layer: a refused nested slot makes the fail-safe
+    /// forward the ORIGINAL bytes, not the schema-violating fill the old code
+    /// produced (the registry logs "Successfully fixed" on that output today's
+    /// guard prevents).
+    #[test]
+    fn nested_slot_refusal_forwards_original_bytes() {
+        let request = write_request(&["file_path", "content"]);
+        let args = r#"{"content":"c","meta":{"a":1,{}":"/y"}}"#;
+        let response = json!({
+            "choices": [{ "message": { "tool_calls": [{
+                "id": "call_1", "type": "function",
+                "function": { "name": "write", "arguments": args }
+            }] } }]
+        });
+        let input_bytes = response.to_string();
+        let result = registry_with_malformed_fix().apply_fixes_with_context(response, &request);
+        assert_eq!(result.to_string(), input_bytes, "fail-safe forwards the ORIGINAL bytes");
     }
 
     // Byte-splice proof (task 26 splicer, mechanism unchanged): CJK values before

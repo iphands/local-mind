@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 73% complete (8/11 tasks)
+- Status: 82% complete (9/11 tasks)
 - Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
@@ -31,7 +31,7 @@
 | 6 | T6: null-usage merge guard (B6) | `src/stats/collector.rs` | done | `.filter(|v| !v.is_null())` on the usage get, matching the `model`/`metrics` siblings; docstring bullet updated |
 | 7 | T7: byte-preserving dup repair (B7) | `src/fixes/toolcall_bad_filepath_fix.rs` | done | `cut_later_duplicates` byte surgery (spans → delete `preceding-comma..value.end`), `first_wins_filepath` gone; one test re-pinned (see Notes) |
 | 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | done | `is_recursion_limit` (message-prefix marker) + `is_malformed` deep arm; **After-note outcome = minimal (b)**: deep-no-dups → not malformed (noise gone); deep-with-dups → malformed but fail-safe (surgery gate still needs `from_str`) |
-| 9 | T9: depth-1 slot enforcement (B9) | `src/fixes/toolcall_malformed_arguments_fix.rs` | pending | |
+| 9 | T9: depth-1 slot enforcement (B9) | `src/fixes/toolcall_malformed_arguments_fix.rs` | done | `first_nested_slot` string-aware scan (skip-regions for `{}`+stray-quote+`:` so the malformed shape cannot desync depth) → `Err(Rebuild)` on depth≠1 or in-string slot, checked BEFORE `candidate_keys`; REPRO2 now forwards original bytes, top-level control still fills |
 | 10 | T10: augment timeout bound (B10) | `src/config/loader.rs` | pending | |
 | 11 | T11: KV scrape single-flight (B11) | `src/proxy/compat.rs` | pending | |
 
@@ -58,6 +58,8 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T8: diagnostic — `top_level_key_count`/`top_level_key_spans`/`depth1_keys` on a depth-130 OBJECT with 2 filePaths | count=2, spans=2, keys=3 (all limit-free); `from_str` err = "recursion limit exceeded at line 1 column 135", is_syntax=true | 1 | validates the plan's "limit-free top_level_key_count" claim empirically before relying on it |
 | 2026-12-08 | T8: scratch-crate REPRO3 (depth-130 array) | out unchanged (fail-safe): true — no regression | 1 | noise-removal pinned by unit test: `is_malformed` false → `applies` false → registry never attempts the fix |
 | 2026-12-08 | T8: `cargo test --workspace --lib` | 976 passed (973 + 3 new pins) | 1 | fmt clean; clippy clean after renaming a camelCase test fn (snake_case lint) |
+| 2026-12-08 | T9: scratch-crate REPRO2 + CTRL2 | REPRO2 out == in (nested slot refused, original bytes forwarded); CTRL2 top-level control still fills `file_path` | 1 | B9 fixed at the registry layer; pre-fix the old code injected `file_path` INTO the nested slot |
+| 2026-12-08 | T9: `cargo test --workspace --lib toolcall_malformed_arguments` | 41 passed (37 + 4 new pins); `test_nested_empty_string_key_is_not_a_slot` + `test_braces_inside_string_value_are_not_slots` unchanged | 1 | full suite 980 passed; fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; in-string regex claim verified by `in_string_slot_is_refused` |
 
 ## Notes / Deviations
 
@@ -104,6 +106,16 @@ recorded honestly is worth more than a clean-looking tracker.**
     Confirmed empirically before relying on it — on a depth-130 object it returns the
     true count (2), because serde's streaming `MapAccess`/`IgnoredAny` walk does not
     enforce the 128-depth Value-parser limit (diagnostic run, then removed).
+
+- **T9 — the scan must SKIP each slot's own bytes, not just track depth**: the regex
+  match is `[,\{]` + `{}` + stray `"` + `:` (+ `\s*`). Counting those bytes naively
+  desyncs BOTH in_string (the stray `"` is not a delimiter) and depth (the `{}` token
+  is not a container) on multi-slot documents — exactly the malformed shape this fix
+  exists for. `first_nested_slot` builds the match's key-span regions up front and
+  jumps each region's `[key.start, key.end + 2)` wholesale. Plan's "a `{}` inside a
+  JSON string cannot match the regex per the escape invariant" is NOT quite true: a
+  `,`/`{` delimiter inside a string value can start a match (e.g. `"x,{}":"/y"` inside
+  a value); the scan refuses that case in-string, per the plan's own in_string arm.
 
 ## Follow-ups
 
