@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 91% complete (10/11 tasks)
+- Status: 100% complete (11/11 tasks)
 - Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
@@ -33,7 +33,7 @@
 | 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | done | `is_recursion_limit` (message-prefix marker) + `is_malformed` deep arm; **After-note outcome = minimal (b)**: deep-no-dups → not malformed (noise gone); deep-with-dups → malformed but fail-safe (surgery gate still needs `from_str`) |
 | 9 | T9: depth-1 slot enforcement (B9) | `src/fixes/toolcall_malformed_arguments_fix.rs` | done | `first_nested_slot` string-aware scan (skip-regions for `{}`+stray-quote+`:` so the malformed shape cannot desync depth) → `Err(Rebuild)` on depth≠1 or in-string slot, checked BEFORE `candidate_keys`; REPRO2 now forwards original bytes, top-level control still fills |
 | 10 | T10: augment timeout bound (B10) | `src/config/loader.rs` + `src/config/validate.rs` | done | `validate_augment_timeout_secs` (pub(crate) wrapper over `reject_over`, exact field name `augment-backend timeout_secs`) called from the augment arm; consistency bound — panic consequence already REFUTED in the plan (tokio sleep clamps) |
-| 11 | T11: KV scrape single-flight (B11) | `src/proxy/compat.rs` | pending | |
+| 11 | T11: KV scrape single-flight (B11) | `src/proxy/compat.rs` | done | per-backend `Arc<tokio::sync::Mutex<()>>` side map (`KV_SCRAPE_LOCKS`) taken BEFORE a cache re-check under it; `warm_kv_entry` factored (fast path + re-check share one shape); write-once comment fixed to the honest bound (one scrape per backend per backoff window, waiters share) |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
 the last three always carry a reason in the row's Notes cell.
@@ -62,6 +62,8 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T9: `cargo test --workspace --lib toolcall_malformed_arguments` | 41 passed (37 + 4 new pins); `test_nested_empty_string_key_is_not_a_slot` + `test_braces_inside_string_value_are_not_slots` unchanged | 1 | full suite 980 passed; fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; in-string regex claim verified by `in_string_slot_is_refused` |
 | 2026-12-08 | T10: `check-config` CLI on a poisoned config (`timeout_secs: 18446744073709551615`) | exit 1: "augment-backend timeout_secs 18446744073709551615 exceeds the supported maximum 86400"; sane control (300) exit 0 | 1 | the plan's third Verify leg, run live; loader unit pin covers reject + cap/default/absent-load arms |
 | 2026-12-08 | T10: `cargo test --workspace --lib config::` + full suite | 124 config tests, full 981 passed (980 + 1 pin) | 1 | fmt clean; clippy clean (only the 2 pre-existing unused-dep manifest warnings) |
+| 2026-12-08 | T11: regression check — lock-hold temporarily removed, `kv_cache_info_concurrent_cold_callers_share_one_scrape` re-run | "4 concurrent cold callers -> 4 scrape(s), 0 spare frame(s) unconsumed", assertion FAILED — then restored, test green | 1 | proves the test catches B11 (fan-out is real: 4 callers = 4 scrapes without the lock) and the lock is what makes it 1 |
+| 2026-12-08 | T11: `cargo test --workspace --lib compat::` + full suite | 10 compat tests (9 existing + 1 new), full 982 passed | 1 | sequential + Failed-backoff tests unchanged; fmt clean; clippy clean (only the 2 pre-existing unused-dep manifest warnings) |
 
 ## Notes / Deviations
 
@@ -130,6 +132,18 @@ recorded honestly is worth more than a clean-looking tracker.**
   refuted the panic consequence (tokio `sleep` clamps to far_future), so the
   helper doc and test comment say "consistency bound, not a crash fix" — the
   tracker does not upgrade that claim.
+
+- **T11 — the re-check shape is `Option<Option<KvCacheInfo>>`** (`warm_kv_entry`):
+  the OUTER `None` means "no usable entry — the caller may scrape" (absent, or a
+  Failed whose window elapsed); `Some(None)` is a real cached answer (a clean
+  stream with no gauge, or a Failed still inside its window — both answer "nothing
+  to show" and must NOT re-scrape). Collapsing the two would re-introduce B11's
+  sibling bug (re-scraping a known-absent backend per prompt). Lock ordering is
+  acyclic: single-flight lock → cache lock, and the fast path's cache read guard
+  is dropped BEFORE the single-flight lock is taken, so no path holds a cache lock
+  while waiting on a scrape lock. The plan's comment fix (:231-238) landed with
+  the lock: "exactly one writer per backend per lifetime" was the overstatement;
+  the honest bound is one scrape per backend per backoff window, waiters sharing.
 
 ## Follow-ups
 

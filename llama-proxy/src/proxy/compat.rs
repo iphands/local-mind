@@ -39,7 +39,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 use super::context::fetch_context_total;
 use super::kv_labels::{parse_cache_config_info, KvCacheInfo};
@@ -120,6 +120,13 @@ enum Scrape {
 static KV_INFO: OnceLock<RwLock<HashMap<String, KvLookup>>> = OnceLock::new();
 static KV_WARNED: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
 
+/// Per-backend single-flight locks for the cold path (B11): one mutex per
+/// `base_url`, so N concurrent cold callers to the same backend share ONE scrape
+/// instead of each running the full `/metrics` read. Bounded in production by the
+/// configured backends — the map only ever sees the `base_url`s nodes present —
+/// and entries are never removed, exactly like [`KV_INFO`].
+static KV_SCRAPE_LOCKS: OnceLock<RwLock<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
+
 /// Whether `path` is the endpoint this shim answers.
 ///
 /// EXACT-segment match on [`SHIM_PATH`], with or without one trailing slash. Never
@@ -199,20 +206,22 @@ async fn kv_cache_info_with_backoff(node: &Arc<BackendNode>, retry_backoff: Dura
     let cache = KV_INFO.get_or_init(|| RwLock::new(HashMap::new()));
     let base_url = node.base_url();
 
-    {
-        let guard = cache.read().await;
-        match guard.get(base_url) {
-            Some(KvLookup::Known(info)) => return info.clone(),
-            Some(KvLookup::Failed(last_attempt)) => {
-                // `checked_duration_since` because a wall-clock adjustment must never
-                // panic on a request path; "clock went backwards" means "retry now".
-                let waited = Instant::now().checked_duration_since(*last_attempt).unwrap_or(Duration::ZERO);
-                if waited < retry_backoff {
-                    return None;
-                }
-            }
-            None => {}
-        }
+    // Fast path: a warm entry answers without touching the network.
+    if let Some(answer) = warm_kv_entry(cache, base_url, retry_backoff).await {
+        return answer;
+    }
+
+    // Cold (or a Failed window that has elapsed): single-flight per backend. The
+    // lock is taken BEFORE the re-check, so concurrent cold callers share one
+    // scrape: whoever holds the lock scrapes and installs; waiters re-check under
+    // it and find the entry installed instead of each running the full read (B11 —
+    // the pre-fix code released the cache lock before scraping, so N cold callers
+    // fanned out into N scrapes).
+    let lock = kv_scrape_lock(base_url).await;
+    let _guard = lock.lock().await;
+
+    if let Some(answer) = warm_kv_entry(cache, base_url, retry_backoff).await {
+        return answer;
     }
 
     let lookup = match scrape_kv_cache_info(node).await {
@@ -234,10 +243,60 @@ async fn kv_cache_info_with_backoff(node: &Arc<BackendNode>, retry_backoff: Dura
     // is a WRITE-ONCE capability entry: a lost write is not a stale entry, it is the entry
     // NEVER BEING INSTALLED, and the next request pays for the whole scrape again — or,
     // for `Known(None)`, the once-per-process negative silently never lands. Waiting on
-    // the lock here is correct because there is exactly one writer per backend per
-    // lifetime (plus one retry per backoff window); there is nothing to shed.
+    // the lock here is correct because the per-backend single-flight lock above makes
+    // this the only writer in flight: ONE scrape per backend per backoff window, and
+    // concurrent cold callers wait on that lock and share the outcome. There is nothing
+    // to shed.
     cache.write().await.insert(base_url.to_string(), lookup);
     returned
+}
+
+/// The single-flight lock for `base_url`, created on first use. The write-lock arm
+/// re-checks via `entry`: two cold callers may race past the read arm, and the
+/// second must find the first's lock — a replaced lock is two locks, and the
+/// fan-out bound is gone.
+async fn kv_scrape_lock(base_url: &str) -> Arc<Mutex<()>> {
+    let map = KV_SCRAPE_LOCKS.get_or_init(|| RwLock::new(HashMap::new()));
+    {
+        let guard = map.read().await;
+        if let Some(lock) = guard.get(base_url) {
+            return lock.clone();
+        }
+    }
+    let mut guard = map.write().await;
+    guard
+        .entry(base_url.to_string())
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone()
+}
+
+/// The cached entry for `base_url`, if one ANSWERS: `Some(Some(info))` for a
+/// [`KvLookup::Known`] with a gauge, `Some(None)` for a [`KvLookup::Known`]
+/// without one (a clean stream with no gauge is a real answer) or for a
+/// [`KvLookup::Failed`] still inside its retry window (a failed scrape is never
+/// retried early, and never returned as an answer either). A bare `None` means
+/// "no usable entry — the caller may scrape" (absent, or a Failed whose window
+/// has elapsed).
+async fn warm_kv_entry(
+    cache: &RwLock<HashMap<String, KvLookup>>,
+    base_url: &str,
+    retry_backoff: Duration,
+) -> Option<Option<KvCacheInfo>> {
+    let guard = cache.read().await;
+    match guard.get(base_url) {
+        Some(KvLookup::Known(info)) => Some(info.clone()),
+        Some(KvLookup::Failed(last_attempt)) => {
+            // `checked_duration_since` because a wall-clock adjustment must never
+            // panic on a request path; "clock went backwards" means "retry now".
+            let waited = Instant::now().checked_duration_since(*last_attempt).unwrap_or(Duration::ZERO);
+            if waited < retry_backoff {
+                Some(None)
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
 }
 
 /// `GET /metrics`, bounded end to end, and scan it for the gauge.
@@ -813,5 +872,57 @@ mod tests {
         let (seen, authed) = next_seen(&mut fixture).await;
         assert_eq!(seen, "GET /metrics");
         assert!(authed, "the /metrics request must carry the node's bearer token (E-M3)");
+    }
+
+    /// P4-T11 [B11]: N concurrent cold callers to the same backend must share ONE
+    /// scrape. The pre-fix code released the cache read lock BEFORE scraping, so
+    /// all N ran the full /metrics read (and the write-once comment's "exactly one
+    /// writer per backend per lifetime" overstated what the code did). The fix: a
+    /// per-backend single-flight lock — the first cold caller scrapes and installs,
+    /// waiters re-check under the lock and find the entry installed.
+    ///
+    /// FOUR frames are queued: the fixed code consumes exactly 1. On the buggy
+    /// fan-out all four would be consumed and the requests/accepts assertions fail
+    /// loudly — queue exhaustion never does the detection for us.
+    #[tokio::test]
+    async fn kv_cache_info_concurrent_cold_callers_share_one_scrape() {
+        let frame = scripted_response(
+            "200 OK",
+            &[("content-type", "text/plain; version=0.0.4")],
+            VLLM_METRICS_BODY.as_bytes(),
+        );
+        let (port, state) = scripted_backend(routes(vec![(
+            "/metrics",
+            vec![frame.clone(), frame.clone(), frame.clone(), frame],
+        )]))
+        .await;
+        let node = node_for(&url_for(port), None);
+
+        // When: four cold callers race on the same backend.
+        let results = futures::future::join_all((0..4).map(|_| kv_cache_info(&node))).await;
+
+        // Then: every caller got the gauge — and the backend saw exactly one scrape.
+        for (i, result) in results.iter().enumerate() {
+            let info = result
+                .as_ref()
+                .unwrap_or_else(|| panic!("concurrent caller {i} must get the cached gauge"));
+            assert_eq!(
+                info.labels().get("num_gpu_blocks").map(String::as_str),
+                Some("5080"),
+                "caller {i} must read the gauge from the shared scrape"
+            );
+        }
+        println!(
+            "single-flight: 4 concurrent cold callers -> {} scrape(s), {} spare frame(s) unconsumed",
+            state.requests().len(),
+            state.remaining()
+        );
+        assert_eq!(
+            state.requests().len(),
+            1,
+            "single-flight: 4 concurrent cold callers must share exactly one /metrics scrape"
+        );
+        assert_eq!(state.accepts(), 1, "one scrape is one connection (each response closes)");
+        assert_eq!(state.remaining(), 3, "the three spare frames prove the fan-out never ran");
     }
 }
