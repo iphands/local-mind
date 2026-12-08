@@ -808,7 +808,9 @@ impl ContextInfo {
 /// measurement fields, so a new stats-carrying backend extension lands in
 /// one place.
 ///
-/// - `usage`: last present chunk wins verbatim (never deep-merged).
+/// - `usage`: last present chunk wins verbatim (never deep-merged). A JSON
+///   `null` usage is NOT "present": it never wipes a recorded usage block, the
+///   same rule `model` and `metrics` below already follow.
 /// - `model`: llama.cpp sends it once in the first chunk; a null resend
 ///   must not clear the recorded model.
 /// - `timings`: llama.cpp extension carried on the final chunk.
@@ -819,7 +821,7 @@ impl ContextInfo {
 ///   a measurement and never replaces a measured block (vLLM sends
 ///   `metrics: null` unless started with --enable-per-request-metrics).
 pub fn merge_stream_stats(acc: &mut Value, chunk: &Value) {
-    if let Some(usage) = chunk.get("usage") {
+    if let Some(usage) = chunk.get("usage").filter(|v| !v.is_null()) {
         acc["usage"] = usage.clone();
     }
     if let Some(model) = chunk.get("model") {
@@ -847,6 +849,25 @@ mod tests {
         assert_eq!(acc["usage"]["completion_tokens"].as_u64(), Some(9));
         merge_stream_stats(&mut acc, &json!({"choices": []}));
         assert_eq!(acc["usage"]["prompt_tokens"].as_u64(), Some(7));
+    }
+
+    /// P4-T6 [B6]: a trailing `{"usage": null}` chunk used to wipe the merged
+    /// usage — serde's `get` treats JSON null as present, so `acc["usage"] = null`
+    /// cleared every token count from the sample (then skipped from export, visible
+    /// only in EXPORTS_SKIPPED_TOTAL). Null is now "not present", the same rule the
+    /// `model` and `metrics` siblings already followed.
+    #[test]
+    fn merge_stream_stats_null_usage_does_not_wipe_recorded_usage() {
+        let mut acc = json!({"usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}});
+        merge_stream_stats(&mut acc, &json!({"usage": null}));
+        assert_eq!(
+            acc["usage"]["total_tokens"].as_u64(),
+            Some(150),
+            "null usage must not clear the recorded block"
+        );
+        // a real later usage still wins verbatim
+        merge_stream_stats(&mut acc, &json!({"usage": {"prompt_tokens": 200}}));
+        assert_eq!(acc["usage"]["prompt_tokens"].as_u64(), Some(200));
     }
 
     #[test]

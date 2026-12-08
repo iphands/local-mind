@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 45% complete (5/11 tasks)
+- Status: 55% complete (6/11 tasks)
 - Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
@@ -28,7 +28,7 @@
 | 3 | T3: hop-by-hop request headers (B3) | `src/proxy/handler.rs` | done | `forwards_to_backend` now consults `is_hop_by_hop_header` + TRANSFER_ENCODING; predicate doc updated ("both directions"); `proxy_passthrough`'s inline loop (:1924) left per plan scope — follow-up row below |
 | 4 | T4: SSE accumulator guards (B4) | `src/proxy/streaming.rs` | done | non-object chunks skipped (top guard) + acc normalization; 4 message writes + finish_reason guarded object-or-null; anthropic `message_start` refuses non-object/non-null `message`. B4 was source-verified only — now pinned by 4 unit tests at the exact IndexMut sites |
 | 5 | T5: Anthropic total_tokens (B5) | `src/stats/collector.rs` + docs | done | `total_tokens = input+cache_read+cache_creation+output`; docs synced (config.yaml.default, README, CLAUDE.md). **Re-pin**: `anthropic_cache_fields_are_extracted` had pinned total=120 (input+output) on a cache shape — see Notes |
-| 6 | T6: null-usage merge guard (B6) | `src/stats/collector.rs` | pending | |
+| 6 | T6: null-usage merge guard (B6) | `src/stats/collector.rs` | done | `.filter(|v| !v.is_null())` on the usage get, matching the `model`/`metrics` siblings; docstring bullet updated |
 | 7 | T7: byte-preserving dup repair (B7) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | |
 | 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | after T7 |
 | 9 | T9: depth-1 slot enforcement (B9) | `src/fixes/toolcall_malformed_arguments_fix.rs` | pending | |
@@ -52,6 +52,7 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T4: `cargo test --workspace --lib` | 969 passed (965 + 4 new pins at the IndexMut sites) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; plan's Verify for T4 is unit-level (B4 was source-verified, not live-proven, per plan) |
 | 2026-12-08 | T5: `cargo test --workspace --lib collector::` | 66 passed; 1 RED first (`anthropic_cache_fields_are_extracted` pinned total=120) → re-pinned to 30620 → green | 2 | new pin `anthropic_total_tokens_spans_the_cached_prefix_and_reconciles_with_total_tps` (60_600, total_tps 20_000 reconciles); no-cache Anthropic (397) + `never_discounted` (pp numerator) unchanged |
 | 2026-12-08 | T5: `cargo test --workspace --lib` | 970 passed (969 + 1 new pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; docs synced same commit (Rule B6) |
+| 2026-12-08 | T6: `cargo test --workspace --lib` | 971 passed (970 + 1 new pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; internal stats-accuracy fix, collector docstring is the doc surface (README does not document merge internals) |
 
 ## Notes / Deviations
 
