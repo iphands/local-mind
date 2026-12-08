@@ -416,9 +416,11 @@ fn decompress_error_response(error: DecompressError, context: &str) -> Response 
 }
 
 /// Hop-by-hop headers (RFC 9110 §7.6.1): scoped to one transport connection and
-/// MUST NOT be forwarded by a proxy. This predicate is the only definition — the
-/// extracted copy helper below is the only place that consults it, so the skip set
-/// cannot drift between response-forwarding sites [C-H3].
+/// MUST NOT be forwarded by a proxy. This predicate is the only definition of the
+/// set; since P4-T3 [B3] it is consulted in BOTH directions — every response-copy
+/// site runs through `forward_response` below, and the request side through
+/// `forwards_to_backend` — so the skip set cannot drift between forwarding sites
+/// [C-H3].
 fn is_hop_by_hop_header(name: &header::HeaderName) -> bool {
     name == header::CONNECTION
         || name == header::PROXY_AUTHENTICATE
@@ -1352,11 +1354,18 @@ impl ProxyHandler {
     /// preference addressed to *us*; forwarding it lets the backend answer with br/zstd,
     /// which reqwest cannot decode here (it decodes gzip only), and the streaming path
     /// would then forward an unsplit body and collect no stats for it.
+    ///
+    /// P4-T3 [B3]: the hop-by-hop set (RFC 9110 §7.6.1) joins the skip list — a proxy
+    /// MUST NOT forward Connection/TE/Trailer/Upgrade/Proxy-* onward — plus
+    /// Transfer-Encoding, whose framing is hyper's on this leg (mirroring the
+    /// response-direction drop in `forward_response`).
     fn forwards_to_backend(name: &header::HeaderName) -> bool {
         name != header::HOST
             && name != header::CONTENT_LENGTH
+            && name != header::TRANSFER_ENCODING
             && name != header::AUTHORIZATION
             && name != header::ACCEPT_ENCODING
+            && !is_hop_by_hop_header(name)
     }
 
     /// Path half of the completion-shape predicate, evaluated on the node-native
@@ -4281,6 +4290,65 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// P4-T3 [B3]: hop-by-hop request headers (RFC 9110 §7.6.1) plus Transfer-Encoding
+    /// must never reach the backend — the proxy owns each transport leg's framing. The
+    /// assertion reads the RAW frame the mock backend received, so a skip-set regression
+    /// cannot hide behind reqwest's own header management.
+    #[tokio::test]
+    async fn hop_by_hop_request_headers_never_reach_the_backend() {
+        let (port, rx) = recording_backend(completion_response_bytes()).await;
+        let balancer = Arc::new(RoundRobinBalancer::new(vec![node_at_port(port)]).unwrap());
+        let handler = handler_with_balancer(balancer, None, StreamingMode::default());
+
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri("/v1/chat/completions")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, "application/json")
+            .header(header::CONNECTION, "keep-alive")
+            .header(header::TE, "trailers")
+            .header(header::TRANSFER_ENCODING, "chunked")
+            .header(header::UPGRADE, "h2c")
+            .header(header::TRAILER, "x-late")
+            .header("x-custom", "keepme")
+            .body(Body::from(
+                r#"{"model":"ghost-model","messages":[{"role":"user","content":"hi"}]}"#,
+            ))
+            .unwrap();
+        let res = handler.handle(req).await;
+        assert_eq!(res.status(), StatusCode::OK);
+
+        let raw = recorded_raw(rx).await;
+        let head = raw
+            .split_once("\r\n\r\n")
+            .map(|(h, _)| h.to_string())
+            .unwrap_or_else(|| raw.clone());
+        let forbidden = [
+            "connection",
+            "te",
+            "trailer",
+            "upgrade",
+            "proxy-authenticate",
+            "proxy-authorization",
+            "transfer-encoding",
+        ];
+        for line in head.lines().skip(1) {
+            let name = line.split(':').next().unwrap_or("").trim().to_lowercase();
+            assert!(
+                !forbidden.contains(&name.as_str()),
+                "hop-by-hop/framing `{name}` must not reach the backend, raw head:\n{raw}"
+            );
+        }
+        assert!(
+            head.to_lowercase().contains("x-custom: keepme"),
+            "end-to-end header must survive, raw head:\n{raw}"
+        );
+        assert!(
+            head.to_lowercase().contains("accept: application/json"),
+            "Accept is end-to-end, raw head:\n{raw}"
+        );
+    }
+
     #[test]
     fn completion_shape_predicate_pins_path_and_messages_edges() {
         let shaped = |body: &serde_json::Value, path: &str| ProxyHandler::looks_like_completion_request(body, path);
@@ -4830,6 +4898,43 @@ mod tests {
             res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
             Some("application/json")
         );
+    }
+
+    /// P4-T3 [B3]: the request-side gate consults the SAME hop-by-hop set as the
+    /// response side, plus Transfer-Encoding (framing is hyper's on this leg). The
+    /// predicate, not just the wire: a future copy site must inherit the set.
+    #[test]
+    fn request_gate_skips_the_hop_by_hop_set_and_framing() {
+        for name in [
+            header::CONNECTION,
+            header::TE,
+            header::TRAILER,
+            header::UPGRADE,
+            header::PROXY_AUTHENTICATE,
+            header::PROXY_AUTHORIZATION,
+            header::TRANSFER_ENCODING,
+            // and the pre-existing skips stay skipped
+            header::HOST,
+            header::CONTENT_LENGTH,
+            header::AUTHORIZATION,
+            header::ACCEPT_ENCODING,
+        ] {
+            assert!(
+                !ProxyHandler::forwards_to_backend(&name),
+                "{name} must not be forwarded to the backend"
+            );
+        }
+        for name in [
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+            header::USER_AGENT,
+            header::CACHE_CONTROL,
+        ] {
+            assert!(
+                ProxyHandler::forwards_to_backend(&name),
+                "{name} is end-to-end and must be forwarded"
+            );
+        }
     }
 
     #[test]

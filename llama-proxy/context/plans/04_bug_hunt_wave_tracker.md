@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 18% complete (2/11 tasks)
+- Status: 27% complete (3/11 tasks)
 - Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
@@ -25,7 +25,7 @@
 |---|------|---------------|--------|-------|
 | 1 | T1: non-object bodies verbatim (B1) | `src/proxy/handler.rs` | done | guard before the rewrite block; `null` root now verbatim too — Open Question 5 chose itself in implementation, pinned in `non_object_json_roots_on_completion_paths_forward_verbatim` |
 | 2 | T2: dump bytes-actually-sent (B2) | `src/proxy/handler.rs` | done | arg added (never trimmed — the F1 seam-split contract keeps its shape); prefer-sent-bytes mirrors streaming.rs `spawn_dump` |
-| 3 | T3: hop-by-hop request headers (B3) | `src/proxy/handler.rs` | pending | |
+| 3 | T3: hop-by-hop request headers (B3) | `src/proxy/handler.rs` | done | `forwards_to_backend` now consults `is_hop_by_hop_header` + TRANSFER_ENCODING; predicate doc updated ("both directions"); `proxy_passthrough`'s inline loop (:1924) left per plan scope — follow-up row below |
 | 4 | T4: SSE accumulator guards (B4) | `src/proxy/streaming.rs` | pending | |
 | 5 | T5: Anthropic total_tokens (B5) | `src/stats/collector.rs` + docs | pending | metrics-calculation change — this plan is the plan-gate item |
 | 6 | T6: null-usage merge guard (B6) | `src/stats/collector.rs` | pending | |
@@ -48,6 +48,7 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T1: `cargo test --workspace --lib` | 962 passed (960 baseline + 2 new pins) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings |
 | 2026-12-08 | T2: live dump, mock backend :18700, client sends `"stream":true`, dump.enabled | backend received `"stream":false`; dumped `req.json` shows `"stream": false` (the sent bytes, not the client's true) | 1 | B2 fixed; pin `buffered_dump_records_the_bytes_actually_sent` |
 | 2026-12-08 | T2: `cargo test --workspace --lib` | 963 passed (962 + 1 new pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings |
+| 2026-12-08 | T3: `cargo test --workspace --lib` | 965 passed (963 + 2 new pins: raw-frame wire test + predicate pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; plan's Verify for T3 is unit-level (no live leg) |
 
 ## Notes / Deviations
 
@@ -61,4 +62,4 @@ recorded honestly is worth more than a clean-looking tracker.**
 
 | Follow-up | Why | Lands in |
 |-----------|-----|----------|
-| (empty at plan creation) | | |
+| `proxy_passthrough` (:1924) inline header loop still forwards hop-by-hop headers to monitoring backends (/props, /slots, /v1/health GETs) | Plan 04 T3 scoped the fix to `forwards_to_backend`; the passthrough loop has its own skip set (HOST/AUTHORIZATION only). Same RFC 9110 §7.6.1 obligation, lower impact (GET monitoring probes) | later plan or a P4 add-on row |
