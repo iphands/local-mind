@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 64% complete (7/11 tasks)
+- Status: 73% complete (8/11 tasks)
 - Start date: 2026-12-08
 - Plan: `context/plans/04_bug_hunt_wave.md`
 - Evidence: this tracker's Evidence table; reproductions run from a scratch crate at `/tmp/opencode/lp-repro` (public fix API) and a live debug binary (`/tmp/opencode/lp-panic/config.yaml`, single backend, port 18799). Test environment: this box, debug profile, 2026-12-08.
@@ -30,7 +30,7 @@
 | 5 | T5: Anthropic total_tokens (B5) | `src/stats/collector.rs` + docs | done | `total_tokens = input+cache_read+cache_creation+output`; docs synced (config.yaml.default, README, CLAUDE.md). **Re-pin**: `anthropic_cache_fields_are_extracted` had pinned total=120 (input+output) on a cache shape — see Notes |
 | 6 | T6: null-usage merge guard (B6) | `src/stats/collector.rs` | done | `.filter(|v| !v.is_null())` on the usage get, matching the `model`/`metrics` siblings; docstring bullet updated |
 | 7 | T7: byte-preserving dup repair (B7) | `src/fixes/toolcall_bad_filepath_fix.rs` | done | `cut_later_duplicates` byte surgery (spans → delete `preceding-comma..value.end`), `first_wins_filepath` gone; one test re-pinned (see Notes) |
-| 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | pending | after T7 |
+| 8 | T8: recursion-limit verdict (B8) | `src/fixes/toolcall_bad_filepath_fix.rs` | done | `is_recursion_limit` (message-prefix marker) + `is_malformed` deep arm; **After-note outcome = minimal (b)**: deep-no-dups → not malformed (noise gone); deep-with-dups → malformed but fail-safe (surgery gate still needs `from_str`) |
 | 9 | T9: depth-1 slot enforcement (B9) | `src/fixes/toolcall_malformed_arguments_fix.rs` | pending | |
 | 10 | T10: augment timeout bound (B10) | `src/config/loader.rs` | pending | |
 | 11 | T11: KV scrape single-flight (B11) | `src/proxy/compat.rs` | pending | |
@@ -55,6 +55,9 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-08 | T6: `cargo test --workspace --lib` | 971 passed (970 + 1 new pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; internal stats-accuracy fix, collector docstring is the doc surface (README does not document merge internals) |
 | 2026-12-08 | T7: scratch-crate REPRO1 via `create_default_registry().apply_fixes_with_context` | `size:123456789012345678901234567890` + `x:0.12345678901234567890123456789` byte-identical, first-wins `/a`, u64::MAX control intact (pre-fix: `1.2345678901234568e+29` / precision-lost) | 3 | B7 fixed at the registry layer, not just the direct `fix_arguments` call |
 | 2026-12-08 | T7: `cargo test --workspace --lib` | 973 passed (971 + 2 new pins; 1 re-pin) | 1 | fmt clean; clippy: only the 2 pre-existing unused-dep manifest warnings; escaped-key scanner decode confirmed by `test_buffered_escaped_key_duplicate_first_wins` staying green |
+| 2026-12-08 | T8: diagnostic — `top_level_key_count`/`top_level_key_spans`/`depth1_keys` on a depth-130 OBJECT with 2 filePaths | count=2, spans=2, keys=3 (all limit-free); `from_str` err = "recursion limit exceeded at line 1 column 135", is_syntax=true | 1 | validates the plan's "limit-free top_level_key_count" claim empirically before relying on it |
+| 2026-12-08 | T8: scratch-crate REPRO3 (depth-130 array) | out unchanged (fail-safe): true — no regression | 1 | noise-removal pinned by unit test: `is_malformed` false → `applies` false → registry never attempts the fix |
+| 2026-12-08 | T8: `cargo test --workspace --lib` | 976 passed (973 + 3 new pins) | 1 | fmt clean; clippy clean after renaming a camelCase test fn (snake_case lint) |
 
 ## Notes / Deviations
 
@@ -85,6 +88,22 @@ recorded honestly is worth more than a clean-looking tracker.**
   branch's no-dup arm is unreachable behind the `is_malformed` gate (a valid doc
   only reaches `fix_arguments` with filePath count > 1), so the re-pin touches a
   defensive path only.
+
+- **T8 — After-note outcome recorded (the plan asked which)**: MINIMAL (b), as the
+  plan's fallback. `is_malformed` now returns false for deep-but-valid args with no
+  duplicate filePath (the B8 noise is gone: `applies` false → the registry never
+  attempts the repair). A deep object WITH a duplicate filePath is still malformed
+  (the fix's contract) but the repair FAIL-SAFES: T7's byte surgery lives in the
+  valid-JSON branch, gated on `from_str::<Value>` succeeding, which the recursion
+  limit blocks — so deep-with-dups routes to truncation, which cannot rebuild a deep
+  doc, and the registry keeps the original. Making the surgery gate limit-free would
+  be a restructure beyond B8's noise-only impact (the deep-and-dup intersection is
+  vanishing, per the plan's Why-this-approach). Pinned by
+  `deep_with_duplicate_file_path_is_malformed_and_fail_safes`.
+  - **Plan claim validated**: the plan asserted `top_level_key_count` is "limit-free".
+    Confirmed empirically before relying on it — on a depth-130 object it returns the
+    true count (2), because serde's streaming `MapAccess`/`IgnoredAny` walk does not
+    enforce the 128-depth Value-parser limit (diagnostic run, then removed).
 
 ## Follow-ups
 

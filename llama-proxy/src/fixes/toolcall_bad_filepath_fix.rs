@@ -95,6 +95,19 @@ fn has_foreign_duplicate(args: &str) -> bool {
     })
 }
 
+/// serde_json signals its recursion limit as a plain `Syntax` error whose
+/// message begins "recursion limit exceeded" (the error class does NOT
+/// distinguish it from a genuine parse failure, so the message prefix is the
+/// only marker available; pinned at depth 130 by
+/// `recursion_limit_error_shape_is_pinned`). A document that trips it is DEEP,
+/// not necessarily malformed: from_str stopped at the limit instead of
+/// finishing. If a serde_json upgrade changes this message, detection degrades
+/// to the pre-T8 behavior (deep-but-valid arguments misclassified, log noise
+/// returns) — never to corruption or data loss.
+fn is_recursion_limit(e: &serde_json::Error) -> bool {
+    e.is_syntax() && e.to_string().starts_with("recursion limit exceeded")
+}
+
 /// Fix for malformed filePath in Qwen3-Coder tool calls
 ///
 /// Uses schema-based truncation: Since the Write tool schema only allows
@@ -109,12 +122,25 @@ impl ToolcallBadFilepathFix {
         Self {}
     }
 
-    /// Check if arguments are malformed: invalid JSON, or syntactically valid
-    /// JSON carrying more than one depth-1 `filePath` key. The count is
-    /// structural (`json_scan::top_level_key_count`), so content-embedded
-    /// `"filePath"` literals and nested-only keys never register.
+    /// Check if arguments are malformed: invalid JSON, or JSON — valid, OR deep
+    /// enough that serde's recursion limit stopped the parse — carrying more
+    /// than one depth-1 `filePath` key. The count is structural
+    /// (`json_scan::top_level_key_count`), so content-embedded `"filePath"`
+    /// literals and nested-only keys never register.
+    ///
+    /// P4-T8 [B8]: a recursion-limit parse failure is NOT a syntax error — the
+    /// document is deep, not necessarily broken. Treating it as malformed sent
+    /// deep-but-valid tool arguments down the repair path, where truncation
+    /// could not rebuild them and the fixer logged a Failed action for a
+    /// document that was never malformed. The structural check is limit-free
+    /// (serde's streaming walk ignores depth), so the deep arm decides on the
+    /// same duplicate predicate as the valid arm.
     fn is_malformed(&self, args: &str) -> bool {
-        serde_json::from_str::<Value>(args).is_err() || top_level_key_count(args, "filePath") > 1
+        match serde_json::from_str::<Value>(args) {
+            Ok(_) => top_level_key_count(args, "filePath") > 1,
+            Err(e) if is_recursion_limit(&e) => top_level_key_count(args, "filePath") > 1,
+            Err(_) => true, // a genuine syntax error
+        }
     }
 
     /// Check if a string is valid JSON
@@ -1509,6 +1535,76 @@ mod tests {
         assert_eq!(fixed, "{\n  \"content\":\"x\",\n  \"filePath\":\"/a\"\n}");
         let parsed: Value = serde_json::from_str(&fixed).expect("fixed must be valid JSON");
         assert_eq!(parsed["filePath"].as_str(), Some("/a"));
+    }
+
+    /// P4-T8 [B8]: a recursion-limit parse failure is a DEEP document, not a
+    /// syntax error. Deep-but-valid arguments with no duplicate filePath must
+    /// NOT be classified malformed — otherwise the repair path runs on a
+    /// document that was never broken and logs a Failed action (pure noise; the
+    /// fail-safe already kept the bytes). These are the plan's B8 fixtures.
+    #[test]
+    fn deep_but_valid_arguments_are_not_malformed() {
+        let fix = ToolcallBadFilepathFix::new();
+        // 130 nested arrays: beyond serde's 128 recursion limit, valid JSON, no
+        // filePath at all (the exact REPRO3 fixture).
+        let deep_array = format!("{}1{}", "[".repeat(130), "]".repeat(130));
+        assert!(
+            serde_json::from_str::<Value>(&deep_array).is_err(),
+            "fixture must trip the recursion limit"
+        );
+        assert!(!fix.is_malformed(&deep_array), "deep-but-valid array must not be malformed");
+
+        // A deep OBJECT with a single filePath: still not malformed.
+        let deep_inner = format!("{}1{}", "[".repeat(130), "]".repeat(130));
+        let deep_single = format!(r#"{{"meta":{}, "filePath":"/a"}}"#, deep_inner);
+        assert!(
+            serde_json::from_str::<Value>(&deep_single).is_err(),
+            "object fixture must be deep"
+        );
+        assert!(
+            !fix.is_malformed(&deep_single),
+            "deep-but-valid object with one filePath must not be malformed"
+        );
+    }
+
+    /// P4-T8 [B8]: the recursion-limit marker is serde_json's message prefix.
+    /// An upgrade that changes it degrades detection to the pre-T8 behavior
+    /// (noise), never to corruption — this test pins the current shape so the
+    /// degradation is loud at test time, not silent in production.
+    #[test]
+    fn recursion_limit_error_shape_is_pinned() {
+        let deep = format!("{}1{}", "[".repeat(130), "]".repeat(130));
+        let e = serde_json::from_str::<Value>(&deep).unwrap_err();
+        assert!(e.is_syntax());
+        assert!(
+            e.to_string().starts_with("recursion limit exceeded"),
+            "serde_json recursion-limit message shape changed; is_recursion_limit needs updating: {e}"
+        );
+        assert!(is_recursion_limit(&e));
+        // A genuine syntax error is NOT a recursion limit.
+        let syn = serde_json::from_str::<Value>(r#"{"a":}"#).unwrap_err();
+        assert!(
+            !is_recursion_limit(&syn),
+            "a genuine syntax error must not be mistaken for the recursion limit"
+        );
+    }
+
+    /// P4-T8 [B8] / plan After-note: a deep object WITH a duplicate filePath IS
+    /// malformed (the fix's contract), but the repair fail-safes — the surgery
+    /// branch needs `from_str` (which the recursion limit blocks), so truncation
+    /// runs and cannot rebuild a deep doc -> Err -> the registry keeps the
+    /// ORIGINAL bytes. This is the minimal outcome the plan recorded; repairing
+    /// deep-with-dups would require making the surgery gate limit-free.
+    #[test]
+    fn deep_with_duplicate_file_path_is_malformed_and_fail_safes() {
+        let fix = ToolcallBadFilepathFix::new();
+        let deep_inner = format!("{}1{}", "[".repeat(130), "]".repeat(130));
+        let args = format!(r#"{{"meta":{}, "filePath":"/a", "filePath":"/b"}}"#, deep_inner);
+        assert!(fix.is_malformed(&args), "deep duplicate filePath must trigger");
+        let response = fuzz_response(Some(&args));
+        let (result, action) = fix.apply(response.clone());
+        assert_eq!(result, response, "fail-safe must preserve the original bytes");
+        assert!(matches!(action, FixAction::Failed { .. }), "a failed repair is recorded");
     }
 
     #[test]
