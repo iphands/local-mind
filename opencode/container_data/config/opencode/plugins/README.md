@@ -201,26 +201,87 @@ The margin is wide. Commands that must ask and score `network` reach `read_only`
 `ln -sf /usr/bin/bash /tmp/…` (`system` 0.94). The same `ln` inside a longer scratch-setup command
 passes.
 
-#### "Always" does not stick for a jev prompt
+#### "Always" sticks: saved approvals suppress re-prompts
 
-In OpenCode v2.2.6 (`Permission` service), a permission is decided in this order:
+A permission is decided in this order:
 
-1. The config rules and the saved "Always" approvals for the project are combined into one effect.
+1. The config rules and the saved "Always" approvals for the project are combined into one
+   effect. A config `deny` short-circuits here — saved approvals never get a look — and a config
+   `ask` yields only to an explicit Always click on the matched pattern.
 2. The `permission` `evaluate` hook runs. This is where F3 runs.
-3. The hook's effect is final. The saved approvals are not checked again.
+3. The hook's effect is final.
 
-Since the config already allows every shell command, a saved approval never changes step 1, and
-F3 decides again on every run. Answering **Always** to a jev prompt saves a rule per command in
-the chain (`curl *`, `python3 *`, `head *`, …) that has no effect, so answer **once**. To quiet a
-false ask, fix the criteria or thresholds here.
+The config allows every shell command except the floor shapes (see "Config floor" below), so F3
+is what prompts — and until 2026-12 it re-judged
+segments you had already approved (**Always** saved them; F3 never read them back: 54% of the
+escalations in Nov 8–Dec 8 re-asked an approved pattern). F3 now reads the saved approvals
+(`permission` table in `opencode.db`, read-only over WAL) for the session's project and judges
+only the delta:
+
+- a segment a saved rule covers is not re-judged; a fully covered command is never re-asked
+  (logged as `skipped N covered segment(s)`)
+- the model judges only the uncovered segments, and the prompt names them (`jev flagged the
+  unapproved part (…) as …; the other N segment(s) are already approved — confirming runs the
+  whole command`)
+- matching replicates OpenCode's rule matcher: anchored, case-sensitive for shell, `*`/`?`
+  globs, trailing `" *"` optional (a saved `curl *` covers a bare `curl`)
+- matching is per segment: OpenCode splits `;`, `|` and `&&` into separate resources, so a
+  saved `rm *` covers an `rm -rf node_modules` segment inside a bigger command just as it covers
+  a standalone one — the same widening `inProjectRm`'s local exemption always had
+- never covered, whatever was saved: interpreter- and wrapper-shaped segments (`sh`, `bash`,
+  `node`, `npx`, `python3`, `awk`, `xargs`, `env`, `sudo`, …) and segments containing command
+  substitution (`$()`, `${}`, backticks) — one **Always** click must not blanket arbitrary code.
+  Probed 2026-12-09: a bare `sh`/`bash` tail still scores `system` 0.83/0.79 (ask); a bare
+  `node`/`python3` tail scores routine, so `approved-curl | node` would pass — the documented
+  gap, with the `delta:` line as its audit trail
+- an approved shape keeps its redirects (`2>/dev/null`, `> file`): they stay inside the segment
+  and are part of the shape in OpenCode's own matching too
+- `JEV_PERM_DRYRUN=1` keeps today's behavior exactly (the full command is judged and may still
+  escalate — that is the comparison baseline) and logs the audit instead: one `dry-run: N of M
+  segment(s) covered` summary per command, `would skip: <segment> -> <pattern>` per covered
+  segment, `would-delta:` whenever coverage was computed, and `would-fail-to-ask:` when prod
+  would prompt during an outage (never for fully covered commands — prod skips the model call
+  for those, so dry-run stays silent for them too)
+- if the database is unreadable (missing, locked, a read-only open that cannot create `-shm`,
+  schema drift) F3 turns coverage off: it judges everything as before, logs `saved rules unreadable
+  (<path>), judging all: <err> — coverage off until this stops` at most once a minute, and logs
+  `saved rules readable again` on the next success
+
+`read_only` is scored on the delta, so the network-drop trade-off (`READ_ONLY_NETWORK_MIN`) sees
+only the uncovered segments. To quiet a false ask on genuinely new commands, fix the criteria or
+thresholds here.
 
 Saved approvals are also keyed by project id. A project that gets `git init` mid-session is
 re-keyed from its directory to its root commit, and its earlier approvals are left behind under the
 old id.
 
 F3 can only move `allow` to `ask`. It never touches commands that are already `ask` or `deny`
-(the `git reset --hard`, `git clean`, `git push --force` and `git branch -D` rules in
-`opencode.jsonc` stay as they are), and it never turns anything into `deny`.
+(the `git reset --hard`, `git clean`, `git push --force` and `git branch -D` rules, and the floor
+below, stay as they are), and it never turns anything into `deny`.
+
+#### Config floor: catastrophic shapes never reach the model
+
+`opencode.jsonc` ends with a handful of shell rules OpenCode evaluates **natively** — before
+saved approvals and before this plugin's hook — so they hold even when jev is down, scores wrong,
+or is switched off entirely (`JEV_DISABLE=1`):
+
+| Rules | Effect | Why |
+|---|---|---|
+| `mkfs*`, `fdisk*`, `parted*`, `sfdisk*` | `deny` | disk-wiping tools, no legitimate agent use |
+| `dd *` | `ask` | legitimate uses exist (test images, `of=/dev/null` benchmarks); one confirm covers them |
+| `shutdown *`, `reboot *`, `poweroff *`, `halt *` | `ask` | a deploy reboot through the agent should be confirmable, not impossible |
+
+Matching is OpenCode's own rule matcher — the one described above: anchored, `*`/`?` globs,
+trailing `" *"` optional, so bare `dd`, `reboot` and `halt` are caught while `ddrescue` and
+`ddate` pass. Later rules win, so the floor sits after the permissive rules it overrides.
+
+This is an **accident floor, not a cage**. The rules are prefix-shaped, so `sudo dd`,
+`sh -c "mkfs …"`, busybox and case variants slip through — jev's never-covered interpreter
+segments are the nuanced layer, and the git rules have the same caveat. The `deny` tier is
+absolute: no saved "Always" approval and no hook can override it. The `ask` tier yields to an
+explicit Always click on the matched pattern — standard OpenCode semantics, a deliberate escape
+rather than a hole. Floor prompts come from config, not jev — the F3 hook never sees them — so
+they never appear in jev.log.
 
 ### F4: `ask_jev` tool (`ctx.tool.transform`)
 
@@ -440,11 +501,14 @@ Caveats:
 
 ## Safety when the server is down
 
-The plugin is designed to **fail open**. If the decision server is unavailable, OpenCode behaves
-exactly as it would with the plugin removed. These mechanisms guarantee it:
+The plugin is designed to **fail open**: if the decision server is unavailable, OpenCode behaves
+exactly as it would with the plugin removed. The exception is F3 shell escalation, which **fails to
+ask** when it cannot judge a command (opt out with `JEV_FAIL_MODE=allow`; see the table in point 5).
+These mechanisms guarantee the rest:
 
 **1. Every failure becomes "no answer".** `query()` wraps the request in `try/catch` and never
-throws. All of these end with `answers: null`, and for a hook that means "leave the call alone":
+throws. All of these end with `answers: null`. For the F1/F2 hooks that means "leave the call
+alone"; F3 reads it as "could not judge" and prompts instead (point 5):
 
 | What went wrong | How it shows up |
 |---|---|
@@ -465,8 +529,8 @@ connection refused or DNS errors it costs nothing noticeable. The log line says 
 ```
 
 A hook moves on to the next server only after a *cheap* failure: the server is paused, or can't be
-reached at all. A hook that times out or gets a bad answer stops there (fail open), so a hook never
-waits for two timeouts.
+reached at all. A hook that times out or gets a bad answer stops there rather than waiting for two
+timeouts — for F3, the resulting no-answer becomes a `fail-to-ask` prompt (point 5).
 
 The `ask_jev` tool (F4) runs in its own lane. It respects a running pause, but it only *starts*
 one when the server can't be reached at all (connection refused, DNS). A tool request that times
@@ -489,25 +553,35 @@ anywhere before that leaves the event untouched. Nothing is half-applied.
 |---|---|
 | F1 pre-screen | reviewer prompt is sent unchanged; both reviewers run as normal |
 | F2 verdict | tool result is unchanged; no `[jev]` line |
-| F3 escalation | permission stays as the config decided (`allow` stays `allow`) |
+| F3 escalation | **fails to ask**: the command prompts, with a message saying jev could not judge it, and `fail-to-ask (<reason>)` lands in the log. `JEV_FAIL_MODE=allow` restores the old behavior (`allow` stays `allow`). Dry-run never prompts; it logs `would-fail-to-ask` instead |
 | F4 `ask_jev` | the tool errors with `jev is unavailable (<reason>); read the files instead`, so the agent reads the files the normal way. If some files were already answered, it returns those plus `stopped early: <reason>` |
 
 **6. Failures are not cached.** The F1 cache drops a `null` result, so the next reviewer launch
 after the cooldown tries again instead of reusing the failure.
 
 **7. Startup does not depend on the servers.** `setup()` only registers hooks and logs the
-servers and mode (`[jev] decision servers, share mode: hooks -> … ; ask_jev -> …`). It never
-contacts a server, so OpenCode starts normally whether or not either GPU's server is up.
+servers, mode and fail mode (`[jev] decision servers, share mode: hooks -> … ; ask_jev -> … ;
+F3 outage: fail-to-ask`). It never contacts a server, so OpenCode starts normally whether or not
+either GPU's server is up.
 
-What you lose while **both** servers are down: F3's extra prompts. Shell permissions fall back to
-the plain rules in `opencode.jsonc`, which are the only guard when jev is not running. jev is
-an extra layer on top of those rules, not a replacement for them. With one server down, the other
-takes everything.
+What changes while **both** servers are down: jev's risk judgment stops, and the failure direction
+flips from silent to prompting. With fail-to-ask on (the default), every shell command F3 cannot
+fully cover with saved "Always" rules prompts once. The plain rules in `opencode.jsonc` —
+including the floor — are the only guard, and they hold because OpenCode evaluates them natively.
+jev is an extra layer on top of those rules, not a replacement for them. Fully covered commands
+never reach the model at all, so they still run silently; with one server down, the other takes
+everything. And the prompting decays: the saved-rules read is local and works during an outage, so
+every Always click permanently quiets that pattern — clicking through an outage is self-limiting.
+The compound worst case — the saved-rules database unreadable *and* both servers down —
+turns coverage off too, so every shell command prompts. That is the intended direction of failure:
+an extra click, never a silent allow.
 
 The worst cost of an unreachable host (one that swallows packets instead of refusing them) is
 latency: one shell command, permission check or reviewer launch waits up to 8 s or 15 s, then
 the plugin pauses for a minute. A busy 4060 can also hit the timeout on a large review prefill.
-That just means one missed hint and a 60 s pause, nothing more.
+For F1 that is one missed hint; for F3 it is one `fail-to-ask` prompt per uncovered command until
+the pause ends (saved-covered commands are unaffected) — the accepted price of prompting instead
+of silently allowing.
 
 ## Configuration
 
@@ -517,9 +591,12 @@ That just means one missed hint and a 60 s pause, nothing more.
 | `JEV_MODE` | `share` (default: hooks on the first server that is up, scans on all) or `split` (hooks on the last server, scans on the first) |
 | `JEV_HOOK_URL` / `JEV_TOOL_URL` | Override which server split mode uses for hooks / for `ask_jev` |
 | `JEV_URL` | A single server, used only when `JEV_URLS` is unset |
-| `JEV_DISABLE=1` | Registers no hooks and no `ask_jev` tool; logs `JEV_DISABLE=1, not registering hooks` |
+| `JEV_DISABLE=1` | Registers no hooks and no `ask_jev` tool; logs `JEV_DISABLE=1, not registering hooks`. Wins over everything, including `JEV_FAIL_MODE` |
+| `JEV_FAIL_MODE=allow` | F3 fails open when the decision servers cannot judge (the old behavior); by default F3 fails to *ask* instead. Only F3 — F1/F2 stay fail-open. Choose `allow` for long unattended sessions where prompt fatigue outweighs the safety margin — the config floor holds either way |
 | `JEV_TRACE=1` | Trace view always on (same as the `jev-trace` file existing) |
-| `JEV_LOG` | File every `[jev]` log line is appended to, timestamped, one line per entry (default `$XDG_DATA_HOME/opencode/log/jev.log`, i.e. `~/.local/share/opencode/log/jev.log`, which is `container_data/local/share/opencode/log/jev.log` on the host). Empty turns it off. OpenCode does not keep plugin console output, so this file is the only record of F3 escalations (`escalated to ask: …`) and dropped network hits |
+| `JEV_LOG` | File every `[jev]` log line is appended to, timestamped, one line per entry (default `$XDG_DATA_HOME/opencode/log/jev.log`, i.e. `~/.local/share/opencode/log/jev.log`, which is `container_data/local/share/opencode/log/jev.log` on the host). Empty turns it off. OpenCode does not keep plugin console output, so this file is the only record of F3 escalations (`escalated to ask: …` — whose tail is the judged delta, not necessarily the whole command), outage prompts (`fail-to-ask (<reason>): …`, `would-fail-to-ask` under dry-run), dropped network hits, and the saved-rule audit lines: `skipped N covered segment(s) …`, `delta: uncovered=… covered=…`, and under `JEV_PERM_DRYRUN=1` `dry-run: …`, `would skip: … -> …`, `would-delta: …`, plus `saved rules unreadable …` / `saved rules readable again`. `delta:` fires for every partially-covered command, not only escalations — a missing `delta:` line means nothing was covered, not that coverage never ran |
+| `JEV_PERM_DRYRUN=1` | F3 audit mode for the saved-rule skip: today's behavior exactly (the full command is judged and may still escalate), plus the `dry-run:`/`would skip:`/`would-delta:` log lines. See "Always sticks" above |
+| `JEV_PERM_DB` | OpenCode database F3 reads saved "Always" approvals from (default `$XDG_DATA_HOME/opencode/opencode.db`; override for tests) |
 | `JEV_ROUTER` | `ask_jev` router mode when the toggle file is absent: `advise` (default), `rg` or `off` |
 | `$XDG_CONFIG_HOME/opencode/jev-router` | Router setting while this file exists: `off`, `advise` or `rg`, optionally followed by `strict` (ignore the agent's `force`). Read on every call |
 | `$XDG_CONFIG_HOME/opencode/jev-trace` | Trace view on while this file exists (default `~/.config/opencode/jev-trace`) |

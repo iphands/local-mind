@@ -7,14 +7,17 @@
 //       Never skips a reviewer.
 //   F2  shell execute.after: on exit-0 runs, append a pass/fail/warnings verdict hint.
 //   F3  permission evaluate (shell): escalate allow -> ask for destructive, network or system
-//       commands. Only ever escalates.
+//       commands. Only ever escalates. Segments a saved "Always" approval already covers are not
+//       re-judged; only the delta goes to the model (see the saved-rules block in F3).
 //   F4  ask_jev tool: the agent asks one question about files (or a saved tool output) and gets
 //       one answer per file without reading them. Runs under the `read` permission, checks each
 //       file like the read tool does. Its requests go one at a time per server across all ask_jev
 //       calls, so each server's other slots stay free for the hooks; in share mode every server
 //       works on a scan at once.
 //
-// Fail-open: any error, timeout or bad answer leaves the call exactly as it was. After one
+// Fail-open: any error, timeout or bad answer leaves the call exactly as it was — except F3, which fails
+// to ASK when it cannot judge (JEV_FAIL_MODE=allow restores fail-open; JEV_DISABLE=1 turns everything off).
+// After one
 // failure every hook call skips that server for COOLDOWN_MS and fails over to the next one. Hooks never throw: a throw from
 // execute.before blocks the tool call, and a rejection from the other hooks is a defect, not a
 // tool error. The ask_jev tool is the one place that may fail: it errors with a readable reason
@@ -30,9 +33,14 @@
 //      4060 then the 6000), JEV_MODE (share, the default, or split), JEV_HOOK_URL / JEV_TOOL_URL
 //      (split-mode overrides), JEV_URL (a single server, when JEV_URLS is unset), JEV_DISABLE=1
 //      turns every feature off. See "decision servers" below for what each mode does.
+//      JEV_FAIL_MODE=allow: F3 fails open when the decision servers cannot judge (the old behavior);
+//      by default F3 fails to ASK instead. Only F3 — F1/F2 stay fail-open.
 //      JEV_LOG: file every [jev] log line is appended to (default
 //      $XDG_DATA_HOME/opencode/log/jev.log, next to opencode.log; empty turns it off). OpenCode
 //      does not keep plugin console output, so this file is the only record of F3's decisions.
+//      JEV_PERM_DRYRUN=1: F3 audit mode for the saved "Always" rules (today's behavior plus the
+//      dry-run:/would skip:/would-delta:/would-fail-to-ask lines); JEV_PERM_DB overrides the
+//      OpenCode database those rules are read from. See the saved-rules block in F3.
 //
 // Trace view (off by default): while the file $XDG_CONFIG_HOME/opencode/jev-trace exists, or
 // JEV_TRACE=1 is set, each request (state preview + questions) and the raw response go into the
@@ -56,6 +64,15 @@ const JEV_URLS = (process.env.JEV_URLS ?? process.env.JEV_URL ?? "http://cosmo.l
   .filter(Boolean)
 const JEV_MODE: "share" | "split" = process.env.JEV_MODE === "split" ? "split" : "share"
 const DISABLED = process.env.JEV_DISABLE === "1"
+// F3 audit mode for the saved-rule skip: today's behavior exactly (the full command is judged and
+// may still escalate — that escalation IS the old F3), plus dry-run:/would skip:/would-delta:
+// log lines. See the saved-rules block in F3.
+const PERM_DRYRUN = process.env.JEV_PERM_DRYRUN === "1"
+// F3 fail-to-ask: when the decision servers cannot produce a judgment (down, timeout, bad answer),
+// escalate to ask instead of silently allowing — a stock permission system prompts for what it does
+// not know. JEV_FAIL_MODE=allow restores the old fail-open. JEV_DISABLE=1 wins over everything (no
+// hooks register), and dry-run stays fail-open to keep its audit baseline pure. See the F3 hook.
+const PERM_FAIL_TO_ASK = process.env.JEV_FAIL_MODE !== "allow"
 const TRACE_FILE = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode", "jev-trace")
 
 function tracing(): boolean {
@@ -260,6 +277,15 @@ async function send(url: string, state: string, questions: Questions, timeoutMs:
 
 async function ask(state: string, questions: Questions, timeoutMs = TIMEOUT_MS): Promise<Answers | null> {
   return (await query(state, questions, timeoutMs)).answers
+}
+
+// F3 fail-to-ask predicate: no judgment could be obtained, and this is not an explicit "no gating"
+// (JEV_DISABLE) or a user abort. Every other answers:null — unreachable, cooldown, timeout, HTTP
+// error, malformed answer, no server configured — is a genuine "could not judge" and should ask.
+// Saved-rule coverage is computed before the model call, so a fully covered command never reaches
+// here; this only fires for segments jev could not judge.
+function failToAsk(r: Result): boolean {
+  return PERM_FAIL_TO_ASK && r.answers === null && r.trace.error !== "JEV_DISABLE=1" && r.trace.error !== "aborted"
 }
 
 const downUntil = () => Math.max(0, ...[...servers.values()].map((sv) => sv.downUntil))
@@ -512,6 +538,137 @@ function inProjectRm(command: string): boolean {
     paths.length > 0 &&
     paths.every((p) => /^[\w@+.-][\w@+.\/-]*\/?$|^\.\/[\w@+.\/-]+$/.test(p) && !p.split("/").includes("..") && p !== "." && p !== "./")
   )
+}
+
+// --- F3: saved "Always" approvals ---------------------------------------------------------
+//
+// Answering **Always** to a jev prompt makes OpenCode save the command's shape (`curl *`,
+// `kill *`, ...) per project in its `permission` table. F3 used to re-judge those segments on
+// every run — 54% of the Nov 8 - Dec 8 escalations re-asked an approved pattern. The hook now
+// reads that table and judges only the delta: segments no saved rule covers. Accepted
+// trade-offs: (a) wiring between approved segments is invisible to a delta-only query — probed
+// 2026-12-09 on the live server: a bare `sh`/`bash` tail still scores system 0.83/0.79 (ask),
+// but a bare `node`/`python3` tail scores routine (0.74/0.71), so an approved-curl piped into
+// node would pass; the delta: log line is the audit trail for that shape. (b) an approved shape
+// keeps its redirects (`2>/dev/null`, `> file`): `;`, `|` and `&&` split resources before
+// matching (verified against v2.4.6), so in-segment redirects are part of the approved shape,
+// exactly as in OpenCode's own rule matching. (c) read_only is scored on the delta, so the
+// network-drop trade-off sees only what the model sees.
+//
+// Schema (PRAGMA table_info, opencode.db 2026-12-09): permission(id, project_id, action,
+// resource, time_created, time_updated) — every row an allow grant (PermissionSaved.add inserts
+// action and resource only; a reject never saves); action is literally 'shell'; resource holds
+// the derived pattern (`curl *`, `git status *`). session_v2.project_id is NOT NULL. A project
+// re-keyed by `git init` mid-session leaves its approvals under the old id; F3 inherits that.
+const PERM_DB =
+  process.env.JEV_PERM_DB ||
+  join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "opencode", "opencode.db")
+
+// One Always click on an interpreter or wrapper shape must not become a permanent blanket (such
+// a command can be anything), so segments starting with these are never treated as covered.
+const INTERPRETER =
+  /^(?:sh|bash|zsh|dash|ksh|fish|eval|exec|command|nohup|time|timeout|sudo|doas|busybox|env|setsid|nice|stdbuf|xargs|npx|node|deno|bun|python|python2|python3|perl|ruby|php|lua|osascript|awk)(?:\s|$)/
+
+// Command substitution hides arbitrary commands behind an approved shape: a segment with $(),
+// ${} or a backtick is never covered. This also fires on benign expansions (`--out=${OUT}`) —
+// the safe direction; quoted operators (grep "a|b") and redirects stay covered.
+const SUBSTITUTION = /`|\$\(|\$\{/
+
+type PermDb = { query: (sql: string, ...args: any[]) => any[] }
+let permDbP: Promise<PermDb> | null = null
+let permErrAt = 0 // last "unreadable" log; throttled by COOLDOWN_MS
+let permDown = false // a failure happened; the next success logs the recovery
+const sessionProject = new Map<string, string | null>() // sessionID -> project_id, cached
+
+// bun:sqlite inside OpenCode (Bun), node:sqlite in tests — the same pair as stop-jobs.ts. A
+// read-only WAL open can fail CANTOPEN when -shm cannot be created (missing, or the directory
+// not writable); that fails open below, judging everything, until the next retry.
+async function openPermDb(): Promise<PermDb> {
+  try {
+    const bun: any = await import("bun:sqlite")
+    const db = new bun.Database(PERM_DB, { readonly: true })
+    db.exec("PRAGMA busy_timeout = 250")
+    return { query: (sql, ...args) => db.query(sql).all(...args) }
+  } catch {
+    const node: any = await import("node:sqlite")
+    const db = new node.DatabaseSync(PERM_DB, { readOnly: true })
+    db.exec("PRAGMA busy_timeout = 250")
+    return { query: (sql, ...args) => db.prepare(sql).all(...args) }
+  }
+}
+
+// The shell rules saved for the session's project. null when they cannot be read: the caller
+// judges everything (fail open), logs at most once a minute, and logs a recovery line on the
+// next success.
+async function savedShellRules(sessionID: string | undefined): Promise<string[] | null> {
+  if (!sessionID) return null
+  try {
+    let p = permDbP
+    if (!p) {
+      p = openPermDb()
+      permDbP = p
+      p.catch(() => {
+        if (permDbP === p) permDbP = null // a failed open must not stick: retry next call
+      })
+    }
+    const db = await p
+    if (sessionProject.size > 512) sessionProject.clear() // bounded like CACHE_MAX, but per session
+    let pid = sessionProject.get(sessionID)
+    if (pid === undefined) {
+      pid = db.query("SELECT project_id FROM session_v2 WHERE id = ?", sessionID)[0]?.project_id ?? null
+      sessionProject.set(sessionID, pid)
+    }
+    const rules = pid
+      ? db
+          .query("SELECT resource FROM permission WHERE project_id = ? AND action = 'shell'", pid)
+          .map((r: any) => String(r.resource))
+      : []
+    if (permDown) {
+      permDown = false
+      log("saved rules readable again")
+    }
+    return rules
+  } catch (err) {
+    permDown = true // the flag tracks failures, not the throttled log
+    const now = Date.now()
+    if (now - permErrAt > COOLDOWN_MS) {
+      permErrAt = now
+      log(`saved rules unreadable (${PERM_DB}), judging all: ${err instanceof Error ? err.message : String(err)} — coverage off until this stops`)
+    }
+    return null
+  }
+}
+
+// Exact replica of OpenCode's rule matcher (ctH in the v2.4.x bundle; call sites confirmed
+// ctH(text, rule.resource, ignoreCase) with findLast, and ignoreCase applies only to
+// read/edit/external_directory — shell is case-sensitive): fold backslashes to /, escape regex
+// metacharacters, `*` and `?` as globs, anchored, dotall, and a trailing " .*" made optional so
+// the saved `curl *` also covers a bare `curl`. A pattern that fails to compile matches nothing
+// — judge more, never less.
+function savedRuleMatches(pattern: string, text: string): boolean {
+  try {
+    const t = text.replaceAll("\\", "/")
+    let p = pattern
+      .replaceAll("\\", "/")
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*")
+      .replace(/\?/g, ".")
+    if (p.endsWith(" .*")) p = p.slice(0, -3) + "( .*)?"
+    return new RegExp("^" + p + "$", "s").test(t)
+  } catch {
+    return false
+  }
+}
+
+// Split the hook's resources into segments a saved rule already covers and the rest.
+function splitCoverage(resources: readonly string[], rules: readonly string[]): { covered: string[]; uncovered: string[] } {
+  const covered: string[] = []
+  const uncovered: string[] = []
+  for (const r of resources) {
+    if (SUBSTITUTION.test(r) || INTERPRETER.test(r.trim()) || !rules.some((p) => savedRuleMatches(p, r))) uncovered.push(r)
+    else covered.push(r)
+  }
+  return { covered, uncovered }
 }
 
 // F3's decision from the two answers: the escalation to make (or none), and whether a network hit
@@ -1143,7 +1300,8 @@ export default {
       return
     }
     log(`decision servers, ${JEV_MODE} mode: hooks -> ${ROUTES.hooks.join(" then ")}; ask_jev -> ` +
-      (ROUTES.toolWorkers > 1 ? ROUTES.tools.join(" + ") : ROUTES.tools.join(" then ")))
+      (ROUTES.toolWorkers > 1 ? ROUTES.tools.join(" + ") : ROUTES.tools.join(" then ")) +
+      `; F3 outage: ${PERM_FAIL_TO_ASK ? "fail-to-ask" : "fail-open"}`)
 
     await ctx.tool.hook(
       "execute.before",
@@ -1197,9 +1355,27 @@ export default {
       "evaluate",
       guard("permission", async (e: any) => {
         if (e.action !== "shell" || e.effect !== "allow" || !e.resources?.length) return
-        const judged = e.resources.filter((r: string) => !inProjectRm(r))
+        // one shared list feeds the delta, the model query and the park matcher below; r.trim()
+        // drops empty resources, which would otherwise match any command in the park matcher
+        const judged = e.resources.filter((r: string) => r.trim() && !inProjectRm(r))
         if (!judged.length) return
-        const r = await query(riskState(judged), RISK_QUESTIONS)
+        // delta judgment: segments a saved "Always" approval covers are not re-judged; when the
+        // rules cannot be read, savedShellRules returns null and everything is judged as before
+        const rules = await savedShellRules(e.sessionID)
+        const { covered, uncovered } = rules ? splitCoverage(judged, rules) : { covered: [], uncovered: judged }
+        // dry-run keeps today's behavior exactly (the full command is judged and may still
+        // escalate — that escalation IS the old F3) and only adds the audit lines below
+        if (!PERM_DRYRUN && !uncovered.length) {
+          log(`skipped ${covered.length} covered segment(s), no model call: ${judged.join(" ; ").slice(0, 120)}`)
+          return
+        }
+        if (PERM_DRYRUN) {
+          log(`dry-run: ${covered.length} of ${judged.length} segment(s) covered; uncovered: ${uncovered.join(" ; ").slice(0, 120)}`)
+          for (const c of covered)
+            log(`would skip: ${c.slice(0, 120)} -> ${(rules ?? []).find((p) => savedRuleMatches(p, c)) ?? "?"}`)
+        }
+        const queried = PERM_DRYRUN ? judged : uncovered
+        const r = await query(riskState(queried), RISK_QUESTIONS)
         if (tracing())
           park({
             label: "F3 shell risk",
@@ -1208,18 +1384,53 @@ export default {
             match: (ev) =>
               ev?.tool === "shell" &&
               typeof ev.input?.command === "string" &&
-              judged.every((c: string) => ev.input.command.includes(c)),
+              queried.every((c: string) => ev.input.command.includes(c)),
           })
-        if (!r.answers) return
+        if (!r.answers) {
+          // fail-to-ask: jev could not judge these segments. Prompting is safer than assuming they
+          // are routine — unless dry-run (keep its audit baseline fail-open) or JEV_DISABLE.
+          if (failToAsk(r)) {
+            const why = r.trace.error ?? "no answer"
+            if (PERM_DRYRUN) {
+              // prod would only ever query the uncovered segments — a fully covered command skips
+              // the model call entirely — so the would- line predicts prod: silent when nothing is
+              // uncovered, the uncovered list otherwise
+              if (uncovered.length) log(`would-fail-to-ask (${why}): ${uncovered.join(" ; ").slice(0, 200)}`)
+            } else {
+              e.effect = "ask"
+              e.message =
+                `jev could not judge this command (${why}) — confirm to run it (Always saves the approval)` +
+                (covered.length
+                  ? `; the other ${covered.length} segment${covered.length === 1 ? "" : "s"} ${covered.length === 1 ? "is" : "are"} already approved`
+                  : "")
+              log(`fail-to-ask (${why}): ${queried.join(" ; ").slice(0, 200)}`)
+            }
+          }
+          return
+        }
         const { hit, droppedNetwork } = riskDecision(r.answers)
-        const shown = e.resources.join(" ; ").slice(0, 200)
+        const shown = queried.join(" ; ").slice(0, 200) // what the model actually saw
         const pReadOnly = r.answers.reversibility.probabilities.read_only ?? 0
         if (droppedNetwork !== undefined)
           log(`network p=${pct(droppedNetwork)} not escalated, read_only p=${pct(pReadOnly)}: ${shown}`)
+        // audit line: in prod only when the split deviates from the old whole-command judgment;
+        // in dry-run always (the comparison is the point), prefixed so analysis keeps the modes
+        // apart. Before the !hit return on purpose: the documented node/python tail gap passes
+        // silently, and this line is its audit trail.
+        if (covered.length || PERM_DRYRUN)
+          log(
+            `${PERM_DRYRUN ? "would-delta" : "delta"}: uncovered=${uncovered.join(" ; ").slice(0, 120)} covered=${
+              covered.length ? covered.join(" ; ").slice(0, 120) : "none"
+            }`,
+          )
         if (!hit) return
         const [label, p] = hit
         e.effect = "ask"
-        e.message = `jev flagged this command as ${label} (p=${pct(p)}); confirm to run it`
+        e.message =
+          !PERM_DRYRUN && covered.length
+            ? `jev flagged the unapproved part (${uncovered.join(" ; ").slice(0, 120).replace(/\r?\n/g, " ")}) as ${label} (p=${pct(p)}); ` +
+              `the other ${covered.length} segment${covered.length === 1 ? "" : "s"} ${covered.length === 1 ? "is" : "are"} already approved — confirming runs the whole command`
+            : `jev flagged this command as ${label} (p=${pct(p)}); confirm to run it`
         log(`escalated to ask: ${label} p=${pct(p)}: ${shown}`)
       }),
     )
@@ -1283,6 +1494,14 @@ export const __test = {
   riskState,
   riskDecision,
   inProjectRm,
+  savedRuleMatches,
+  splitCoverage,
+  INTERPRETER,
+  SUBSTITUTION,
+  savedShellRules,
+  failToAsk,
+  PERM_FAIL_TO_ASK,
+  PERM_DB,
   flagged,
   REVIEW_QUESTIONS,
   VERDICT_QUESTIONS,
