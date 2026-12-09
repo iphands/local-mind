@@ -38,6 +38,10 @@ bin/model-switcher [COMMAND]     # from the repo root (or anywhere): builds, the
   `capabilities.input` (an array) sits earlier on the same line.
 - After `ctx`/`image`, the config is re-read and any model that didn't take the change is named
   (for example, a model entry split across several lines).
+- An agent's `model:` pin rides the switch: a `#variant` on the agent's current line (e.g.
+  `cosmo-proxy/cosmo-proxy#high`) is kept when the target model declares that variant in
+  opencode.jsonc, and dropped with a warning when it declares none — the switcher never writes
+  a pin the target can't resolve. The top-level `"model"` never gets a variant.
 
 ## Controls (TUI)
 

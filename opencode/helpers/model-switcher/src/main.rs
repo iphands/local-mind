@@ -133,7 +133,7 @@ fn run_agent_mode() -> Result<()> {
         };
 
     // Collect all agent selections
-    let mut selections: Vec<(&str, &str, String, String)> = Vec::new(); // (name, path, current, selected)
+    let mut selections: Vec<(&str, &str, String, String)> = Vec::new(); // (name, path, current, desired)
 
     for (i, agent) in agents.iter().enumerate() {
         let current = get_current_model(&agent.path).unwrap_or_else(|_| "unknown".to_string());
@@ -148,7 +148,16 @@ fn run_agent_mode() -> Result<()> {
             &default_selection,
         )? {
             Some(selected) => {
-                selections.push((&agent.name, &agent.path, current, selected));
+                // The agent's #variant pin rides the switch iff the target declares it
+                let (desired, dropped) =
+                    resolve_agent_model(OPENCODE_CONFIG_PATH, &current, &selected)?;
+                if let Some(v) = dropped {
+                    println!(
+                        "warning: {} drops its #{} pin: {} declares no such variant",
+                        agent.name, v, selected
+                    );
+                }
+                selections.push((&agent.name, &agent.path, current, desired));
             }
             None => {
                 println!("Aborted. No changes made.");
@@ -223,9 +232,16 @@ fn run_all_mode() -> Result<()> {
 
     for agent in &agents {
         let current = get_current_model(&agent.path).unwrap_or_else(|_| "unknown".to_string());
-        if current != selected {
-            update_agent_model(&agent.path, &selected)?;
-            println!("Updated {} -> {}", agent.name, selected);
+        let (desired, dropped) = resolve_agent_model(OPENCODE_CONFIG_PATH, &current, &selected)?;
+        if let Some(v) = dropped {
+            println!(
+                "warning: {} drops its #{} pin: {} declares no such variant",
+                agent.name, v, selected
+            );
+        }
+        if desired != current {
+            update_agent_model(&agent.path, &desired)?;
+            println!("Updated {} -> {}", agent.name, desired);
             changes += 1;
         } else {
             println!("{}: no change", agent.name);
@@ -881,9 +897,11 @@ fn run_selector(
             selected = filtered.len().saturating_sub(1);
         }
 
-        // Set initial selection to current model only once
+        // Set initial selection to current model only once; a #variant suffix is not part
+        // of the picker's ids, so match on the base model
         if !initialized && filter.is_empty() {
-            if let Some(idx) = filtered.iter().position(|m| *m == current) {
+            let current_base = split_model_variant(current).0;
+            if let Some(idx) = filtered.iter().position(|m| **m == current_base) {
                 selected = idx;
             }
             initialized = true;

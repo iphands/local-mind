@@ -261,6 +261,138 @@ fn agent_without_frontmatter_model_is_an_error() {
     assert!(update_agent_model(&path, "a/b").is_err());
 }
 
+// ---------- variants (#variant pins on agent model lines) ----------
+
+/// V2_CONFIG's shape with `variants` in both documented forms: an array of objects with an
+/// `id` on cosmo-proxy, a record keyed by id on cosmo-light, none on cosmo-6000.
+const V2_CONFIG_VARIANTS: &str = r#"{
+  "model": "cosmo-proxy/cosmo-proxy",
+  "providers": {
+    "cosmo-proxy": {
+      "name": "cosmo-proxy",
+      "models": {
+        "cosmo-proxy": { "name": "cosmo-proxy", "limit": { "context": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] },
+        "cosmo-light": { "name": "cosmo-light", "limit": { "context": 131072 }, "variants": { "max": { "settings": { "reasoningEffort": "max" } }, "high": { "settings": { "reasoningEffort": "high" } } } }
+      }
+    },
+    "cosmo-00": {
+      "name": "cosmo-00",
+      "models": {
+        "cosmo-6000": { "name": "cosmo-6000", "limit": { "context": 262144 } }
+      }
+    }
+  }
+}
+"#;
+
+const AGENT_MD_PINNED: &str =
+    "---\ndescription: Senior Engineer\nmode: subagent\nmodel: cosmo-proxy/cosmo-proxy#high\n---\n";
+
+#[test]
+fn split_model_variant_splits_base_and_pin() {
+    assert_eq!(
+        split_model_variant("cosmo-proxy/cosmo-proxy#high"),
+        (
+            "cosmo-proxy/cosmo-proxy".to_string(),
+            Some("high".to_string())
+        )
+    );
+    assert_eq!(
+        split_model_variant("cosmo-proxy/cosmo-proxy"),
+        ("cosmo-proxy/cosmo-proxy".to_string(), None)
+    );
+}
+
+#[test]
+fn variant_ids_reads_both_forms_and_rejects_unknown_models() {
+    let dir = TempDir::new().unwrap();
+    let path = write_config(&dir, V2_CONFIG_VARIANTS);
+    assert_eq!(
+        variant_ids(&path, "cosmo-proxy/cosmo-proxy").unwrap(),
+        vec!["high"]
+    );
+    // record form: keys, sorted (serde_json's default map is a BTreeMap)
+    assert_eq!(
+        variant_ids(&path, "cosmo-proxy/cosmo-light").unwrap(),
+        vec!["high", "max"]
+    );
+    assert_eq!(
+        variant_ids(&path, "cosmo-00/cosmo-6000").unwrap(),
+        Vec::<String>::new()
+    );
+    assert!(variant_ids(&path, "cosmo-00/nope").is_err());
+    assert!(variant_ids(&path, "garbage").is_err());
+}
+
+#[test]
+fn resolve_agent_model_keeps_pin_when_target_declares_it() {
+    let dir = TempDir::new().unwrap();
+    let path = write_config(&dir, V2_CONFIG_VARIANTS);
+    assert_eq!(
+        resolve_agent_model(
+            &path,
+            "cosmo-proxy/cosmo-proxy#high",
+            "cosmo-proxy/cosmo-light"
+        )
+        .unwrap(),
+        ("cosmo-proxy/cosmo-light#high".to_string(), None)
+    );
+}
+
+#[test]
+fn resolve_agent_model_drops_pin_the_target_does_not_declare() {
+    let dir = TempDir::new().unwrap();
+    let path = write_config(&dir, V2_CONFIG_VARIANTS);
+    assert_eq!(
+        resolve_agent_model(
+            &path,
+            "cosmo-proxy/cosmo-proxy#high",
+            "cosmo-00/cosmo-6000"
+        )
+        .unwrap(),
+        ("cosmo-00/cosmo-6000".to_string(), Some("high".to_string()))
+    );
+    // only the agent's own pin counts: a different declared id does not rescue it
+    assert_eq!(
+        resolve_agent_model(&path, "cosmo-proxy/cosmo-light#max", "cosmo-proxy/cosmo-proxy")
+            .unwrap(),
+        ("cosmo-proxy/cosmo-proxy".to_string(), Some("max".to_string()))
+    );
+}
+
+#[test]
+fn resolve_agent_model_passes_unpinned_agents_through_and_refuses_pinned_selections() {
+    let dir = TempDir::new().unwrap();
+    let path = write_config(&dir, V2_CONFIG_VARIANTS);
+    assert_eq!(
+        resolve_agent_model(&path, "cosmo-proxy/cosmo-proxy", "cosmo-00/cosmo-6000").unwrap(),
+        ("cosmo-00/cosmo-6000".to_string(), None)
+    );
+    // the picker only offers plain ids; a # in the selection is a caller bug, not something to mangle
+    assert!(resolve_agent_model(&path, "a/b", "c/d#high").is_err());
+}
+
+#[test]
+fn pinned_agent_model_round_trips_through_the_frontmatter() {
+    let dir = TempDir::new().unwrap();
+    let p = dir.path().join("neckbeard.md");
+    fs::write(&p, AGENT_MD_PINNED).unwrap();
+    let path = p.to_string_lossy().into_owned();
+    assert_eq!(
+        get_current_model(&path).unwrap(),
+        "cosmo-proxy/cosmo-proxy#high"
+    );
+    update_agent_model(&path, "cosmo-00/cosmo-6000#high").unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        AGENT_MD_PINNED.replacen(
+            "model: cosmo-proxy/cosmo-proxy#high",
+            "model: cosmo-00/cosmo-6000#high",
+            1
+        )
+    );
+}
+
 #[test]
 fn discover_agents_puts_primary_first_and_skips_unpinned() {
     let dir = TempDir::new().unwrap();

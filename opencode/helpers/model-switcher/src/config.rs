@@ -582,6 +582,75 @@ pub fn update_agent_model(path: &str, model: &str) -> Result<()> {
     fs::write(path, new_content).with_context(|| format!("Failed to write {}", path))
 }
 
+// ---------------------------------------------------------------------------------------------
+// Model variants (#variant pins on an agent's model line)
+// ---------------------------------------------------------------------------------------------
+
+/// Split a model reference into its base and `#variant` suffix:
+/// `cosmo-proxy/cosmo-proxy#high` -> ("cosmo-proxy/cosmo-proxy", Some("high")).
+pub fn split_model_variant(value: &str) -> (String, Option<String>) {
+    match value.split_once('#') {
+        Some((base, variant)) => (base.to_string(), Some(variant.to_string())),
+        None => (value.to_string(), None),
+    }
+}
+
+/// The variant ids a model declares in opencode.jsonc. The `variants` entry is an array of
+/// objects with an `id` (the documented form), or a record keyed by id. An unknown
+/// provider/model is an error: callers pick from the same file, so not finding it means the
+/// file moved underneath.
+pub fn variant_ids(config_path: &str, model_id: &str) -> Result<Vec<String>> {
+    let cfg = read_config(config_path)?;
+    let (pid, mid) = model_id
+        .split_once('/')
+        .with_context(|| format!("Model id {:?} is not provider/model", model_id))?;
+    let models = providers(&cfg)
+        .and_then(|p| p.get(pid))
+        .and_then(|p| p.get("models"))
+        .and_then(Value::as_object)
+        .with_context(|| format!("No models block for provider {:?} in {}", pid, config_path))?;
+    let m = models
+        .get(mid)
+        .with_context(|| format!("No model {:?} in {}", model_id, config_path))?;
+    Ok(match m.get("variants") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(|v| v.get("id").and_then(Value::as_str))
+            .map(str::to_string)
+            .collect(),
+        Some(Value::Object(o)) => o.keys().cloned().collect(),
+        Some(_) => bail!("\"variants\" on {:?} is neither an array nor an object", model_id),
+    })
+}
+
+/// The value an agent's `model:` line should take after switching to `selected`: the
+/// agent's current `#variant` pin rides along iff the target model declares it. Returns
+/// (new value, the dropped variant id when the target declares none). The switcher never
+/// writes a pin the target can't resolve — OpenCode fails an unknown variant at launch,
+/// which is worse than dropping effort.
+pub fn resolve_agent_model(
+    config_path: &str,
+    current: &str,
+    selected: &str,
+) -> Result<(String, Option<String>)> {
+    if selected.contains('#') {
+        bail!("selected model {:?} unexpectedly carries a #variant", selected);
+    }
+    let (_, variant) = split_model_variant(current);
+    let Some(variant) = variant else {
+        return Ok((selected.to_string(), None));
+    };
+    if variant_ids(config_path, selected)?
+        .iter()
+        .any(|id| *id == variant)
+    {
+        Ok((format!("{}#{}", selected, variant), None))
+    } else {
+        Ok((selected.to_string(), Some(variant)))
+    }
+}
+
 /// Every `agents/*.md` whose frontmatter pins a `model:` (agents without one inherit the
 /// default). `PRIMARY_AGENT` first, then alphabetical.
 pub fn discover_agents(dir: &str) -> Result<Vec<Agent>> {
