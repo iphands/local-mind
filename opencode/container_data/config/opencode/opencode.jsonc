@@ -25,9 +25,11 @@
         "apiKey": "deadbeef1234"
       },
       "models": {
-        "cosmo-proxy": { "name": "cosmo-proxy", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 } },
-        "cosmo-heavy": { "name": "cosmo-heavy", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 } },
-        "cosmo-light": { "name": "cosmo-light", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 } }
+        // "high" variant: reviewers (neckbeard/hoodie) pin #high for high effort; no variant sends no reasoning_effort, so basalt's server default (xhigh) applies.
+        // Declared on every basalt-backed model so model-switcher carries the pin across switches; cosmo-4060 (:8701) is not basalt and declares none
+        "cosmo-proxy": { "name": "cosmo-proxy", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] },
+        "cosmo-heavy": { "name": "cosmo-heavy", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] },
+        "cosmo-light": { "name": "cosmo-light", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] }
       }
     },
     "cosmo-00": {
@@ -38,7 +40,7 @@
         "apiKey": "deadbeef1234"
       },
       "models": {
-        "cosmo-6000": { "name": "cosmo-6000", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 } }
+        "cosmo-6000": { "name": "cosmo-6000", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] }
       }
     },
     "cosmo-01": {

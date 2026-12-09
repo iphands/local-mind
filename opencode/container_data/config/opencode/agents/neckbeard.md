@@ -1,7 +1,7 @@
 ---
 description: Senior Engineer - correctness, bugs, code quality
 mode: subagent
-model: cosmo-proxy/cosmo-proxy
+model: cosmo-proxy/cosmo-proxy#high
 color: "#FF6B35"
 steps: 8
 permissions:
