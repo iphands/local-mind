@@ -6,6 +6,7 @@
 /opencode-legacy/container_data/.bash_history
 /opencode-legacy/container_data/config/opencode/oh-my-opencode.json.bak
 /opencode-legacy/container_data/claude_transcripts
+/opencode/container_data/config/opencode/plugins/subagent-timing.token
 /scratch
 /server/llamacpp/vendor
 /server/llamacpp/bench-results

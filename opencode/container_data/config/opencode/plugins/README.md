@@ -757,3 +757,69 @@ print(f"cleared {s} suspended sessions, removed {j} running jobs; integrity:", c
 ```
 
 `stop-jobs.ts` exports `__test` (`readCandidates`, `stopAll`, `dbPath`) for test scripts.
+
+## Other plugins: subagent timing (`subagent-timing.ts`)
+
+A separate plugin, not part of jev, that measures how long every subagent run takes
+(hoodie/neckbeard reviews, explore, general, …) and exports each duration to the same
+InfluxDB llama-proxy writes to (`http://noir:8086`, org `handsnet`, bucket
+`llama-metrics`).
+
+**Why.** "How much time did we spend waiting on reviewers?" should be a queryable time
+series, not something an LLM reconstructs from logs. This plugin is pure code: two
+timestamp reads, one event-stream filter, one HTTP POST per finished run — no model
+call, no jev interaction, no tokens billed, and nothing added to the agent's hot path.
+
+**The catch it works around.** The `subagent` tool returns in ~5 ms: it spawns a
+background job and hands back "working in the background (sessionID: ses_…)". Timing
+the tool call measures the spawn, not the review. So the plugin waits for the child
+session's terminal execution event instead.
+
+**What it does.**
+
+1. `execute.before` on the `subagent` tool parks `performance.now()` keyed by the
+   tool-call id (`e.id`; the same id arrives in `execute.after`, so concurrent
+   hoodie+neckbeard reviews pair correctly).
+2. `execute.after` reads the child session id out of the tool result
+   (`result.output.sessionID`) and hands the wait off to an event subscription on
+   `session.execution.succeeded` / `.failed` / `.interrupted` (`data.sessionID` names
+   the child; every session's execution ends with one of these, and the map lookup is
+   the filter, so the parent's own turns never match).
+3. When the child's terminal event arrives, one line-protocol point goes to a
+   fire-and-forget writer (timestamp = finish time):
+
+   ```text
+   subagent_run,agent=hoodie,status=completed duration_ms=184223.4 <unix_ns>
+   ```
+
+   `status` is `completed` | `error` | `interrupted`. Every subagent is tracked,
+   tagged by `agent` — filter hoodie/neckbeard in queries:
+
+   ```flux
+   from(bucket:"llama-metrics") |> range(start:-30d)
+     |> filter(fn:(r) => r._measurement == "subagent_run" and r.agent == "hoodie")
+     |> mean()
+   ```
+
+   If a result ever carries no child session id (shape change, or a run that finished
+   inside the tool call), the plugin falls back to reporting the tool-call duration
+   immediately rather than dropping the run.
+4. Influx down: the writer retries twice (100/500 ms backoff, 5 s per-attempt timeout)
+   then drops the point with a `[subagent-timing] dropped point …` warn line. The
+   agent loop never sees a failure or a delay. A run whose child never reports a
+   terminal event (server crash) is pruned after 6 h and reports nothing — a missing
+   point, never a fabricated one.
+
+**Configuration.**
+
+| Env | Default |
+|---|---|
+| `SUBAGENT_TIMING_INFLUX_URL` | `http://noir:8086` |
+| `SUBAGENT_TIMING_INFLUX_ORG` | `handsnet` |
+| `SUBAGENT_TIMING_INFLUX_BUCKET` | `llama-metrics` |
+| `SUBAGENT_TIMING_INFLUX_TOKEN` | unset → the gitignored `plugins/subagent-timing.token` file (first line, trimmed) is read; no token anywhere ⇒ the plugin logs once and stays a no-op (no hooks registered) |
+
+The token file is gitignored (`.gitignore` entry
+`/opencode/container_data/config/opencode/plugins/subagent-timing.token`). Tag values
+are sanitized against line-protocol injection with llama-proxy's policy (control
+characters and `,` `=` ` ` → `_`, sample kept).
