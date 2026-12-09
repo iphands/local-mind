@@ -19,17 +19,26 @@ mkdir -p ${DATA}/config ${DATA}/cache ${DATA}/local
 touch ${DATA}/.bash_history
 
 # Server password for opencode serve and the web UI (username is fixed: opencode).
-# Never commit it: env OPENCODE_PASSWORD wins, else container_data/.opencode-password,
-# which is generated once on first run.
+# Never commit it. container_data/.opencode-password is the ONE source: generated on first
+# run, reused forever. Paired browser/app sessions are password-bound (tokens verify
+# stateless against it -- proven: two servers with the same password accept each other's
+# session tokens), so ANY password drift between container restarts signs every session
+# out and forces a re-pair. An OPENCODE_PASSWORD exported in the launching shell used to
+# win over the file, and that export coming and going is how the password drifted; the
+# file wins now. To rotate: rewrite the file (or delete it for a fresh one) and restart --
+# that re-pairs every session once, on purpose.
 PW_FILE=${DATA}/.opencode-password
-if [ -z "${OPENCODE_PASSWORD:-}" ]; then
-  if [ -s "$PW_FILE" ]; then
-    OPENCODE_PASSWORD=$(tr -d '\n\r' < "$PW_FILE")
-  else
-    OPENCODE_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
-    (umask 077; printf '%s\n' "$OPENCODE_PASSWORD" > "$PW_FILE")
-    echo "generated server password, stored in $PW_FILE"
+if [ ! -s "$PW_FILE" ]; then
+  # first run: adopt an exported password if there is one, else generate
+  [ -n "${OPENCODE_PASSWORD:-}" ] || OPENCODE_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
+  (umask 077; printf '%s\n' "$OPENCODE_PASSWORD" > "$PW_FILE")
+  echo "stored server password in $PW_FILE"
+else
+  PW_SAVED=$(tr -d '\n\r' < "$PW_FILE")
+  if [ -n "${OPENCODE_PASSWORD:-}" ] && [ "$OPENCODE_PASSWORD" != "$PW_SAVED" ]; then
+    echo "warning: OPENCODE_PASSWORD in this shell differs from $PW_FILE -- the file wins so restarts keep one stable password; to rotate, rewrite the file" >&2
   fi
+  OPENCODE_PASSWORD=$PW_SAVED
 fi
 
 # Host port 8082 so it can run next to ./bin/opencode-legacy (8080)

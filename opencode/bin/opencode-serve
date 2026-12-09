@@ -2,12 +2,20 @@
 # ~/bin/opencode-serve inside the ocli container: the `opencode serve` that ~/bin/opencode joins.
 #
 # A bare `opencode-serve` runs `start`. `status` is the read-only verb -- use it to check.
+# `pair` mints a fresh <public-url>/auth/connect/<code> link (single use, ~5 min).
 #
 #   OPENCODE_SERVE_HOST / OPENCODE_SERVE_PORT   bind address and port (default 0.0.0.0 / 8080)
-#   OPENCODE_PASSWORD                           reused if set, else a random one is generated
+#   OPENCODE_PASSWORD                           reused if set, else the password persisted from
+#                                               the last start, else a random one is generated
+#   OPENCODE_PUBLIC_URL                         host used in pairing links (default https://code.noir.lan)
+#   OPENCODE_SERVE_NO_LINK                      1 keeps `start` from printing a pairing link
 #
 # The password lands in the serve's own environment, which is what ~/bin/opencode reads back
-# from /proc, so clients need nothing exported.
+# from /proc, so clients need nothing exported. It is also persisted to $DIR/password:
+# paired browser sessions are password-bound and verify stateless (proven: two servers
+# sharing a password accept each other's session tokens), so a password that changes across
+# container restarts signs every session out and forces a re-pair. Persisting it is what
+# keeps one restart's pairing valid for the next; $DIR is under ~/.local, a container volume.
 set -e
 
 BIN=/home/iphands/.opencode/bin/opencode
@@ -17,6 +25,10 @@ URL="http://127.0.0.1:$PORT"
 DIR=${XDG_STATE_HOME:-$HOME/.local/state}/opencode/serve
 PIDFILE=$DIR/serve-$PORT.pid
 LOG=$DIR/serve-$PORT.log
+# The password the last fresh start used. Not per-port: the point is that the NEXT start,
+# whatever port it binds and whether or not an environment password reaches it, reuses it.
+PWFILE=$DIR/password
+PUBLIC_URL=${OPENCODE_PUBLIC_URL:-https://code.noir.lan}
 
 mkdir -p "$DIR"
 
@@ -45,8 +57,62 @@ alive() {
 }
 
 usage() {
-  echo "usage: ${0##*/} [start|stop|restart|status|logs [n]|help]   (no verb = start)"
+  echo "usage: ${0##*/} [start|stop|restart|status|pair|logs [n]|help]   (no verb = start)"
   echo "  env: OPENCODE_SERVE_HOST (0.0.0.0)  OPENCODE_SERVE_PORT (8080)  OPENCODE_PASSWORD"
+  echo "       OPENCODE_PUBLIC_URL (https://code.noir.lan)  OPENCODE_SERVE_NO_LINK (unset)"
+}
+
+# Mint a single-use pairing link from the running serve: POST /api/pair answers with the
+# code that THIS serve redeems at /auth/connect/<code>. `opencode pair` cannot do this job:
+# it mints through the shared background service, a different process that the code.noir.lan
+# proxy never reaches (its links die with "expired or already used" -- see local-mind/bin/
+# oc-pair, whose full-featured sibling this is). The link is the artifact: last on stdout,
+# everything else (QR, warnings) on stderr.
+pair_link() {
+  local pid pw esc resp code ttl
+  PUBLIC_URL=${PUBLIC_URL%/}
+  pid=$(pids | head -1)
+  if [ -z "$pid" ]; then
+    echo "opencode-serve: no serve running on $URL -- start one first" >&2
+    return 1
+  fi
+  # The serve owns its password; its environment is the only trustworthy source.
+  pw=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^OPENCODE_PASSWORD=//p')
+  if [ -z "$pw" ]; then
+    echo "opencode-serve: pid $pid has no OPENCODE_PASSWORD (started outside opencode-serve?)" >&2
+    return 1
+  fi
+  # curl's config parser needs the value quoted, with backslash first so the quote escape
+  # is not doubled; -q keeps ~/.curlrc from adding insecure/proxy to a password-carrying request.
+  esc=${pw//\\/\\\\}
+  esc=${esc//\"/\\\"}
+  if ! resp=$(curl -q -sS --max-time 8 -X POST "http://127.0.0.1:$PORT/api/pair" --config - <<<"user = \"opencode:$esc\""); then
+    echo "opencode-serve: could not reach http://127.0.0.1:$PORT/api/pair" >&2
+    return 1
+  fi
+  case $resp in
+    *UnauthorizedError*)
+      echo "opencode-serve: the serve refused the password from its own environment -- it was likely restarted by hand outside opencode-serve" >&2
+      return 1 ;;
+  esac
+  # No pipe: a SIGPIPE'd sed would abort the script having printed nothing.
+  code=$(sed -n 's/.*"code"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$resp")
+  ttl=$(sed -n 's/.*"expires_in"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' <<<"$resp")
+  if [ -z "$code" ]; then
+    echo "opencode-serve: no pairing code in the response: $(head -c 300 <<<"$resp")" >&2
+    return 1
+  fi
+  # Observed codes are 22 chars of base64url; a stray / or ? would silently add a path
+  # segment and 404 at redeem time, so anything else is refused rather than printed.
+  case $code in ''|*[!A-Za-z0-9_-]*)
+    echo "opencode-serve: unexpected characters in the pairing code, refusing to print it" >&2
+    return 1 ;;
+  esac
+  echo "opencode-serve: single use, expires in ${ttl:-300}s -- open it now; \`opencode-serve pair\` mints another" >&2
+  if [ -t 2 ] && command -v qrencode >/dev/null 2>&1; then
+    qrencode -t ansiutf8 -m 1 "$PUBLIC_URL/auth/connect/$code" >&2 || echo "opencode-serve: qrencode failed, use the link below" >&2
+  fi
+  printf '%s\n' "$PUBLIC_URL/auth/connect/$code"
 }
 
 # Pick up the password from a serve that is already running (its own environment wins over a
@@ -80,8 +146,16 @@ case "${1:-start}" in
     fi
 
     ensure_password
+    # No exported password: reuse the persisted one, so a container restart that reaches
+    # this script without OPENCODE_PASSWORD still serves the same password as before --
+    # generating a fresh one here is what used to sign out every paired session.
+    if [ -z "${OPENCODE_PASSWORD:-}" ] && [ -s "$PWFILE" ]; then
+      OPENCODE_PASSWORD=$(tr -d '\n\r' < "$PWFILE")
+    fi
     [ -n "${OPENCODE_PASSWORD:-}" ] || OPENCODE_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
     export OPENCODE_PASSWORD
+    # Persist whatever this start used (owner-only; $DIR is under a container volume)
+    (umask 077; printf '%s\n' "$OPENCODE_PASSWORD" > "$PWFILE")
 
     nohup "$BIN" serve --hostname "$HOST" --port "$PORT" >"$LOG" 2>&1 &
     pid=$!
@@ -105,6 +179,16 @@ case "${1:-start}" in
 
     echo "serving $URL (pid $pid, bind $HOST:$PORT)"
     echo "log: $LOG"
+    # A fresh start is exactly when a re-pair is due -- the old sessions died with the old
+    # process (or with a rotated password) -- so hand over the link instead of making
+    # anyone remember oc-pair at the moment they are already reaching for their browser.
+    if [ "${OPENCODE_SERVE_NO_LINK:-}" != 1 ]; then
+      pair_link || echo "opencode-serve: could not mint a pairing link -- run \`opencode-serve pair\` to retry" >&2
+    fi
+    ;;
+
+  pair)
+    pair_link
     ;;
 
   stop)

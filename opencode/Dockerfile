@@ -12,6 +12,11 @@ RUN curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path
 # neither may already exist as a symlink here
 RUN ln -s /home/iphands/.opencode/bin/opencode /home/iphands/bin/opencode2
 
+# oc-pair mints pairing links for this container's serve, but lives in the git-tracked
+# local-mind tree (bind-mounted into the container at the same path -- see oc-pair's
+# header). Symlink it into ~/bin so it is on PATH next to opencode/opencode-serve.
+RUN ln -sf /home/iphands/prog/ai/local-mind/bin/oc-pair /home/iphands/bin/oc-pair
+
 COPY --chown=iphands:iphands bin/ /home/iphands/bin/
 RUN chmod 755 /home/iphands/bin/opencode /home/iphands/bin/opencode-serve
 
