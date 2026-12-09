@@ -1,6 +1,7 @@
 # jev: decision-model hints for OpenCode
 
-`jev.ts` is an OpenCode plugin that hands small classification jobs to a local 4B decision
+`jev/` is an OpenCode plugin — server part `server.ts`, TUI part `tui.tsx`, RPC contract `rpc.ts` —
+that hands small classification jobs to a local 4B decision
 model: H2O Lightning 4B, served on both GPUs (the RTX PRO 6000 by `server/llamacpp/run-jev-6000`
 and the RTX 4060 by `server/llamacpp/run-jev-4060`), which the plugin uses together. The plugin
 never asks the model to write text. It sends a block of text (the *state*) and a multiple-choice
@@ -131,6 +132,10 @@ verification, and that output still goes to both reviewers with the verdict line
 
 Known gap: the read-only check looks only at the start of the command, so a command written as
 `cd dir && git status` still gets a verdict.
+
+Version note: OpenCode 2.4.6 renamed the fields on the shell result object — `exitCode` where the
+older 2.x shape had `exit`, and `status` is gone. The hook reads whichever it finds and makes no
+verdict without an exit code (verdicts were silently off on 2.4.6 until this was fixed).
 
 ### F3: shell risk escalation (`permission` `evaluate`)
 
@@ -431,6 +436,32 @@ explicitly asked for a scan), and never to count an answer as
 verification. `neckbeard.md` and `hoodie.md` say a finding must come from code they read, and to
 grep plain text matches.
 
+### F5: footer stats (TUI part)
+
+The server part counts every judgment it makes, per session, and the TUI part (`tui.tsx`) reads
+those counters over the plugin RPC (`rpc.ts`) and renders them in the built-in footer status row
+(`prompt.footer.status` — after the health indicators, before the version):
+
+```
+jev 12 desc · 2 esc · 3 verd · 4.567s
+```
+
+Each segment appears only when non-zero, and nothing is rendered while jev has made no decisions
+in the session shown. The counters move only on a judgment that actually happened: failed,
+cooldown-skipped or aborted queries are not counted, nor are segments a saved "Always" rule covers
+without a model call; a fail-to-ask escalation counts as one. The trailing seconds are the session's
+total model-call time — unlike the counters, that one includes failed and timed-out calls, because
+the time was spent. The row refreshes when a session run
+ends (`session.execution.*` events) and when the router moves to another session; with no session
+in view it shows the totals over all sessions. The assistant-footer line under each message
+(agent · model · duration · tok/s) is built-in and not plugin-extensible — this row is the closest
+hookable surface.
+
+The counters live in one map shared by every location's module instance (the server loads the
+plugin once per project directory) through `globalThis`, so the hooks that count and the RPC
+handler that reads always see the same numbers, and the counts survive plugin reloads. Bounded at
+`STATS_MAX` sessions. `JEV_DISABLE=1` turns the counters off with everything else.
+
 ## Trace view (request/response debugging)
 
 Off by default. When it is on, every request jev sends and the raw response it gets back are shown
@@ -601,7 +632,7 @@ of silently allowing.
 | `$XDG_CONFIG_HOME/opencode/jev-router` | Router setting while this file exists: `off`, `advise` or `rg`, optionally followed by `strict` (ignore the agent's `force`). Read on every call |
 | `$XDG_CONFIG_HOME/opencode/jev-trace` | Trace view on while this file exists (default `~/.config/opencode/jev-trace`) |
 
-Tunables live at the top of `jev.ts` and were set from a calibration run:
+Tunables live at the top of `jev/server.ts` and were set from a calibration run:
 
 | Constant | Value | Meaning |
 |---|---|---|
@@ -634,9 +665,11 @@ Tunables live at the top of `jev.ts` and were set from a calibration run:
 | `ASK_MAX_LINES` | 60 | lines in the tool result |
 | `ASK_ROUTER_GREP_MIN` | 0.80 | p(grep) at or above which the router answers instead of scanning |
 | `ASK_ROUTER_TIMEOUT_MS` | 3000 | router request timeout (a timeout means a scan) |
+| `STATS_MAX` | 512 | per-session footer-counter entries kept before the oldest are dropped |
 
-`jev.ts` also exports `__test` (the client, state builders, question sets and the `ask_jev`
-pieces, including `askFiles`) for calibration scripts. The plugin loader reads only `default`.
+`jev/server.ts` also exports `__test` (the client, state builders, question sets, the `ask_jev`
+pieces, including `askFiles`, and the footer-stat counters) for calibration scripts. The plugin
+loader reads only `default`.
 
 ## Checking it
 

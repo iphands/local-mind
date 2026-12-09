@@ -171,7 +171,7 @@
 <div class="wrap">
 
 <header>
-  <div class="eyebrow">OpenCode 2 plugin · <code>plugins/jev.ts</code></div>
+  <div class="eyebrow">OpenCode 2 plugin · <code>plugins/jev/</code></div>
   <h1>jev: decision-model hints for OpenCode</h1>
   <p class="lede">
     jev hands small classification jobs to <strong>H2O Lightning 4B</strong>, a 4B decision model served on both GPUs: the RTX PRO 6000 (:8710) and the RTX 4060 (:8711), used together.
@@ -314,6 +314,7 @@ jev flagged this command as irreversible (p=0.96); confirm to run it
 [jev] verdict: unsure (leans fail) p=0.44 (decision-model hint, not a review; exit=0)</code></pre>
     <div class="callout"><code>local-mind.md</code> tells the main agent the verdict is a hint, never verification.
       Command output still goes to both reviewers, verdict line included.</div>
+    <div class="callout">Version note: OpenCode 2.4.6 renamed the fields on the shell result object — <code>exitCode</code> where the older 2.x shape had <code>exit</code>, and <code>status</code> is gone. The hook reads whichever it finds and makes no verdict without an exit code (verdicts were silently off on 2.4.6 until this was fixed).</div>
   </div>
 </section>
 
@@ -411,6 +412,27 @@ jev answers are a 4B classifier's guesses: read a file before editing it, quotin
   </div>
 </section>
 
+<!-- F5 -->
+<section class="feature" id="f5">
+  <div class="hd"><span class="tag t-f4">F5</span><h3>Footer stats (TUI part)</h3><span class="hook"><code>tui.tsx</code> · reads the <code>rpc.ts</code> contract · <code>prompt.footer.status</code> row</span></div>
+  <div class="bd">
+    <p>The server part counts every judgment it makes, per session, and the TUI part reads those counters over the
+       plugin RPC and renders them in the built-in footer status row (after the health indicators, before the version).
+       Each segment appears only when non-zero; nothing renders while jev has made no decisions in the session shown.</p>
+<pre><code>jev 12 desc · 2 esc · 3 verd · 4.567s</code></pre>
+    <div class="callout">The counters move only on a judgment that actually happened: failed, cooldown-skipped or aborted queries are not counted,
+      nor are segments a saved "Always" rule covers without a model call; a fail-to-ask escalation counts as one.
+      The trailing seconds are the session's total model-call time — unlike the counters, that one includes failed and timed-out calls,
+      because the time was spent.
+      The row refreshes when a session run ends and when the router moves to another session; with no session in view it shows
+      the totals over all sessions. The assistant-footer line under each message (agent · model · duration · tok/s) is built-in
+      and not plugin-extensible — this row is the closest hookable surface.</div>
+    <div class="callout">The counters live in one map shared by every location's module instance (the server loads the plugin once per project
+      directory) through <code>globalThis</code>, so the hooks that count and the RPC handler that reads always see the same numbers,
+      and the counts survive plugin reloads. Bounded at <code>STATS_MAX</code> sessions; <code>JEV_DISABLE=1</code> turns them off.</div>
+  </div>
+</section>
+
 <h2 id="trace">Trace view</h2>
 <p class="sub">For debugging. While it's on, each request jev sends (a preview of the state plus the questions in full) and the raw response go into the TUI as formatted JSON.</p>
 <div class="grid2">
@@ -494,7 +516,7 @@ jev answers are a 4B classifier's guesses: read a file before editing it, quotin
 </div>
 
 <h2 id="config">Tunables</h2>
-<p class="sub">Constants at the top of <code>jev.ts</code>.</p>
+<p class="sub">Constants at the top of <code>jev/server.ts</code>.</p>
 <div class="tablewrap">
   <table>
     <thead><tr><th>Constant</th><th>Value</th><th>Meaning</th></tr></thead>
@@ -547,7 +569,7 @@ jev answers are a 4B classifier's guesses: read a file before editing it, quotin
     <h3>Confirm failover and fail-open</h3>
     <p>Stop one server: hooks and scans carry on against the other, and the trace's <code>server</code> field shows which one answered.
        Stop both and run a shell command that prints more than 200 characters: no <code>[jev]</code> line comes back, and with the trace view on, the trace shows the <code>error</code>.</p>
-    <p><code>jev.ts</code> exports <code>__test</code> (the client, state builders, question sets and thresholds) for scripts. The plugin loader reads only <code>default</code>.</p>
+    <p><code>jev/server.ts</code> exports <code>__test</code> (the client, state builders, question sets, thresholds and the footer-stat counters) for scripts. The plugin loader reads only <code>default</code>.</p>
   </div>
 </div>
 
@@ -602,7 +624,7 @@ print(f"cleared {s} suspended sessions, removed {j} running jobs; integrity:", c
 </div>
 
 <footer>
-  <code>container_data/config/opencode/plugins/jev.ts</code> and <code>stop-jobs.ts</code> · agent instructions in <code>agents/local-mind.md</code>, <code>agents/neckbeard.md</code>, <code>agents/hoodie.md</code> · plain-text version in <code>README.md</code>.
+  <code>container_data/config/opencode/plugins/jev/</code> and <code>stop-jobs.ts</code> · agent instructions in <code>agents/local-mind.md</code>, <code>agents/neckbeard.md</code>, <code>agents/hoodie.md</code> · plain-text version in <code>README.md</code>.
 </footer>
 
 </div>

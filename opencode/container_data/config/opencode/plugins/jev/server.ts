@@ -14,6 +14,10 @@
 //       file like the read tool does. Its requests go one at a time per server across all ask_jev
 //       calls, so each server's other slots stay free for the hooks; in share mode every server
 //       works on a scan at once.
+//   F5  footer stats: the per-session decision counters and model-call time (F1-F4) go over
+//       the Jev rpc (rpc.ts) to the TUI part (tui.tsx), which renders them in the footer status
+//       row. The assistant-footer line under each message (agent · model · duration · tok/s)
+//       is built-in and not plugin-extensible; prompt.footer.status is the closest hookable row.
 //
 // Fail-open: any error, timeout or bad answer leaves the call exactly as it was — except F3, which fails
 // to ASK when it cannot judge (JEV_FAIL_MODE=allow restores fail-open; JEV_DISABLE=1 turns everything off).
@@ -53,6 +57,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { appendFile, readFile, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { isAbsolute, join, parse, relative, resolve, sep } from "node:path"
+import { Jev } from "./rpc"
 
 const norm = (u?: string) => (u ?? "").trim().replace(/\/+$/, "")
 // Preferred first. Default: the RTX 4060 server (run-jev-4060, :8711), then the RTX PRO 6000 server
@@ -321,6 +326,34 @@ function cached(key: string, run: () => Promise<Result>): Promise<Result> {
 }
 
 const pct = (p: number) => p.toFixed(2)
+
+// ---------------------------------------------------------------- footer stats
+//
+// Per-session counters for what jev decided, exposed to the TUI part (tui.tsx) over the Jev
+// rpc (rpc.ts) and rendered in the footer status row. A counter moves only on a judgment
+// that actually happened: a failed, cooldown-skipped or aborted query decides nothing, and
+// segments a saved "Always" rule covers (F3, no model call) are not counted either. A
+// fail-to-ask escalation still counts as one — the user does get asked. Display-only: every
+// write is guarded and the map is bounded like the other caches.
+type Stats = { calls: number; escalations: number; verdicts: number; reviews: number; scans: number; files: number; ms: number }
+const STATS_MAX = 512
+// One map for the whole server process: every location loads this module separately (one
+// instance per project directory), and the hooks that count and the rpc handler that reads
+// can land on different instances — globalThis is what they share. It also keeps the
+// counters across plugin reloads (entries from before a field existed normalize on read).
+const stats: Map<string, Stats> = ((globalThis as any).__jevStats ??= new Map())
+const zeroStats = (): Stats => ({ calls: 0, escalations: 0, verdicts: 0, reviews: 0, scans: 0, files: 0, ms: 0 })
+function count(sessionID: string | undefined, field: keyof Stats, by = 1): void {
+  try {
+    const key = sessionID || "?"
+    let s = stats.get(key)
+    if (!s) {
+      if (stats.size >= STATS_MAX) stats.delete(stats.keys().next().value as string)
+      stats.set(key, (s = zeroStats()))
+    }
+    s[field] = (s[field] || 0) + by
+  } catch {}
+}
 
 // ---------------------------------------------------------------- trace view
 
@@ -1146,10 +1179,16 @@ async function askFiles(input: AskInput, call: AskCall, loc: Loc, permission: Pe
   const router = await routeQuestion(question, input.options, input.force === true, signal)
   if (signal?.aborted) throw new Error("aborted")
   if (router.action === "rg" && !input.pattern) router.action = "advise" // rg mode needs a pattern to search for
-  if (router.action === "advise") return adviseGrep(question, router, input.pattern)
+  if (router.action === "advise") {
+    count(call.sessionID, "ms", router.ms)
+    return adviseGrep(question, router, input.pattern)
+  }
 
   const { files, more, skipped } = await expandPaths(loc, input.paths, signal)
-  if (router.action === "rg") return ripgrepFiles(question, input.pattern!, files, more, skipped, router, call, permission, t0)
+  if (router.action === "rg") {
+    count(call.sessionID, "ms", router.ms)
+    return ripgrepFiles(question, input.pattern!, files, more, skipped, router, call, permission, t0)
+  }
   const notChecked: string[] = []
   const meta: { shown: string; lines: number; partial?: string; n: number }[] = []
   const tasks: AskTask[] = []
@@ -1277,6 +1316,10 @@ async function askFiles(input: AskInput, call: AskCall, loc: Loc, permission: Pe
     content += "\n" + traceBlock("F4 ask_jev (first request shown)", trace)
   }
   if (tracing() && router.p_grep !== null) content += "\n" + `[jev trace] F4 router: ${JSON.stringify(router)}`
+  count(call.sessionID, "calls")
+  count(call.sessionID, "scans")
+  count(call.sessionID, "files", verdicts.length)
+  count(call.sessionID, "ms", msPer.reduce((a, b) => a + b, 0) + (router.ms || 0))
   return { content, metadata: { files: verdicts.length, chars, tokens, ms, question, servers: perServer, router } }
 }
 
@@ -1312,12 +1355,17 @@ export default {
         if (input.sessionID) return // a follow-up to a running review: leave it alone
         const state = reviewState(input.prompt)
         const r = await cached(hash(state), () => query(state, REVIEW_QUESTIONS, REVIEW_TIMEOUT_MS))
+        count(e.sessionID, "ms", r.trace.ms) // a shared cache hit counts for both reviewers
         const prompt = r.answers ? input.prompt + "\n" + preScreen(input.agent, r.answers) : input.prompt
         if (tracing() && e.id !== undefined) {
           const callID = e.id // execute.before and execute.after carry the same tool call id
           park({ label: `F1 reviewer pre-screen (${input.agent})`, trace: r.trace, match: (ev) => ev?.id === callID })
         }
-        if (r.answers) e.input = { ...input, prompt }
+        if (r.answers) {
+          e.input = { ...input, prompt }
+          count(e.sessionID, "calls")
+          count(e.sessionID, "reviews")
+        }
       }),
     )
 
@@ -1337,13 +1385,21 @@ export default {
         if (e.tool !== "shell" || e.status !== "completed") return
         const out = e.result?.output
         if (!out || out.status === "running" || typeof out.output !== "string") return
+        // 2.4.6 renamed the result fields: { exitCode, wallTimeSeconds, output } where the
+        // older shape had { status, exit, output }. Without an exit code there is no verdict.
+        const exit = typeof out.exitCode === "number" ? out.exitCode : out.exit
         const command = typeof e.input?.command === "string" ? e.input.command : ""
         const lines: string[] = []
         const traces = waiting.length ? collect(e) : [] // F3, from the permission check
         // a non-zero exit already says it failed; short or read-only output is not worth a verdict
-        if (out.exit === 0 && out.output.length >= MIN_OUTPUT_CHARS && !READ_ONLY.test(command)) {
-          const r = await query(verdictState(command, out.exit, out.output), VERDICT_QUESTIONS)
-          if (r.answers) lines.push(verdictLine(r.answers, out.exit))
+        if (exit === 0 && out.output.length >= MIN_OUTPUT_CHARS && !READ_ONLY.test(command)) {
+          const r = await query(verdictState(command, exit, out.output), VERDICT_QUESTIONS)
+          count(e.sessionID, "ms", r.trace.ms)
+          if (r.answers) {
+            lines.push(verdictLine(r.answers, exit))
+            count(e.sessionID, "calls")
+            count(e.sessionID, "verdicts")
+          }
           if (tracing()) traces.push(traceBlock("F2 shell verdict", r.trace))
         }
         lines.push(...traces)
@@ -1376,6 +1432,7 @@ export default {
         }
         const queried = PERM_DRYRUN ? judged : uncovered
         const r = await query(riskState(queried), RISK_QUESTIONS)
+        count(e.sessionID, "ms", r.trace.ms)
         if (tracing())
           park({
             label: "F3 shell risk",
@@ -1398,6 +1455,7 @@ export default {
               if (uncovered.length) log(`would-fail-to-ask (${why}): ${uncovered.join(" ; ").slice(0, 200)}`)
             } else {
               e.effect = "ask"
+              count(e.sessionID, "escalations")
               e.message =
                 `jev could not judge this command (${why}) — confirm to run it (Always saves the approval)` +
                 (covered.length
@@ -1409,6 +1467,7 @@ export default {
           return
         }
         const { hit, droppedNetwork } = riskDecision(r.answers)
+        count(e.sessionID, "calls")
         const shown = queried.join(" ; ").slice(0, 200) // what the model actually saw
         const pReadOnly = r.answers.reversibility.probabilities.read_only ?? 0
         if (droppedNetwork !== undefined)
@@ -1425,6 +1484,7 @@ export default {
           )
         if (!hit) return
         const [label, p] = hit
+        count(e.sessionID, "escalations")
         e.effect = "ask"
         e.message =
           !PERM_DRYRUN && covered.length
@@ -1434,6 +1494,34 @@ export default {
         log(`escalated to ask: ${label} p=${pct(p)}: ${shown}`)
       }),
     )
+
+    // Footer stats rpc, read by the TUI part (tui.tsx). Fenced off like F4, so a missing
+    // ctx.rpc never costs F1-F3.
+    try {
+      if (typeof ctx.rpc?.register !== "function") {
+        log("Jev rpc not registered: this OpenCode has no ctx.rpc.register")
+      } else {
+        await ctx.rpc.register(Jev, {
+          summary: async (input: any) => {
+            const sid = typeof input?.sessionID === "string" && input.sessionID ? input.sessionID : undefined
+            const normalized = (s: Stats): Stats => ({ ...zeroStats(), ...s })
+            if (sid) {
+              const s = stats.get(sid)
+              return s ? normalized(s) : zeroStats()
+            }
+            const total = zeroStats()
+            for (const s of stats.values()) {
+              const n = normalized(s)
+              for (const k of Object.keys(total) as (keyof Stats)[]) total[k] += n[k]
+            }
+            return total
+          },
+        })
+        log("Jev rpc registered (footer stats)")
+      }
+    } catch (err) {
+      log(`Jev rpc not registered: ${err instanceof Error ? err.message : String(err)}`)
+    }
 
     // F4. Registered last and fenced off, so a problem here never costs F1-F3. Without a
     // permission check the tool would read past the agents' read rules, so no check, no tool.
@@ -1511,4 +1599,7 @@ export const __test = {
   READ_ONLY_NETWORK_MIN,
   READ_ONLY,
   LOG_FILE,
+  stats,
+  zeroStats,
+  count,
 }
