@@ -1,0 +1,106 @@
+#!/bin/bash
+set -ue
+
+# Qwen-Image 2.1 (unsloth/Qwen-Image-2.1-GGUF) on the RTX 6000.
+# The GGUF is only the diffusion denoiser, llama-server cannot load it: this runs
+# stable-diffusion.cpp's sd-server (same as ../sdcpp) with everything on the GPU.
+#
+# usage: run-image-6000 [model]
+#   model - quant shorthand (Q8_0 -> qwen-image-2.1-Q8_0.gguf, turbo-Q8_0 -> qwen-image-2.1-turbo-Q8_0.gguf)
+#           or a .gguf filename in MODEL_DIR; "turbo" in the name picks the 8-step turbo sampler settings
+MODEL=${1:-turbo-Q8_0}
+
+cd "$(dirname "$(realpath "$0")")"
+
+PORT=${PORT:-8710}
+NAME=${NAME:-sd-server-6000}
+MODEL_DIR=$(realpath "${MODEL_DIR:-models/gguf}")
+TE=${TE:-Qwen3-VL-8B-Instruct-UD-Q5_K_XL.gguf}
+VAE=${VAE:-qwen_image_2.1_vae_bf16.safetensors}
+THREADS=${THREADS:-}
+VERBOSE=${VERBOSE:-}
+
+# ghcr only publishes the moving master-cuda tag, so pin by digest (same pin as ../sdcpp);
+# IMAGE=...:master-cuda to float
+IMAGE=${IMAGE:-ghcr.io/leejet/stable-diffusion.cpp:master-cuda@sha256:bc12de387c5def38f4bb826912d8c8a1d3d7c7c2cb2ccbe2423280aa50a0a636}
+RUNNER=docker
+
+[[ "$MODEL" == *.gguf ]] || MODEL="qwen-image-2.1-${MODEL}.gguf"
+
+# hf download --local-dir keeps the repo path, so the VAE may sit under vae/
+[[ -f "$MODEL_DIR/$VAE" ]] || { [[ -f "$MODEL_DIR/vae/$VAE" ]] && VAE="vae/$VAE"; }
+
+MISSING=0
+for f in "$MODEL" "$TE" "$VAE"; do
+  [[ -f "$MODEL_DIR/$f" ]] || {
+    echo "[FATAL] missing $MODEL_DIR/$f"
+    MISSING=1
+  }
+done
+[[ "$MISSING" == "0" ]] || {
+  echo
+  echo "## Needs three files in $MODEL_DIR:"
+  echo "##   denoiser:     hf download unsloth/Qwen-Image-2.1-Turbo-GGUF qwen-image-2.1-turbo-Q8_0.gguf --local-dir $MODEL_DIR"
+  echo "##            or:  hf download unsloth/Qwen-Image-2.1-GGUF qwen-image-2.1-Q8_0.gguf --local-dir $MODEL_DIR"
+  echo "##   text encoder: hf download unsloth/Qwen3-VL-8B-Instruct-GGUF Qwen3-VL-8B-Instruct-UD-Q5_K_XL.gguf --local-dir $MODEL_DIR"
+  echo "##   vae:          hf download unsloth/Qwen-Image-2.1-FP8 vae/qwen_image_2.1_vae_bf16.safetensors --local-dir $MODEL_DIR"
+  echo "## Available diffusion models:"
+  ls -1 "$MODEL_DIR" | grep -E '^qwen-image-2\.1-.*\.gguf$' || true
+  exit 1
+}
+
+CONTAINER_ARGS=(
+  run -it --rm --init
+  --name $NAME
+  --gpus '"device=0"'   # RTX 6000, shows up as cuda0 in the container
+  -p 0.0.0.0:${PORT}:8799
+  -v "$MODEL_DIR":/models:ro
+  --entrypoint /sd-server
+)
+
+SD_ARGS=(
+  --diffusion-model /models/$MODEL
+  --llm /models/$TE
+  --vae /models/$VAE
+  --listen-ip 0.0.0.0
+  --listen-port 8799
+  --backend cuda0   # denoiser, text encoder and VAE all stay in VRAM
+  --fa
+  --sampling-method euler
+  -W 1024 -H 1024
+)
+
+# server defaults, per the unsloth model cards; requests can override them
+if [[ "$MODEL" == *turbo* ]]; then
+  # distilled: 8 steps, no CFG, and the checkpoint's own fixed sigma schedule (8 steps + the final 0)
+  SAMPLER="turbo (8 steps, cfg 1.0, fixed sigmas)"
+  SD_ARGS+=(
+    --cfg-scale 1.0
+    --steps 8
+    --sigmas 1.0,0.978453,0.95418,0.926626,0.89508,0.845148,0.704534,0.414568,0.0
+  )
+else
+  SAMPLER="base (20 steps, cfg 6.0)"
+  SD_ARGS+=(
+    --cfg-scale 6.0
+    --steps 20
+  )
+fi
+[[ -n "$THREADS" ]] && SD_ARGS+=(-t $THREADS)
+[[ -n "$VERBOSE" ]] && SD_ARGS+=(-v)
+
+echo
+echo "## Detected settings:
+PORT:  $PORT
+MODEL: $MODEL
+TE:    $TE
+VAE:   $VAE
+SAMPL: $SAMPLER
+DIR:   $MODEL_DIR
+NAME:  $NAME
+IMAGE: $IMAGE
+"
+
+echo "## Running $IMAGE"
+echo "$RUNNER" "${CONTAINER_ARGS[@]}" "$IMAGE" "${SD_ARGS[@]}"
+"$RUNNER" "${CONTAINER_ARGS[@]}" "$IMAGE" "${SD_ARGS[@]}"
