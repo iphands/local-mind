@@ -114,7 +114,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   `cu1343-sm120-7f065b4` built by the owner with `0001` and `0003`, gate 1–6 with 5b pass on it). **T2** is one of four recorded: `./run-qwen4` serves on it
   (1,200 of 1,205 requests `end=stop`, read 2026-12-12); `./run`, `./run-ink` and `./run-hy4` have not booted on it. Then T3.
 - **Plan 27** — Qwen4 drafts with its MTP layer by default (`DRAFTER=mtp` in `./run-qwen4`): in progress, 1/3 tasks done
-  (T1: the knob, gate step 4, README; gate 1–6 with 5b pass on the v0.7.1 image). Next **T2**, the owner's boot, then T3.
+  (T1: the knob, gate step 4, README; gate 1–6 with 5b pass on the v0.7.1 image; T2: the owner's boot of 2026-12-10 drafts with MTP,
+  1,200 of 1,205 requests `end=stop`). Next **T3**, harvest and close.
 
 ## Plans <!-- hp:plans -->
 

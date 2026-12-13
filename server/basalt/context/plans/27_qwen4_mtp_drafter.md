@@ -151,7 +151,7 @@ load or failed requests. Rates are recorded, not judged: one session's mix is no
 ## Verification Checklist
 
 - [ ] T1: `DRY_RUN=1 ./run-qwen4` passes `--drafter mtp`, `DRAFTER=dflash2` passes `--drafter dflash2`, `DRAFTER=x` is refused; step 5b reads `--drafter mtp` for the pack; gate 1–6 with 5b pass on the v0.7.1 image
-- [ ] T2: the owner's boot has `--drafter mtp`, its engine log names the MTP drafter, requests `end=stop`
+- [x] T2 *(2026-12-12, tracker Evidence row 5)*: the owner's boot has `--drafter mtp`, its engine log names the MTP drafter, requests `end=stop`
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: findings harvested into `context/` (Rule D)
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
