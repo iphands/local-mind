@@ -111,8 +111,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   default in every launcher, `LOAD_THREADS` to set the readers); T4 in progress: image `8d51390125eb` carries
   `0003`, gate passes on it; next **owner**: `scripts/loader-test` on the card, then T5, the boots.
 - **Plan 26** — Repin Basalt to v0.7.1: in progress, 1/3 tasks done (T1: pin at `7f065b4`, image `1e7dd216ad92` =
-  `cu1343-sm120-7f065b4` built by the owner with `0001` and `0003`, gate 1–6 with 5b pass on it). Next **T2**, the owner's
-  boots on it, then T3.
+  `cu1343-sm120-7f065b4` built by the owner with `0001` and `0003`, gate 1–6 with 5b pass on it). **T2** is one of four recorded: `./run-qwen4` serves on it
+  (1,200 of 1,205 requests `end=stop`, read 2026-12-12); `./run`, `./run-ink` and `./run-hy4` have not booted on it. Then T3.
 - **Plan 27** — Qwen4 drafts with its MTP layer by default (`DRAFTER=mtp` in `./run-qwen4`): in progress, 1/3 tasks done
   (T1: the knob, gate step 4, README; gate 1–6 with 5b pass on the v0.7.1 image). Next **T2**, the owner's boot, then T3.
 
