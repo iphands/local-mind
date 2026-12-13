@@ -118,7 +118,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   1,200 of 1,205 requests `end=stop`). Next **T3**, harvest and close.
 - **Plan 28** — Repin Basalt to v0.7.3 and re-fit `patches/0003`: in progress, 1/3 tasks done (T1: pin at `fc721de`,
   `patches/0003` re-fitted (`50d67a10f116`), image `732d034309bb` = `cu1343-sm120-fc721de` built by the owner with both patches,
-  gate 1–6 with 5b pass on it). Next **T2**, the owner's: `scripts/loader-test` on the card, then boots on the new image. Then T3.
+  gate 1–6 with 5b pass on it). **T2** is part recorded: `./run-qwen4` loads on it in file order with every share complete
+  (2026-12-12); still needed, finished requests and the pasted end of `scripts/loader-test`'s card run. Then T3.
 
 ## Plans <!-- hp:plans -->
 

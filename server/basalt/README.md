@@ -11,8 +11,10 @@ when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belo
 
 **Status (2026-12-12):** built on Basalt v0.7.3 (`fc721de`, `iphands/basalt-blackwell:cu1343-sm120-fc721de`,
 Plan 28) with patches `0001` (unchanged) and `0003` (re-fitted for this pin). The model-free gate passes on the
-image; no launcher has been booted on it yet, and `loader_test`'s card cases have not been run on the re-fitted
-patch (`scripts/loader-test`). The v0.7.1 image `cu1343-sm120-7f065b4` is the rollback:
+image, and **Qwen4-35B-A3B loads on it** (`./run-qwen4`, 2026-12-12: 30.6 GiB from NFS in file order in 30.7 s,
+the n-gram table now part of the same pass, MTP drafting); no finished request had been read when this was
+written. The owner reports `scripts/loader-test` passing on the card. The other launchers have not been booted
+on it. The v0.7.1 image `cu1343-sm120-7f065b4` is the rollback:
 `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-7f065b4 ./run-qwen4`.
 
 **Before that (2026-12-07):** built on Basalt v0.7.1 (`7f065b4`, `iphands/basalt-blackwell:cu1343-sm120-7f065b4`,
