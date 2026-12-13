@@ -116,10 +116,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 27** — Qwen4 drafts with its MTP layer by default (`DRAFTER=mtp` in `./run-qwen4`): in progress, 1/3 tasks done
   (T1: the knob, gate step 4, README; gate 1–6 with 5b pass on the v0.7.1 image; T2: the owner's boot of 2026-12-10 drafts with MTP,
   1,200 of 1,205 requests `end=stop`). Next **T3**, harvest and close.
-- **Plan 28** — Repin Basalt to v0.7.3 and re-fit `patches/0003`: in progress, 0/3 tasks done. T1's agent half is done and
-  uncommitted: the pin moved to `fc721de` in `versions.env`, `patches/0003` is re-fitted (`50d67a10f116`), both patches fit,
-  `preflight ok`, `loader_test`'s host cases pass. Next **owner**: `./build`; until then the launchers stop with "run ./build
-  first" (`IMAGE_OVERRIDE` boots the v0.7.1 image). Then the gate, `scripts/loader-test` on the card, T2 boots, T3.
+- **Plan 28** — Repin Basalt to v0.7.3 and re-fit `patches/0003`: in progress, 1/3 tasks done (T1: pin at `fc721de`,
+  `patches/0003` re-fitted (`50d67a10f116`), image `732d034309bb` = `cu1343-sm120-fc721de` built by the owner with both patches,
+  gate 1–6 with 5b pass on it). Next **T2**, the owner's: `scripts/loader-test` on the card, then boots on the new image. Then T3.
 
 ## Plans <!-- hp:plans -->
 

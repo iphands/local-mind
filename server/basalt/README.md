@@ -9,12 +9,18 @@ Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-12-07):** built on Basalt v0.7.1 (`7f065b4`, `iphands/basalt-blackwell:cu1343-sm120-7f065b4`,
-Plan 26) with patches `0001` and `0003`, both unchanged. The model-free gate passes on the image; no launcher
-has been booted on it yet. The v0.7.0 image `cu1343-sm120-bf55f01` (with the same two patches) is the rollback:
-`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-bf55f01 ./run-qwen4`.
+**Status (2026-12-12):** built on Basalt v0.7.3 (`fc721de`, `iphands/basalt-blackwell:cu1343-sm120-fc721de`,
+Plan 28) with patches `0001` (unchanged) and `0003` (re-fitted for this pin). The model-free gate passes on the
+image; no launcher has been booted on it yet, and `loader_test`'s card cases have not been run on the re-fitted
+patch (`scripts/loader-test`). The v0.7.1 image `cu1343-sm120-7f065b4` is the rollback:
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-7f065b4 ./run-qwen4`.
 
-**Before that (2026-12-05):** built on Basalt v0.7.0 (`bf55f01`, `iphands/basalt-blackwell:cu1343-sm120-bf55f01`,
+**Before that (2026-12-07):** built on Basalt v0.7.1 (`7f065b4`, `iphands/basalt-blackwell:cu1343-sm120-7f065b4`,
+Plan 26) with patches `0001` and `0003`. **Qwen4-35B-A3B served on it** from 2026-12-07 to 2026-12-12
+(`./run-qwen4`, MTP drafting, the pack read from NFS in file order: 21.3 GB of weights in 48 s). The other
+launchers were not booted on it.
+
+**Earlier (2026-12-05):** built on Basalt v0.7.0 (`bf55f01`, `iphands/basalt-blackwell:cu1343-sm120-bf55f01`,
 Plan 24) with the buffered-io patch only. The model-free gate passes on the image; **Qwen4-35B-A3B serves
 on it** with the pack published on 2026-12-05 (`./run-qwen4`: loaded in 15.0 s, every expert on the card,
 DFlash 2 drafting). That pack does not load on any older image here (`lacks … hc8 section`). The other
@@ -114,7 +120,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `7f065b40` (v0.7.1, pinned 2026-12-07; before that `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
+`versions.env`: Basalt `fc721dec` (v0.7.3, pinned 2026-12-12; before that `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
 `111b050d`, v0.6.0, `400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
@@ -122,7 +128,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-7f065b4 (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-fc721de (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -135,7 +141,7 @@ built for the pin carries it: the label `ai.basalt.patches` reads
 `0001-buffered-io-switch.patch:9749aedd8f99`.
 A repin must show the patch still fits: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: …` or
 stops. It stopped at v0.6.0, where upstream rewrote `DirectFile`'s open; the patch was re-fitted
-(Plan 16) and its hash changed with it; at v0.6.2, `fb5945a`, v0.7.0 and v0.7.1 it fits unchanged (Plans 19, 21, 24 and 26).
+(Plan 16) and its hash changed with it; at v0.6.2, `fb5945a`, v0.7.0, v0.7.1 and v0.7.3 it fits unchanged (Plans 19, 21, 24, 26 and 28).
 A second one (Plan 23), `0002-held-fence-calls.patch`, was carried by the `fb5945a` image of
 2026-12-04 and retired at v0.7.0 (Plan 24), where upstream fixed the same leak (`d7a3f4e2d`): a code fence
 the model's thinking leaves open no longer sends the answer's tool calls to the client as text. Gate step 2c
@@ -143,7 +149,10 @@ checks that the pinned parser still takes such a call. A third (Plan 25), `0003-
 with `BASALT_LOAD_ORDER=file` the start's pass reads every file read (the cards' share and RAM's) in one queue
 sorted by file and offset, so a pack is read once, front to back, instead of the expert-cache prefill's ~19k
 blobs in profile order; `BASALT_LOAD_THREADS=N` (1–64) sets the readers (upstream: 8). Unset, upstream's
-order. It is not in an image yet (Plan 25 T4). The image builds no tests (`-DBUILD_TESTING=OFF`):
+order. Images from 2026-12-07 on carry it. It stopped fitting at v0.7.3: Basalt 0.7.2 gave the loader named
+parts of the start's total and a label for the host reads, both written for upstream's order. It was re-fitted
+(Plan 28) and its hash changed with it: the v0.7.3 image's label reads
+`0001-buffered-io-switch.patch:9749aedd8f99 0003-load-in-file-order.patch:50d67a10f116`. The image builds no tests (`-DBUILD_TESTING=OFF`):
 `scripts/loader-test` builds Basalt's `loader_test` on this host from the pin with every patch applied, as the
 Dockerfile applies them, and runs it on the RTX PRO 6000 (`GPU=none`: the host cases only; `--help`). The configure line passes `-DBASALT_MODELS=all`, required
 from v0.6.0: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
@@ -158,7 +167,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-7f065b4` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-fc721de` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a

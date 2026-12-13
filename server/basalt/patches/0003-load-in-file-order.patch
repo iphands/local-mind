@@ -7,9 +7,13 @@ front to back (upstream reads the cards' share first, in the plan's order: for t
 prefill that is profile rank order, ~19k scattered 4.4 MB reads). A file the plan names twice
 (by path and by descriptor) is ordered as one, by (st_dev, st_ino). BASALT_LOAD_THREADS=N
 (1-64) replaces the thread count of every Loader. Unset, empty or `plan`: upstream's order
-and counts, byte for byte. The card bookkeeping that assumed the cards' reads come first now
-asks each task whether it is a card's read, which is the same thing in upstream's order.
-Fits jesdga95/basalt at bf55f01d (v0.7.0); ./build checks the fit before building.
+and counts, byte for byte. The card and label bookkeeping that assumed the cards' reads come
+first now asks each task whether it is a card's read, which is the same thing in upstream's
+order: the bar reads a card until the cards' share is placed, then the part of the furthest
+host read taken (upstream's host label, from 0.7.2), and the stages list the host parts as the
+plan queued them.
+Fits jesdga95/basalt at fc721dec (v0.7.3); ./build checks the fit before building. Re-fitted
+from the bf55f01d (v0.7.0) form at Plan 28: 0.7.2 gave the loader named parts and a host label.
 
 diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
 --- a/src/core/loader.cpp
@@ -31,7 +35,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
  
  namespace basalt::core {
  
-@@ -287,6 +293,39 @@
+@@ -295,6 +301,39 @@
      cudaEvent_t ev[2] = {nullptr, nullptr};
  };
  
@@ -71,7 +75,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
  }  // namespace
  
  struct Loader::Impl {
-@@ -423,7 +462,7 @@
+@@ -449,7 +488,7 @@
      }
  };
  
@@ -80,13 +84,14 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
  
  bool Loader::prepare(const std::vector<int>& devices, std::string& err) {
      int prev = 0;
-@@ -541,6 +580,35 @@
+@@ -572,6 +611,38 @@
      });
      const size_t device_tasks = rounds[0].size();
      rounds[0].insert(rounds[0].end(), host_reads.begin(), host_reads.end());
 +    // BASALT_LOAD_ORDER=file (patches/0003): the cards' reads and RAM's in one queue, by file and offset.  A file the
 +    // plan names twice (by path and by descriptor) is one file here: it is ordered by what it is, not by its name.
 +    const bool in_file_order = file_order() && rounds[0].size() > 1;
++    size_t host_first = device_tasks;   // the first host read of round 0: in file order it may come before a card's
 +    if (in_file_order) {
 +        std::vector<std::pair<uint64_t, uint64_t>> ids;   // (device, inode) of each file opened so far
 +        std::vector<size_t> file_rank(handles.size());
@@ -107,6 +112,8 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
 +            return std::make_tuple(file_rank[(size_t) ia.file], ia.off + a.off) <
 +                   std::make_tuple(file_rank[(size_t) ib.file], ib.off + b.off);
 +        });
++        host_first = (size_t) (std::find_if(rounds[0].begin(), rounds[0].end(),
++                                            [&](const Task& t) { return items[t.item].dev == nullptr; }) - rounds[0].begin());
 +        uint64_t bytes = 0;
 +        for (const Task& t : rounds[0]) bytes += t.len;
 +        if (bytes >= (1ull << 30))
@@ -116,9 +123,18 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
      const int n_workers = (int) std::min<size_t>((size_t) m.threads, std::max(rounds[0].size(), rounds[1].size()));
      if (!m.staging(n_workers, round_up(piece), out_piece > 0 ? round_up(out_piece) + kAlign : 0, any_dev, err)) return false;
  
-@@ -569,10 +637,12 @@
-     // the bar's label in the device sweep: the first card in that order whose share is not yet placed
+@@ -592,7 +663,7 @@
+     std::atomic<size_t> device_left{device_tasks};
+     // the bar's label once the cards have their share: the part of the furthest host read taken
      std::mutex card_mu;
+-    std::atomic<size_t> ram_next{device_tasks};   // the next host read of round 0
++    std::atomic<size_t> ram_next{host_first};   // the next host read of round 0; in file order the furthest one taken
+     size_t host_labelled = 0;   // under card_mu
+     auto host_label = [&](size_t ti) {
+         std::lock_guard<std::mutex> lk(card_mu);
+@@ -609,10 +680,12 @@
+     };
+     // the bar's label in the device sweep: the first card in that order whose share is not yet placed
      std::vector<std::pair<int, size_t>> card_left;   // (card, its tasks not yet placed), in the sweep's order
 -    for (size_t ti = 0; ti < device_tasks; ++ti) {
 -        const int d = items[rounds[0][ti].item].device;
@@ -133,7 +149,18 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
      }
      auto card_label = [&]() {   // under card_mu
          for (const auto& [d, left] : card_left)
-@@ -621,7 +691,7 @@
+@@ -636,8 +709,8 @@
+     {
+         std::vector<std::string> stages;
+         for (const auto& [d, left] : card_left) stages.push_back(LoadProgress::cuda(d));
+-        for (size_t ti = device_tasks; ti < rounds[0].size(); ++ti) {   // then host memory and the named parts, as queued
+-            const std::string part = part_of(items[rounds[0][ti].item]);
++        for (const Task& t : host_reads) {   // then host memory and the named parts, as queued (not as file order reads them)
++            const std::string part = part_of(items[t.item]);
+             if (std::find(stages.begin(), stages.end(), part) == stages.end()) stages.push_back(part);
+         }
+         LoadProgress::stages(stages);
+@@ -663,7 +736,7 @@
          }
      };
      auto take = [&](int wi, const std::vector<Task>& tasks, std::atomic<size_t>& next) -> size_t {
@@ -142,7 +169,20 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
          if (n_workers >= 2 * kRamFirst && wi >= n_workers - kRamFirst && next.load() < device_tasks)
              if (const size_t i = take_ram(true); i < tasks.size()) return i;
          if (const size_t i = next.fetch_add(1); i < device_tasks) return i;
-@@ -719,7 +789,7 @@
+@@ -710,7 +783,11 @@
+             if (ti >= tasks.size() || failed.load()) break;
+             const Task& t = tasks[ti];
+             const LoadItem& it = items[t.item];
+-            if (&tasks == &rounds[0] && ti >= device_tasks && device_left.load() == 0) host_label(ti);
++            if (&tasks == &rounds[0] && it.dev == nullptr) {   // a host read, wherever the order put it
++                if (in_file_order)   // the furthest one taken: what the bar reads when the cards have their share
++                    for (size_t far = ram_next.load(); far < ti && !ram_next.compare_exchange_weak(far, ti);) {}
++                if (device_left.load() == 0) host_label(ti);
++            }
+             const uint64_t out_off = conv_out_bytes(it.conv, t.off);
+             const uint64_t out_len = conv_out_bytes(it.conv, t.len);
+             const uint64_t pos = it.off + t.off;
+@@ -762,7 +839,7 @@
              }
              LoadProgress::placed(scaled(it.count, t.off + t.len, it.bytes) - scaled(it.count, t.off, it.bytes),
                                   share_of[t.item]);
@@ -154,8 +194,8 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
 diff -u -r a/tests/core/loader_test.cpp b/tests/core/loader_test.cpp
 --- a/tests/core/loader_test.cpp
 +++ b/tests/core/loader_test.cpp
-@@ -814,6 +814,121 @@
-     basalt::platform::free_aligned(h);
+@@ -1051,6 +1051,121 @@
+     std::filesystem::remove(path, ec);
  }
  
 +// Local patch (patches/0003): BASALT_LOAD_ORDER=file and BASALT_LOAD_THREADS.  The same plan in file order lands the
@@ -276,11 +316,11 @@ diff -u -r a/tests/core/loader_test.cpp b/tests/core/loader_test.cpp
  }  // namespace
  
  int main() {
-@@ -834,6 +949,7 @@
+@@ -1072,6 +1187,7 @@
      descriptor(f);
      device(f);
+     pinned_fallback(f);
++    file_order(f);   // before cards_first: its host runs would count against that start's total
      cards_first(f);
-+    file_order(f);
      std::printf("loader_test: %s\n", fails ? "FAIL" : "ok");
      return fails ? 1 : 0;
- }

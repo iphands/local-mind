@@ -266,12 +266,14 @@ they cost a carried patch; the build's kernel-stack step), re-read it, then move
    have not been seen. *Mitigation*: the labels are the bar's text, not what is read or where it lands: the
    bytes, counts and shares do not depend on them. T2's card run and boot show them. `LOAD_ORDER=plan` is
    upstream's code path per boot.
-3. **Risk: the build's new kernel-stack step fails in our image** (a `cuobjdump` that prints no `STACK:` line
+3. ~~**Risk: the build's new kernel-stack step fails in our image** (a `cuobjdump` that prints no `STACK:` line
    for an archive stops the build). *Mitigation*: it is upstream's own step with the toolkit upstream builds
-   on; if it fails, the log names the archive. It cannot be tried without the full build, which is the owner's.
+   on; if it fails, the log names the archive. It cannot be tried without the full build, which is the owner's.~~
+   RESOLVED (T1): it ran in the owner's build, `Largest kernel stack is 768 bytes (limit 768)` (tracker Evidence row 8).
 4. **Risk: the image's g++ 13 reads the re-fit differently from the host's g++ 16.** *Mitigation*: the build
    compiles `loader.cpp` (T1 reads its line in the log); the added code uses nothing newer than the v0.7.0 form
-   did, apart from one `compare_exchange_weak` loop.
+   did, apart from one `compare_exchange_weak` loop. RESOLVED (T1) as far as compiling goes: `[142/571] Building
+   CXX object …/loader.cpp.o`, no warning in it; what it does on a card is risk 2.
 5. **Question: do the other three launchers still serve?** By their engine logs, `./run-ink` last served on
    v0.6.2 (2026-12-03), `./run` last started on v0.7.0 (2026-12-07: the 900 s timeout of Plan 25 and two shorter
    starts) and `./run-hy4` on v0.5.0 (2026-11-20). *How we'll settle it*: T2, as the owner uses them; gate step
@@ -281,7 +283,7 @@ they cost a carried patch; the build's kernel-stack step), re-read it, then move
 
 ## Verification Checklist
 
-- [ ] T1: the image's `ai.basalt.ref` label is `fc721dec25adfb0ea7fb1dcbc2bd05c6508599af` and `ai.basalt.patches` names `0001` and `0003-load-in-file-order.patch:50d67a10f116`; gate 1–6 with 5b pass on it; step 5's control fails
+- [x] T1 *(2026-12-12, tracker Evidence rows 8–10)*: the image's `ai.basalt.ref` label is `fc721dec25adfb0ea7fb1dcbc2bd05c6508599af` and `ai.basalt.patches` names `0001` and `0003-load-in-file-order.patch:50d67a10f116`; gate 1–6 with 5b pass on it; step 5's control fails
 - [ ] T2: `scripts/loader-test` on the card prints `loader_test: ok` with no `no CUDA device` line
 - [ ] T2: a launcher on that image (`--version` `v0.7.3`) loads its pack in file order with every share complete and serves requests `end=stop`; the other launchers are recorded or `skipped` with the reason
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
