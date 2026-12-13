@@ -8,6 +8,8 @@ cargo
 chromium
 clang
 clang-tools-extra
+cmake
+cpio
 dejavu-sans-fonts
 docker
 emacs-nox
@@ -18,6 +20,7 @@ gdb
 gdk-pixbuf2-devel
 git
 glib2-devel
+glslang
 glslc
 google-noto-sans-fonts
 gtk3-devel
@@ -27,12 +30,15 @@ java-25-openjdk-devel
 jq
 less
 libffi-devel
+libicu
+lld
 llvm
 llvm-devel
 lm_sensors-devel
 make
 maven-openjdk25
 nasm
+ninja-build
 npm
 openssl
 openssl-devel

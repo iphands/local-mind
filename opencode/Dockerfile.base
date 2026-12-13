@@ -19,6 +19,21 @@ RUN dnf group install -y development-tools
 COPY .dnf-deps /dnf-deps
 RUN dnf install -y `cat /dnf-deps | grep -v '#'`
 
+# PS4 homebrew toolchain (~/prog/pslop/ps4): OpenOrbis's PkgTool.Core is a
+# self-contained .NET app whose crypto dlopens OpenSSL 1.1 (libssl.so.1.1 /
+# libcrypto.so.1.1) at runtime. Fedora 45 dropped compat-openssl11, so pull the
+# EL9 compat RPM -- it installs libssl/libcrypto.so.1.1 into /usr/lib64 (default
+# ld path, so no LD_LIBRARY_PATH). x86_64 only: both the OpenOrbis toolchain and
+# this RPM are x86_64. --nogpgcheck because the RPM carries an AlmaLinux
+# signature (key not in Fedora's keyring); it is fetched over HTTPS from the
+# official EL9 repo.
+RUN if [ "$(uname -m)" = x86_64 ]; then \
+      curl -fsSL -o /tmp/compat-openssl11.rpm \
+        "https://repo.almalinux.org/almalinux/9/AppStream/x86_64/os/Packages/compat-openssl11-1.1.1k-5.el9_9.5.x86_64.rpm" && \
+      dnf install -y --nogpgcheck /tmp/compat-openssl11.rpm && \
+      rm -f /tmp/compat-openssl11.rpm; \
+    fi
+
 # Drupal stuff
 # The installer's sha384 changes with every Composer installer release, so a hash
 # pinned here goes stale and fails the build as "Installer corrupt". Check against
