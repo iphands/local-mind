@@ -120,7 +120,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   `patches/0003` re-fitted (`50d67a10f116`), image `732d034309bb` = `cu1343-sm120-fc721de` built by the owner with both patches,
   gate 1–6 with 5b pass on it). **T2** is part recorded: `./run-qwen4` loads on it in file order with every share complete
   (2026-12-12) and served 1,221 requests by 2026-12-15; still needed, the pasted end of `scripts/loader-test`'s card run. Then T3.
-- **Plan 29** — Repin Basalt to v0.8.0: in progress, 0/4 tasks done. The agent's half of T2 (pin `bb70ebe`, the Dockerfile's venv from
+- **Plan 29** — Repin Basalt to v0.8.0: in progress, 1/4 tasks done (T1: gate steps 2c, 5b and 6 work on both engines). The agent's half of T2 (pin `bb70ebe`, the Dockerfile's venv from
   `uv.lock`, `patches/0003` re-fitted) is in the working tree, uncommitted, and **blocked on the owner's `./build`**. Then T3, the boots.
 
 ## Plans <!-- hp:plans -->

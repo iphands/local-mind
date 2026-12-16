@@ -421,7 +421,7 @@ puts gate machinery outside the tracked launchers this gate exists to protect.
 **2c. The pinned parser takes a call after a fence the thinking left open** (Plan 23 T1, 2026-12-04;
 reworked by Plan 24 T1, 2026-12-05). Until v0.7.0 this step proved our `patches/0002` fixed that leak; upstream
 fixed it in `d7a3f4e2d` and `0002` was retired, so the step now guards the fix on every pin.
-`serve/frontend.py` is run by no other model-free step. This step exports `serve/` and `tools/` of
+`serve/frontend.py` is run by no other model-free step. This step exports `serve/`, `tools/` and `data/` (`data/flags.toml`, which the server reads from v0.8.0) of
 `vendor/basalt` at `${GATE_2C_REV:-HEAD}` to two throwaway directories and applies the serve-side hunks of
 `patches/*.patch` to one (`vendor/basalt` is not touched; a patch with no `serve/` hunk, like `0001`, is
 skipped by `git apply --include`, and with no serve-side patch the two copies are the same). It then asks both
@@ -438,7 +438,7 @@ if ! python3 -c 'import jinja2' 2>/dev/null; then echo 'FAIL(2c) python3 cannot 
 elif [ ! -d vendor/basalt/serve ]; then echo 'FAIL(2c) no vendor/basalt/serve — run PREFLIGHT_ONLY=1 ./build'
 else
   T=$(mktemp -d); np=0; bad=0; R=${GATE_2C_REV:-HEAD}
-  for d in plain patched; do mkdir "$T/$d"; git -C vendor/basalt archive "$R" serve tools | tar -x -C "$T/$d"; done
+  for d in plain patched; do mkdir "$T/$d"; git -C vendor/basalt archive "$R" serve tools data | tar -x -C "$T/$d"; done
   for p in patches/*.patch; do
     [ -e "$p" ] || continue; np=$((np+1))
     (cd "$T/patched" && git apply --include='serve/*' --include='tools/*' "$OLDPWD/$p") >/dev/null 2>&1 \
@@ -673,7 +673,11 @@ Bug/Issue*). This step runs the check the server itself makes before it loads an
 run's words go through `serve.config.parse_settings` and `serve.engine.vision.model_plan`
 (`basalt --model <pack> <engine words> --gpu-plan`), which parses them by the rules of the model **in
 that pack** and loads nothing. `--network none`; the pack's directory is mounted read-only; no
-`--gpus` flag is passed. Pass: one `pack flags ok (…)` line per launcher mode — five: `./run-ink`
+`--gpus` flag is passed, and `NVIDIA_VISIBLE_DEVICES=void` hides the cards (from Plan 29 T1, 2026-12-15: docker's
+default runtime on this host is `nvidia` and the image says `all`, so until then the container saw both cards). From
+v0.8.0 `--gpu-plan` also plans the start's memory on the card and ends with `gpu 0: CUDA sees 0 of the 1 GPUs chosen`
+where there is none. The engine parses the flags, values included, before it looks for a card, so that one message,
+word for word, is a pass; any other is a `FAIL`. Pass: one `pack flags ok (…)` line per launcher mode — five: `./run-ink`
 from Plan 14 T3, `./run-qwen4` from Plan 21 T5 — and no `FAIL`.
 No image for `BASALT_SHA` is **fail**. Negative controls (run them when this step or a launcher's
 flags change): `EXTRA_ARGS='--ple-io ram'` → `FAIL(pack-flags) ./run-ink: unknown argument: --ple-io`
@@ -693,7 +697,7 @@ for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4'; do
   pack=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$out")
   read -r -a words < <(grep -o ' serve /models/.*' <<<"$out")     # serve, the pack, then the flags
   if [[ -z $pack || ${#words[@]} -lt 3 ]]; then echo "FAIL(pack-flags) $l: no pack or serve line in its dry run"; continue; fi
-  docker run --rm --network none --user 1000:1000 -v "$(dirname "$pack"):/models:ro" -w /opt/basalt \
+  docker run --rm --network none --user 1000:1000 -e NVIDIA_VISIBLE_DEVICES=void -v "$(dirname "$pack"):/models:ro" -w /opt/basalt \
     --entrypoint /opt/basalt/.venv/bin/python "$img" -c '
 import sys
 from serve.config import build_parser, parse_settings
@@ -704,7 +708,10 @@ try:
     plan = model_plan("/opt/basalt/bin/basalt", pack, None, file_words + cli_words)
     print("pack flags ok (%s: %s takes %s)" % (who, plan["arch"], " ".join(file_words + cli_words)))
 except (ValueError, SystemExit) as e:
-    print("FAIL(pack-flags) %s: %s" % (who, e))' "$l" "${words[@]:1}"
+    if str(e) == "gpu 0: CUDA sees 0 of the 1 GPUs chosen":   # v0.8.0 on: flags parsed, no card to plan on
+        print("pack flags ok (%s: the model of the pack takes %s; no card, no plan)" % (who, " ".join(file_words + cli_words)))
+    else:
+        print("FAIL(pack-flags) %s: %s" % (who, e))' "$l" "${words[@]:1}"
 done; fi
 ```
 
@@ -712,7 +719,10 @@ done; fi
 image's venv, from `/opt/basalt`: a module that needs a file the image does not ship fails here
 instead of at boot (`serve/engine/modelfile.py` imports `tools/model_file.py` through `sys.path` —
 the 2026-11-04 boot failure, `context/pitfalls.md`). No GPU, `--network none`. Pass: one line
-`imports ok (N serve modules)`. No image for `BASALT_SHA` is **fail**.
+`imports ok (N serve modules)`, and from Plan 29 T1 (2026-12-15) one line about the server's packages: from v0.8.0
+`basalt serve` first compares the venv with the versions `uv.lock` pins and does not start on a difference
+(`serve/doctor.py`), so this step asks the same function and passes on `server env ok`; an older image has no such
+check and the line says so. No image for `BASALT_SHA` is **fail**.
 
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin')
@@ -724,7 +734,11 @@ bad = []
 for n in names:
     try: importlib.import_module(n)
     except Exception as e: bad.append(f"FAIL(imports) {n}: {type(e).__name__}: {e}")
-print("\n".join(bad) if bad else f"imports ok ({len(names)} serve modules)")'
+print("\n".join(bad) if bad else f"imports ok ({len(names)} serve modules)")
+if "serve.doctor" not in names: print("server env: not checked, this engine has no serve.doctor (before v0.8.0)")
+else:
+    from serve.doctor import environment_problems
+    print("\n".join("FAIL(server-env) " + p for p in environment_problems()) or "server env ok (the versions uv.lock pins)")'
 fi
 ```
 

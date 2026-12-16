@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 0% complete (0/4 tasks)
+- Status: 25% complete (1/4 tasks)
 - Start date: 2026-12-15
 - Plan: `context/plans/29_basalt_repin_v080.md`
 - Evidence: the table below; the build log in `captures/` (gitignored). Test environment: host `cosmo` (Gentoo, g++ 16,
@@ -30,7 +30,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: gate steps 2c, 5b and 6 work on v0.8.0 | `context/plans/RULES.md` | pending | |
+| 1 | T1: gate steps 2c, 5b and 6 work on v0.8.0 | `context/plans/RULES.md` | done | 2c exports `data/`; 5b hides the cards (`NVIDIA_VISIBLE_DEVICES=void`) and passes on the exact no-card message; 6 asks `serve.doctor.environment_problems()` when the image has it. On v0.7.3 every line is what it was and the controls fire (Evidence, last row). 5b's new branch and 6's new check meet a real v0.8.0 image at T2. |
 | 2 | T2: repin to `bb70ebe`, owner build, gate on the new image | `versions.env`, `Dockerfile`, `patches/0003-load-in-file-order.patch`, `scripts/loader-test`, `run`, `run-hy4`, `run-ink`, `README.md` | in-progress | The agent's half is in the working tree, uncommitted (Evidence rows 2–5). **Blocked on the owner's `./build`.** After it: the image's labels and checks, the gate, `README.md` § *Status* (it still describes v0.7.3). |
 | 3 | T3: owner boots on the new image; `loader_test`'s card cases | tracker Evidence | pending | |
 | 4 | T4: harvest and close | `context/`, `SERIES.md` | pending | |
@@ -48,6 +48,7 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-15 | The five dry runs' words through `v0.8.0`'s `serve.config.parse_settings`, then each engine word against `data/flags.toml` (`models`, `except`) and the model's `--kv` list | all five `OK`; `./run-qwen4`: `--max-context 400000 --kv int8 --ple-io ram --drafter mtp --max-running 6`, effort `xhigh`, budget 262144 | 1 | the server's parser and the table, on the host; not the binary |
 | 2026-12-15 | Gate on the tree with T1's and T2's edits; `serve.doctor.environment_problems()` of the exported tree under the host's Python, as a control | `env ok`; both `shellcheck ok`; `parser ok (HEAD, 2 patches: …)`; `preflight ok`; `dry-run ok (image: stub:none)`; `FAIL(flags)`, `FAIL(pack-flags)`, `FAIL(imports)`: `no image for BASALT_SHA — run ./build`. The control names the missing and different packages, exit 1 | 1 | 5, 5b, 6 wait for the build |
 | 2026-12-15 | Which drafter, from the owner's engine logs (`storage/cache/basalt/{d166f687…,d4e8fe9a…,2b6e2668…}/engine.log`): per start, replies of 200 tokens or more, median decode tok/s | DFlash 2, v0.7.0: 476 (1,373 replies), 493 (1,002), 466 (154). MTP, v0.7.1: 537 (851), 493 (1,840), 521 (1,028); v0.7.3: 547 (531), 587 (493), 557 (20). Drafts accepted 67–70 % throughout | 9 starts | engines, KV formats (one MTP session ran `fp16`) and requests differ: no A/B |
+| 2026-12-15 | T1: step 2c with `GATE_2C_REV` `v0.8.0`, `v0.7.3`, `fb5945a`; before the pin moved, the full gate on `cu1343-sm120-fc721de` with the new 5b and 6; 5b with `EXTRA_ARGS` `--ple-io disk`, `--kv bogus`, `--slot-full-context`; `v0.8.0`'s `model_plan` on a stand-in for the engine's no-card answer | 2c: `parser ok` on both tags; `fb5945a`: both `FAIL(2c)` lines. Before the fix, at `v0.8.0`: `FileNotFoundError … data/flags.toml`. Gate: five `pack flags ok`, `imports ok (60 serve modules)`, `server env: not checked, this engine has no serve.doctor (before v0.8.0)`, no `FAIL`. Controls: `./run-hy4: --ple-io disk: direct (the default) or ram` and `./run-ink: unknown argument: --ple-io`; `--kv bogus` refused for `./run-hy4` and `./run-ink`; `--slot-full-context` refused for all five. `model_plan` raises `gpu 0: CUDA sees 0 of the 1 GPUs chosen`, equal to the text 5b takes | 1 | 2c's `data/` export came after that full gate run; 2c itself was re-run on both tags. v0.7.3's parse lets a bad `--kv` or `--ple-io` value through for `qwen4exp`; v0.8.0 checks its `--kv` in `finish_flags` |
 
 ## Notes / Deviations
 
