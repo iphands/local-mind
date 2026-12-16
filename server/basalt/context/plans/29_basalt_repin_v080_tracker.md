@@ -1,0 +1,64 @@
+# Plan 29 — Repin Basalt to v0.8.0 (`bb70ebe`): the server's venv from `uv.lock`, the gate's model check without a card, and rebuild the image — Tracker
+
+## Overview
+
+- Status: 0% complete (0/4 tasks)
+- Start date: 2026-12-15
+- Plan: `context/plans/29_basalt_repin_v080.md`
+- Evidence: the table below; the build log in `captures/` (gitignored). Test environment: host `cosmo` (Gentoo, g++ 16,
+  CUDA 13.4 at `/opt/cuda`), RTX PRO 6000 (GPU 0), driver 620.85.02, packs on NFS and in `models.local/`.
+
+## Resume Instructions
+
+1. Read `server/basalt/CLAUDE.md`, `context/plans/RULES.md` (in full), then `29_basalt_repin_v080.md`.
+2. Environment: docker as yourself (the agent's session is in the `docker` group); `shellcheck`; `python3` with `jinja2`;
+   `/mnt/noir` mounted; the gate's scratch paths pointed at a directory that exists.
+3. Ordering: T1 → T2 → T3 → T4. **T2's edits stay uncommitted until the owner's `./build` has made the image.** First thing on
+   resume: `git status --short .`, `docker images iphands/basalt-blackwell | grep bb70ebe`, `ls captures/ | grep bb70ebe`,
+   `docker ps` — the owner builds and boots without saying so.
+4. **The owner's commands** (from the project root):
+   ```bash
+   ./build                    # ~10 min; its log: captures/build_<date>_bb70ebe.log
+   docker stop basalt
+   scripts/loader-test        # loader_test's card cases on the RTX PRO 6000; paste its last lines
+   ./run-qwen4                # or the launcher he wants; then use it
+   ```
+5. Commit per task as `[basalt][P29][T<n>][<topic>] <summary>`, with **this tracker's row in the same commit**. Never push.
+6. Rule P1: other writers are live here. Stage explicit paths; re-read `SERIES.md` before editing it.
+
+## Progress
+
+| # | Task | File / Module | Status | Notes |
+|---|------|---------------|--------|-------|
+| 1 | T1: gate steps 2c, 5b and 6 work on v0.8.0 | `context/plans/RULES.md` | pending | |
+| 2 | T2: repin to `bb70ebe`, owner build, gate on the new image | `versions.env`, `Dockerfile`, `patches/0003-load-in-file-order.patch`, `scripts/loader-test`, `run`, `run-hy4`, `run-ink`, `README.md` | in-progress | The agent's half is in the working tree, uncommitted (Evidence rows 2–5). **Blocked on the owner's `./build`.** After it: the image's labels and checks, the gate, `README.md` § *Status* (it still describes v0.7.3). |
+| 3 | T3: owner boots on the new image; `loader_test`'s card cases | tracker Evidence | pending | |
+| 4 | T4: harvest and close | `context/`, `SERIES.md` | pending | |
+
+**Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
+the last three always carry a reason in the row's Notes cell.
+
+## Evidence
+
+| Date | What ran (command / build / input) | Result | Runs | Spread / notes |
+|------|------------------------------------|--------|------|----------------|
+| 2026-12-15 | Before anything: `git status --short .`, `docker images`, `docker ps`, `pgrep -af 'docker build'`; the full gate at `3cb220e` with Plan 28's record | tree clean; container `basalt` on `cu1343-sm120-fc721de`; no build running; gate 1–6 with 5b pass on that image | 1 | the running boot went into Plan 28 (T2, `8e239a8`) before the pin moved |
+| 2026-12-15 | `git fetch --tags origin` in `vendor/basalt`; the two patches dry-run on an export of `v0.8.0` | `0001`: offsets 1, 33, 33, exit 0. `0003`: `loader.cpp` fits at offset 4; `loader_test.cpp` hunk 1 `FAILED at 1051`, exit 1 | 1 | the plan's Pre-Identified section |
+| 2026-12-15 | The re-fit: the old patch's `loader.cpp` hunks and its `file_order` test on one export, `diff -u` against a second; both patches on a third, `cmp`; `loader_test` built there with `-DBASALT_PYTHON_ENV=OFF`. Then, with the pin and patch in the tree, `GPU=none scripts/loader-test` and `PREFLIGHT_ONLY=1 ./build` | `0003` is `564b3165b3dd…`, 12 hunks; no offset or fuzz; files identical. Both builds exit 0, 0 warning lines; `loader_test: no CUDA device, the device cases are not run`, `loader_test: ok`. Preflight: `vendor/basalt at bb70ebec…, clean`, `patch fits` ×2, both bases resolve, `Check complete, no warnings found.`, `preflight ok` | 1 each | not run: the card cases (T3), the image build and so the venv step (T2) |
+| 2026-12-15 | The five dry runs' words through `v0.8.0`'s `serve.config.parse_settings`, then each engine word against `data/flags.toml` (`models`, `except`) and the model's `--kv` list | all five `OK`; `./run-qwen4`: `--max-context 400000 --kv int8 --ple-io ram --drafter mtp --max-running 6`, effort `xhigh`, budget 262144 | 1 | the server's parser and the table, on the host; not the binary |
+| 2026-12-15 | Gate on the tree with T1's and T2's edits; `serve.doctor.environment_problems()` of the exported tree under the host's Python, as a control | `env ok`; both `shellcheck ok`; `parser ok (HEAD, 2 patches: …)`; `preflight ok`; `dry-run ok (image: stub:none)`; `FAIL(flags)`, `FAIL(pack-flags)`, `FAIL(imports)`: `no image for BASALT_SHA — run ./build`. The control names the missing and different packages, exit 1 | 1 | 5, 5b, 6 wait for the build |
+| 2026-12-15 | Which drafter, from the owner's engine logs (`storage/cache/basalt/{d166f687…,d4e8fe9a…,2b6e2668…}/engine.log`): per start, replies of 200 tokens or more, median decode tok/s | DFlash 2, v0.7.0: 476 (1,373 replies), 493 (1,002), 466 (154). MTP, v0.7.1: 537 (851), 493 (1,840), 521 (1,028); v0.7.3: 547 (531), 587 (493), 557 (20). Drafts accepted 67–70 % throughout | 9 starts | engines, KV formats (one MTP session ran `fp16`) and requests differ: no A/B |
+
+## Notes / Deviations
+
+- The gate's words "no `--gpus` flag is passed" (step 5b) were taken to mean no card. On this host they did not: see the plan's
+  Key Facts. Steps 5 and 6 still run with the cards visible; neither opens one.
+
+## Follow-ups
+
+| Follow-up | Why | Lands in |
+|-----------|-----|----------|
+| The 8-bit Qwen4 pack (`Qwen4-35B-A3B-MXFP8.basalt`, 61.9 GB) | KLD 0.0390 against the NVFP4 pack's 0.0711, slower; a 96 GB card holds every expert. 0.8.0 speeds its batches at 16 and 32 requests by 2.1% | the owner's download; a launcher default is a plan |
+| An MTP draft vocabulary of 24,000 tokens | 0.8.0's converter writes it (`8f40811ce`); the published pack still has the old list (`draft head over 106568 tokens` in the owner's log). Upstream gives no speed figure | upstream's next pack, or a plan if wanted |
+| `--kv-pool full` for `./run-qwen4` | holds about 27.8 GiB of KV from the start, so another program on the card cannot take the pool's room; upstream measured no change in speed | the owner's try with `EXTRA_ARGS='--kv-pool full'`; a default is a plan |
+| A/B the two drafters on this card | the numbers here and on the card are from separate runs | Plan 27's follow-up; Plan 05 |
