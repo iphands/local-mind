@@ -119,7 +119,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 28** — Repin Basalt to v0.7.3 and re-fit `patches/0003`: in progress, 1/3 tasks done (T1: pin at `fc721de`,
   `patches/0003` re-fitted (`50d67a10f116`), image `732d034309bb` = `cu1343-sm120-fc721de` built by the owner with both patches,
   gate 1–6 with 5b pass on it). **T2** is part recorded: `./run-qwen4` loads on it in file order with every share complete
-  (2026-12-12); still needed, finished requests and the pasted end of `scripts/loader-test`'s card run. Then T3.
+  (2026-12-12) and served 1,221 requests by 2026-12-15; still needed, the pasted end of `scripts/loader-test`'s card run. Then T3.
 
 ## Plans <!-- hp:plans -->
 
