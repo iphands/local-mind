@@ -19,8 +19,11 @@
 //       row. The assistant-footer line under each message (agent · model · duration · tok/s)
 //       is built-in and not plugin-extensible; prompt.footer.status is the closest hookable row.
 //
+// Off by default: JEV_ENABLE=1 turns every feature on, JEV_DISABLE=1 forces them off even with
+// JEV_ENABLE=1 set. While disabled nothing registers: no hooks, no ask_jev tool, no rpc.
+//
 // Fail-open: any error, timeout or bad answer leaves the call exactly as it was — except F3, which fails
-// to ASK when it cannot judge (JEV_FAIL_MODE=allow restores fail-open; JEV_DISABLE=1 turns everything off).
+// to ASK when it cannot judge (JEV_FAIL_MODE=allow restores fail-open).
 // After one
 // failure every hook call skips that server for COOLDOWN_MS and fails over to the next one. Hooks never throw: a throw from
 // execute.before blocks the tool call, and a rejection from the other hooks is a defect, not a
@@ -35,8 +38,9 @@
 //
 // Env: JEV_URLS (servers, preferred first; default http://cosmo.lan:8711,http://cosmo.lan:8710, the
 //      4060 then the 6000), JEV_MODE (share, the default, or split), JEV_HOOK_URL / JEV_TOOL_URL
-//      (split-mode overrides), JEV_URL (a single server, when JEV_URLS is unset), JEV_DISABLE=1
-//      turns every feature off. See "decision servers" below for what each mode does.
+//      (split-mode overrides), JEV_URL (a single server, when JEV_URLS is unset), JEV_ENABLE=1
+//      turns every feature on (off by default), JEV_DISABLE=1 forces them off. See "decision
+//      servers" below for what each mode does.
 //      JEV_FAIL_MODE=allow: F3 fails open when the decision servers cannot judge (the old behavior);
 //      by default F3 fails to ASK instead. Only F3 — F1/F2 stay fail-open.
 //      JEV_LOG: file every [jev] log line is appended to (default
@@ -68,15 +72,20 @@ const JEV_URLS = (process.env.JEV_URLS ?? process.env.JEV_URL ?? "http://cosmo.l
   .map(norm)
   .filter(Boolean)
 const JEV_MODE: "share" | "split" = process.env.JEV_MODE === "split" ? "split" : "share"
-const DISABLED = process.env.JEV_DISABLE === "1"
+// Off by default: JEV_ENABLE=1 turns jev on; JEV_DISABLE=1 forces it off even when enabled.
+const DISABLED = process.env.JEV_DISABLE === "1" || process.env.JEV_ENABLE !== "1"
+// The reason send() reports while jev is off; failToAsk() recognises it so a disabled jev never
+// turns a permission check into a fail-to-ask prompt.
+const DISABLED_ERROR = "jev disabled"
 // F3 audit mode for the saved-rule skip: today's behavior exactly (the full command is judged and
 // may still escalate — that escalation IS the old F3), plus dry-run:/would skip:/would-delta:
 // log lines. See the saved-rules block in F3.
 const PERM_DRYRUN = process.env.JEV_PERM_DRYRUN === "1"
 // F3 fail-to-ask: when the decision servers cannot produce a judgment (down, timeout, bad answer),
 // escalate to ask instead of silently allowing — a stock permission system prompts for what it does
-// not know. JEV_FAIL_MODE=allow restores the old fail-open. JEV_DISABLE=1 wins over everything (no
-// hooks register), and dry-run stays fail-open to keep its audit baseline pure. See the F3 hook.
+// not know. JEV_FAIL_MODE=allow restores the old fail-open. Disabled (the default; JEV_DISABLE=1 wins
+// over JEV_ENABLE=1) nothing registers at all, and dry-run stays fail-open to keep its audit baseline
+// pure. See the F3 hook.
 const PERM_FAIL_TO_ASK = process.env.JEV_FAIL_MODE !== "allow"
 const TRACE_FILE = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode", "jev-trace")
 
@@ -231,7 +240,7 @@ async function sendQueued(url: string, state: string, questions: Questions, time
 
 async function send(url: string, state: string, questions: Questions, timeoutMs: number, opts: QueryOpts): Promise<Result> {
   const trace: Trace = { request: { state, questions }, server: url, ms: 0 }
-  if (DISABLED) return { answers: null, trace: { ...trace, error: "JEV_DISABLE=1" } }
+  if (DISABLED) return { answers: null, trace: { ...trace, error: DISABLED_ERROR } }
   const sv = server(url)
   const wait = sv.downUntil - Date.now()
   if (wait > 0)
@@ -285,12 +294,12 @@ async function ask(state: string, questions: Questions, timeoutMs = TIMEOUT_MS):
 }
 
 // F3 fail-to-ask predicate: no judgment could be obtained, and this is not an explicit "no gating"
-// (JEV_DISABLE) or a user abort. Every other answers:null — unreachable, cooldown, timeout, HTTP
+// (jev disabled) or a user abort. Every other answers:null — unreachable, cooldown, timeout, HTTP
 // error, malformed answer, no server configured — is a genuine "could not judge" and should ask.
 // Saved-rule coverage is computed before the model call, so a fully covered command never reaches
 // here; this only fires for segments jev could not judge.
 function failToAsk(r: Result): boolean {
-  return PERM_FAIL_TO_ASK && r.answers === null && r.trace.error !== "JEV_DISABLE=1" && r.trace.error !== "aborted"
+  return PERM_FAIL_TO_ASK && r.answers === null && r.trace.error !== DISABLED_ERROR && r.trace.error !== "aborted"
 }
 
 const downUntil = () => Math.max(0, ...[...servers.values()].map((sv) => sv.downUntil))
@@ -1339,7 +1348,11 @@ export default {
   id: "local-mind.jev",
   setup: async (ctx: any) => {
     if (DISABLED) {
-      log("JEV_DISABLE=1, not registering hooks")
+      log(
+        process.env.JEV_DISABLE === "1"
+          ? "JEV_DISABLE=1, not registering hooks"
+          : "jev off by default (JEV_ENABLE=1 turns it on), not registering hooks",
+      )
       return
     }
     log(`decision servers, ${JEV_MODE} mode: hooks -> ${ROUTES.hooks.join(" then ")}; ask_jev -> ` +
@@ -1445,7 +1458,7 @@ export default {
           })
         if (!r.answers) {
           // fail-to-ask: jev could not judge these segments. Prompting is safer than assuming they
-          // are routine — unless dry-run (keep its audit baseline fail-open) or JEV_DISABLE.
+          // are routine — unless dry-run (keep its audit baseline fail-open) or jev is disabled.
           if (failToAsk(r)) {
             const why = r.trace.error ?? "no answer"
             if (PERM_DRYRUN) {

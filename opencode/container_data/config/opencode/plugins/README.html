@@ -190,7 +190,7 @@
 </header>
 
 <h2 id="usage">Usage</h2>
-<p class="sub">jev loads automatically from <code>~/.config/opencode/plugins/</code> and needs no setup. These are the controls.</p>
+<p class="sub">jev loads automatically from <code>~/.config/opencode/plugins/</code>, but stays <strong>off</strong> until <code>JEV_ENABLE=1</code> is set in the <code>opencode serve</code> environment. These are the controls.</p>
 <div class="grid2">
   <div class="panel">
     <h3>Trace view on / off</h3>
@@ -208,7 +208,8 @@ touch opencode/container_data/config/opencode/jev-trace</code></pre>
 JEV_MODE=share        # default: hooks on the first server up, scans on all
 JEV_MODE=split        # hooks on the last server (6000), scans on the first (4060)
 JEV_HOOK_URL=… / JEV_TOOL_URL=…   # override split mode's choice
-JEV_DISABLE=1         # register no hooks and no tool
+JEV_ENABLE=1          # turn jev on (off by default: no hooks, no tool, no rpc)
+JEV_DISABLE=1         # force jev off even with JEV_ENABLE=1
 JEV_TRACE=1           # trace view always on
 JEV_LOG=…             # log file (default ~/.local/share/opencode/log/jev.log); empty turns it off
 JEV_ROUTER=advise     # ask_jev router: advise (default), rg or off
@@ -429,7 +430,8 @@ jev answers are a 4B classifier's guesses: read a file before editing it, quotin
       and not plugin-extensible — this row is the closest hookable surface.</div>
     <div class="callout">The counters live in one map shared by every location's module instance (the server loads the plugin once per project
       directory) through <code>globalThis</code>, so the hooks that count and the RPC handler that reads always see the same numbers,
-      and the counts survive plugin reloads. Bounded at <code>STATS_MAX</code> sessions; <code>JEV_DISABLE=1</code> turns them off.</div>
+      and the counts survive plugin reloads. Bounded at <code>STATS_MAX</code> sessions; jev is off
+      by default, so the counters stay at zero until <code>JEV_ENABLE=1</code>.</div>
   </div>
 </section>
 

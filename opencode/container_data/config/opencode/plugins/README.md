@@ -13,6 +13,9 @@ reviewer, never edits command output, never blocks a tool call, and never loosen
 If the decision server is down, slow or returns nonsense, every hook leaves its call exactly as
 it would have been without the plugin. See [Safety when the server is down](#safety-when-the-server-is-down).
 
+jev is **off by default**: nothing registers until `JEV_ENABLE=1` is set in the OpenCode
+environment (`JEV_DISABLE=1` forces it off even then). See [Configuration](#configuration).
+
 It also adds one tool, `ask_jev` (F4), which lets an agent ask a question about files without
 reading them. A tool is allowed to fail: when jev can't answer, `ask_jev` errors with a readable
 reason, and the agent reads the files the normal way.
@@ -268,7 +271,7 @@ below, stay as they are), and it never turns anything into `deny`.
 
 `opencode.jsonc` ends with a handful of shell rules OpenCode evaluates **natively** — before
 saved approvals and before this plugin's hook — so they hold even when jev is down, scores wrong,
-or is switched off entirely (`JEV_DISABLE=1`):
+or is off entirely (the default: `JEV_ENABLE=1` turns jev on):
 
 | Rules | Effect | Why |
 |---|---|---|
@@ -460,7 +463,7 @@ hookable surface.
 The counters live in one map shared by every location's module instance (the server loads the
 plugin once per project directory) through `globalThis`, so the hooks that count and the RPC
 handler that reads always see the same numbers, and the counts survive plugin reloads. Bounded at
-`STATS_MAX` sessions. `JEV_DISABLE=1` turns the counters off with everything else.
+`STATS_MAX` sessions. jev is off by default, so the counters stay at zero until `JEV_ENABLE=1` turns it on.
 
 ## Trace view (request/response debugging)
 
@@ -622,7 +625,8 @@ of silently allowing.
 | `JEV_MODE` | `share` (default: hooks on the first server that is up, scans on all) or `split` (hooks on the last server, scans on the first) |
 | `JEV_HOOK_URL` / `JEV_TOOL_URL` | Override which server split mode uses for hooks / for `ask_jev` |
 | `JEV_URL` | A single server, used only when `JEV_URLS` is unset |
-| `JEV_DISABLE=1` | Registers no hooks and no `ask_jev` tool; logs `JEV_DISABLE=1, not registering hooks`. Wins over everything, including `JEV_FAIL_MODE` |
+| `JEV_ENABLE=1` | Turns jev on — it is **off by default**. Registers the hooks and the `ask_jev` tool |
+| `JEV_DISABLE=1` | Forces jev off even with `JEV_ENABLE=1`: registers no hooks and no `ask_jev` tool; logs why nothing registers. Wins over everything, including `JEV_FAIL_MODE` |
 | `JEV_FAIL_MODE=allow` | F3 fails open when the decision servers cannot judge (the old behavior); by default F3 fails to *ask* instead. Only F3 — F1/F2 stay fail-open. Choose `allow` for long unattended sessions where prompt fatigue outweighs the safety margin — the config floor holds either way |
 | `JEV_TRACE=1` | Trace view always on (same as the `jev-trace` file existing) |
 | `JEV_LOG` | File every `[jev]` log line is appended to, timestamped, one line per entry (default `$XDG_DATA_HOME/opencode/log/jev.log`, i.e. `~/.local/share/opencode/log/jev.log`, which is `container_data/local/share/opencode/log/jev.log` on the host). Empty turns it off. OpenCode does not keep plugin console output, so this file is the only record of F3 escalations (`escalated to ask: …` — whose tail is the judged delta, not necessarily the whole command), outage prompts (`fail-to-ask (<reason>): …`, `would-fail-to-ask` under dry-run), dropped network hits, and the saved-rule audit lines: `skipped N covered segment(s) …`, `delta: uncovered=… covered=…`, and under `JEV_PERM_DRYRUN=1` `dry-run: …`, `would skip: … -> …`, `would-delta: …`, plus `saved rules unreadable …` / `saved rules readable again`. `delta:` fires for every partially-covered command, not only escalations — a missing `delta:` line means nothing was covered, not that coverage never ran |
