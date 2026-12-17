@@ -9,7 +9,14 @@ Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-12-12):** built on Basalt v0.7.3 (`fc721de`, `iphands/basalt-blackwell:cu1343-sm120-fc721de`,
+**Status (2026-12-16):** built on Basalt v0.8.0 (`bb70ebe`, `iphands/basalt-blackwell:cu1343-sm120-bb70ebe`,
+Plan 29) with patches `0001` (unchanged) and `0003` (its test half re-fitted for this pin); the server's venv is made
+by the build from upstream's `uv.lock`. The model-free gate passes on the image, `server env ok` included.
+`./run-deepseek` (Plan 30) loads DeepSeek-V4.1-Flash on it; that boot's prompts were slowed by Engram reads from NFS. No other
+launcher's boot is recorded on it yet. The v0.7.3 image `cu1343-sm120-fc721de` is the rollback:
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-fc721de ./run-qwen4`.
+
+**Before that (2026-12-12):** built on Basalt v0.7.3 (`fc721de`, `iphands/basalt-blackwell:cu1343-sm120-fc721de`,
 Plan 28) with patches `0001` (unchanged) and `0003` (re-fitted for this pin). The model-free gate passes on the
 image, and **Qwen4-35B-A3B loads on it** (`./run-qwen4`, 2026-12-12: 30.6 GiB from NFS in file order in 30.7 s,
 the n-gram table now part of the same pass, MTP drafting); no finished request had been read when this was
@@ -122,7 +129,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `fc721dec` (v0.7.3, pinned 2026-12-12; before that `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
+`versions.env`: Basalt `bb70ebec` (v0.8.0, pinned 2026-12-15; before that `fc721dec`, v0.7.3, `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
 `111b050d`, v0.6.0, `400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
@@ -130,7 +137,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-fc721de (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-bb70ebe (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -143,7 +150,7 @@ built for the pin carries it: the label `ai.basalt.patches` reads
 `0001-buffered-io-switch.patch:9749aedd8f99`.
 A repin must show the patch still fits: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: …` or
 stops. It stopped at v0.6.0, where upstream rewrote `DirectFile`'s open; the patch was re-fitted
-(Plan 16) and its hash changed with it; at v0.6.2, `fb5945a`, v0.7.0, v0.7.1 and v0.7.3 it fits unchanged (Plans 19, 21, 24, 26 and 28).
+(Plan 16) and its hash changed with it; at v0.6.2, `fb5945a`, v0.7.0, v0.7.1, v0.7.3 and v0.8.0 it fits unchanged (Plans 19, 21, 24, 26, 28 and 29).
 A second one (Plan 23), `0002-held-fence-calls.patch`, was carried by the `fb5945a` image of
 2026-12-04 and retired at v0.7.0 (Plan 24), where upstream fixed the same leak (`d7a3f4e2d`): a code fence
 the model's thinking leaves open no longer sends the answer's tool calls to the client as text. Gate step 2c
@@ -153,12 +160,13 @@ sorted by file and offset, so a pack is read once, front to back, instead of the
 blobs in profile order; `BASALT_LOAD_THREADS=N` (1–64) sets the readers (upstream: 8). Unset, upstream's
 order. Images from 2026-12-07 on carry it. It stopped fitting at v0.7.3: Basalt 0.7.2 gave the loader named
 parts of the start's total and a label for the host reads, both written for upstream's order. It was re-fitted
-(Plan 28) and its hash changed with it: the v0.7.3 image's label reads
-`0001-buffered-io-switch.patch:9749aedd8f99 0003-load-in-file-order.patch:50d67a10f116`. The image builds no tests (`-DBUILD_TESTING=OFF`):
+(Plan 28), and again at v0.8.0 for its test alone, which upstream split in two files (Plan 29). Its hash
+changed both times: the v0.8.0 image's label reads
+`0001-buffered-io-switch.patch:9749aedd8f99 0003-load-in-file-order.patch:564b3165b3dd`. The image builds no tests (`-DBUILD_TESTING=OFF`):
 `scripts/loader-test` builds Basalt's `loader_test` on this host from the pin with every patch applied, as the
 Dockerfile applies them, and runs it on the RTX PRO 6000 (`GPU=none`: the host cases only; `--help`). The configure line passes `-DBASALT_MODELS=all`, required
-from v0.6.0: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
-`tools/`, `data/`, and a `.venv` with upstream's pinned server dependencies) because the binary takes
+from v0.6.0 to v0.7.3: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
+`tools/`, `data/`, and a `.venv` with the versions upstream's `uv.lock` pins, made by the build with uv since v0.8.0) because the binary takes
 the directory above its own `bin/` as its install root and runs the Python server from there.
 
 ## Publish
@@ -169,7 +177,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-fc721de` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-bb70ebe` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a
@@ -194,7 +202,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 | `PARALLEL` | `3`; `1` with `--single` | `--max-running` (1..8), or `--parallel` on an image of v0.6.2 or older: the launchers read which from the image's label. After v0.6.2 the slots share one KV pool and each can reach `MAX_CONTEXT`; up to it each holds its own cache |
 | ~~`SLOT_FULL_CONTEXT`~~ | gone | Basalt 0.6.0 removed `--slot-full-context` and the per-slot split: every slot holds the whole `MAX_CONTEXT`, at N× the KV cache, with no flag. `SLOT_FULL_CONTEXT=0` is refused; `1` is accepted and does nothing |
 | `MAX_CONTEXT` | `362144` | `--max-context` |
-| `KV` | `int8` | `--kv` (`fp16`, `int8`, `q4_0`, `k8v4`) |
+| `KV` | `int8` | `--kv` (`fp16`, `int8`, `nvfp4`, `k8v4`); v0.8.0 dropped `q4_0`, another name for `nvfp4` |
 | `PLE_IO` | `ram` | `--ple-io`: `ram` locks the 28.8 GB PLE n-gram table in RAM at boot (~27 GiB, held for the server's life); `direct` reads 16 random 4 KiB rows per prompt token from the pack |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic`, `cpu`, a GPU number) |
 | `BUFFERED_IO` | `1` | `-e BASALT_BUFFERED_IO=1`: the engine reads files through the page cache (our patch, § *Build*); `0` is upstream's `O_DIRECT`, which no cache on this machine can serve. An image built before the patch ignores it, and the launcher says so |
@@ -291,7 +299,7 @@ Mini's own. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `E
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) whose routed experts the image can decode (NVFP4 or MXFP8 on the pinned one) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, a DeepSeek-V4.1-Flash pack to `./run-deepseek`, an incomplete file with both byte counts |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum; the engine's own default is 8192) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`): 32 KiB a position, 16 KiB with `fp8` |
-| `PARALLEL` | `4` | `--max-running`, or `--parallel`, as for `./run` (1..8; the engine takes up to 64 from v0.6.0). The owner's choice (Plan 20, 2026-12-02); before it, `1`. The slots share one KV pool and each can reach `MAX_CONTEXT`; by the engine's own sizing all four can hold 362,144 tokens at once with every expert on the card — not booted yet. `PARALLEL=1` serves one request at a time; `EXTRA_ARGS=--no-kv-pool` gives each slot a fixed cache |
+| `PARALLEL` | `4` | `--max-running`, or `--parallel`, as for `./run` (1..8; the engine takes up to 64 from v0.6.0). The owner's choice (Plan 20, 2026-12-02); before it, `1`. The slots share one KV pool and each can reach `MAX_CONTEXT`; by the engine's own sizing all four can hold 362,144 tokens at once with every expert on the card — not booted yet. `PARALLEL=1` serves one request at a time; `EXTRA_ARGS='--kv-pool full'` holds every slot's whole context from the start (v0.8.0 removed `--no-kv-pool`) |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 
 The model runs on one card: about 16.3 GiB of weights, so on this one every expert should stay in

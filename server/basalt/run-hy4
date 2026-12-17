@@ -90,7 +90,7 @@ if ! [[ $MAX_CONTEXT =~ ^[1-9][0-9]*$ ]] || (( MAX_CONTEXT < 1024 || MAX_CONTEXT
   die "MAX_CONTEXT must be 1024..1048576 for Hy4-flash, got '$MAX_CONTEXT'."
 fi
 [[ $KV == fp16 || $KV == fp8 ]] || die "KV must be fp16 or fp8 for Hy4-flash, got '$KV'." \
-                                       "  int8, q4_0 and k8v4 are Flash-Next's formats (./run)."
+                                       "  int8, nvfp4 and k8v4 are for ./run's packs."
 [[ $PLE_IO == ram || $PLE_IO == direct ]] || die "PLE_IO must be ram or direct, got '$PLE_IO'."
 [[ $PARALLEL =~ ^[1-8]$ ]] || die "PARALLEL must be 1..8, got '$PARALLEL'."
 # Basalt 0.6.0 removed --slot-full-context and the per-slot split it switched off: every slot now gets

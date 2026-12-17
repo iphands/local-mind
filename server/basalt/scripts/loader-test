@@ -8,7 +8,8 @@
 # Why: the image is built with -DBUILD_TESTING=OFF, so no test ships in it. This builds the one target,
 # loader_test (tests/core/loader_test.cpp, which patches/0003 extends; Plan 25), on this host, from an
 # export of vendor/basalt at BASALT_SHA with every patches/*.patch applied the way the Dockerfile
-# applies them (name order, patch -p1 --fuzz=0). vendor/basalt is read, never written.
+# applies them (name order, patch -p1 --fuzz=0). vendor/basalt is read, never written. The server's
+# Python environment is left out (BASALT_PYTHON_ENV=OFF): it is not this test's, and making it downloads uv.
 #
 # Knobs (env)   default
 #   GPU         0          CUDA_VISIBLE_DEVICES for the run, by PCI bus order (nvidia-smi's): 0 is the RTX PRO
@@ -70,6 +71,7 @@ echo "== patches: $n applied"
 export PATH=$CUDA_HOME/bin:$PATH
 echo "== build:  loader_test ($JOBS jobs; log $T/build.log)"
 if ! { cmake -S "$T/src" -B "$T/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DBASALT_MODELS=qwen4exp \
+       -DBASALT_PYTHON_ENV=OFF \
        && cmake --build "$T/build" --target loader_test --parallel "$JOBS"; } > "$T/build.log" 2>&1; then
   tail -20 "$T/build.log" >&2
   KEEP=1; trap 'echo "== kept:  $T (the build failed)"' EXIT

@@ -12,8 +12,9 @@ first now asks each task whether it is a card's read, which is the same thing in
 order: the bar reads a card until the cards' share is placed, then the part of the furthest
 host read taken (upstream's host label, from 0.7.2), and the stages list the host parts as the
 plan queued them.
-Fits jesdga95/basalt at fc721dec (v0.7.3); ./build checks the fit before building. Re-fitted
-from the bf55f01d (v0.7.0) form at Plan 28: 0.7.2 gave the loader named parts and a host label.
+Fits jesdga95/basalt at bb70ebec (v0.8.0); ./build checks the fit before building. Re-fitted
+from the bf55f01d (v0.7.0) form at Plan 28: 0.7.2 gave the loader named parts and a host label;
+at Plan 29 for the test alone: 0.8.0 split loader_test.cpp, its card cases are in their own file.
 
 diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
 --- a/src/core/loader.cpp
@@ -123,7 +124,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
      const int n_workers = (int) std::min<size_t>((size_t) m.threads, std::max(rounds[0].size(), rounds[1].size()));
      if (!m.staging(n_workers, round_up(piece), out_piece > 0 ? round_up(out_piece) + kAlign : 0, any_dev, err)) return false;
  
-@@ -592,7 +663,7 @@
+@@ -596,7 +667,7 @@
      std::atomic<size_t> device_left{device_tasks};
      // the bar's label once the cards have their share: the part of the furthest host read taken
      std::mutex card_mu;
@@ -132,7 +133,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
      size_t host_labelled = 0;   // under card_mu
      auto host_label = [&](size_t ti) {
          std::lock_guard<std::mutex> lk(card_mu);
-@@ -609,10 +680,12 @@
+@@ -613,10 +684,12 @@
      };
      // the bar's label in the device sweep: the first card in that order whose share is not yet placed
      std::vector<std::pair<int, size_t>> card_left;   // (card, its tasks not yet placed), in the sweep's order
@@ -149,7 +150,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
      }
      auto card_label = [&]() {   // under card_mu
          for (const auto& [d, left] : card_left)
-@@ -636,8 +709,8 @@
+@@ -640,8 +713,8 @@
      {
          std::vector<std::string> stages;
          for (const auto& [d, left] : card_left) stages.push_back(LoadProgress::cuda(d));
@@ -160,7 +161,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
              if (std::find(stages.begin(), stages.end(), part) == stages.end()) stages.push_back(part);
          }
          LoadProgress::stages(stages);
-@@ -663,7 +736,7 @@
+@@ -667,7 +740,7 @@
          }
      };
      auto take = [&](int wi, const std::vector<Task>& tasks, std::atomic<size_t>& next) -> size_t {
@@ -169,7 +170,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
          if (n_workers >= 2 * kRamFirst && wi >= n_workers - kRamFirst && next.load() < device_tasks)
              if (const size_t i = take_ram(true); i < tasks.size()) return i;
          if (const size_t i = next.fetch_add(1); i < device_tasks) return i;
-@@ -710,7 +783,11 @@
+@@ -714,7 +787,11 @@
              if (ti >= tasks.size() || failed.load()) break;
              const Task& t = tasks[ti];
              const LoadItem& it = items[t.item];
@@ -182,7 +183,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
              const uint64_t out_off = conv_out_bytes(it.conv, t.off);
              const uint64_t out_len = conv_out_bytes(it.conv, t.len);
              const uint64_t pos = it.off + t.off;
-@@ -762,7 +839,7 @@
+@@ -766,7 +843,7 @@
              }
              LoadProgress::placed(scaled(it.count, t.off + t.len, it.bytes) - scaled(it.count, t.off, it.bytes),
                                   share_of[t.item]);
@@ -194,8 +195,8 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
 diff -u -r a/tests/core/loader_test.cpp b/tests/core/loader_test.cpp
 --- a/tests/core/loader_test.cpp
 +++ b/tests/core/loader_test.cpp
-@@ -1051,6 +1051,121 @@
-     std::filesystem::remove(path, ec);
+@@ -609,6 +609,121 @@
+     basalt::platform::close_fd(fd);
  }
  
 +// Local patch (patches/0003): BASALT_LOAD_ORDER=file and BASALT_LOAD_THREADS.  The same plan in file order lands the
@@ -313,10 +314,10 @@ diff -u -r a/tests/core/loader_test.cpp b/tests/core/loader_test.cpp
 +    set_env("BASALT_LOAD_THREADS", nullptr);
 +}
 +
- }  // namespace
+ }  // namespace loader_test
  
- int main() {
-@@ -1072,6 +1187,7 @@
+ using namespace loader_test;
+@@ -633,6 +748,7 @@
      descriptor(f);
      device(f);
      pinned_fallback(f);

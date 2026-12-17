@@ -17,7 +17,8 @@
 #   KV               fp16                                       --kv   (fp16 | fp8); 32 KiB a position, 16 KiB with fp8
 #   PARALLEL         4                                          --max-running (1..8; --parallel on an image of v0.6.2
 #                    or older; owner's choice, Plan 20). The slots share one KV pool and each can reach MAX_CONTEXT
-#                    (EXTRA_ARGS=--no-kv-pool: a fixed cache per slot). 1 = one request at a time, as before Plan 20.
+#                    (EXTRA_ARGS='--kv-pool full' holds every slot's whole context from the start; Basalt 0.8.0
+#                    removed --no-kv-pool). 1 = one request at a time, as before Plan 20.
 #                    --slot-full-context and SLOT_FULL_CONTEXT went with Basalt 0.6.0 (SLOT_FULL_CONTEXT=0 is refused)
 #   VISION           dynamic                                    --vision   (off | dynamic); no video
 #   BUFFERED_IO      1                                          -e BASALT_BUFFERED_IO: 1 = the engine reads files through the
@@ -86,7 +87,7 @@ if ! [[ $MAX_CONTEXT =~ ^[1-9][0-9]*$ ]] || (( MAX_CONTEXT < 1024 || MAX_CONTEXT
   die "MAX_CONTEXT must be 1024..1048576 for Inkling 2 Mini, got '$MAX_CONTEXT'."
 fi
 [[ $KV == fp16 || $KV == fp8 ]] || die "KV must be fp16 or fp8 for Inkling 2 Mini, got '$KV'." \
-                                       "  int8, q4_0 and k8v4 are Flash-Next's formats (./run)."
+                                       "  int8, nvfp4 and k8v4 are for ./run's packs."
 [[ $PARALLEL =~ ^[1-8]$ ]] || die "PARALLEL must be 1..8, got '$PARALLEL'."
 # Basalt 0.6.0 removed --slot-full-context and the per-slot split it switched off: every slot now gets
 # the whole MAX_CONTEXT. SLOT_FULL_CONTEXT=1 asked for exactly that and is accepted; anything else

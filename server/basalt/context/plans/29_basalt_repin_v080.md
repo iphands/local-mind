@@ -249,7 +249,7 @@ that reason at close.
 ## Verification Checklist
 
 - [ ] T1: step 2c prints `parser ok` on `v0.8.0` and `v0.7.3` and fails on `fb5945a`; steps 5b and 6 pass on the v0.7.3 image and 5b's controls fail
-- [ ] T2: the image's `ai.basalt.ref` label is `bb70ebecd4fa0a0413aceaa42922f36b3fe810b7` and `ai.basalt.patches` names `0001` and `0003-load-in-file-order.patch:564b3165b3dd`; gate 1–6 with 5b pass on it, with `server env ok`; the controls of 5 and 5b fail
+- [x] T2: the image's `ai.basalt.ref` label is `bb70ebecd4fa0a0413aceaa42922f36b3fe810b7` and `ai.basalt.patches` names `0001` and `0003-load-in-file-order.patch:564b3165b3dd`; gate 1–6 with 5b pass on it, with `server env ok`; the controls of 5 and 5b fail
 - [ ] T3: `scripts/loader-test` on the card prints `loader_test: ok` with no `no CUDA device` line
 - [ ] T3: a launcher on that image (`--version` `v0.8.0`) loads its pack with every share complete and serves requests `end=stop`; the other launchers are recorded or `skipped` with the reason
 - [ ] T4: each harvested fact is in the file the tracker names, re-read after writing

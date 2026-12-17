@@ -13,7 +13,7 @@
 #                    each holds its own, at N× the KV cache. --slot-full-context and the SLOT_FULL_CONTEXT knob are
 #                    gone (SLOT_FULL_CONTEXT=0, the old per-slot split, is refused)
 #   MAX_CONTEXT      362144                                     --max-context
-#   KV               int8                                       --kv   (fp16 | int8 | q4_0 | k8v4)
+#   KV               int8                                       --kv   (fp16 | int8 | nvfp4 | k8v4)
 #   PLE_IO           ram                                        --ple-io (ram | direct): the 28.8 GB PLE n-gram
 #                    table, 16 hashed 4 KiB rows per prompt token. ram locks it in RAM at boot (~27 GiB,
 #                    one sequential read); direct reads it per token, which NFS (~2.9k IOPS) cannot keep up with

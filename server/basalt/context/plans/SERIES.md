@@ -120,8 +120,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   `patches/0003` re-fitted (`50d67a10f116`), image `732d034309bb` = `cu1343-sm120-fc721de` built by the owner with both patches,
   gate 1–6 with 5b pass on it). **T2** is part recorded: `./run-qwen4` loads on it in file order with every share complete
   (2026-12-12) and served 1,221 requests by 2026-12-15; still needed, the pasted end of `scripts/loader-test`'s card run. Then T3.
-- **Plan 29** — Repin Basalt to v0.8.0: in progress, 1/4 tasks done (T1: gate steps 2c, 5b and 6 work on both engines). The agent's half of T2 (pin `bb70ebe`, the Dockerfile's venv from
-  `uv.lock`, `patches/0003` re-fitted) is in the working tree, uncommitted, and **blocked on the owner's `./build`**. Then T3, the boots.
+- **Plan 29** — Repin Basalt to v0.8.0: in progress, 2/4 tasks done (T1: gate steps 2c, 5b and 6 work on both engines; T2: pin `bb70ebe`,
+  the Dockerfile's venv from `uv.lock`, `patches/0003` re-fitted; the owner's image `cu1343-sm120-bb70ebe` built 2026-12-16, gate 1–6 with 5b
+  pass on it, `server env ok`). Next **T3**, **the owner's**: `scripts/loader-test` on the card, and boots on the new image.
 - **Plan 30** — DeepSeek-V4.1-Flash launcher `./run-deepseek`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4,
   5, 5b, README; T2: `./run`, `./run-hy4`, `./run-ink` point a `deepseek41` pack at it; gate 1–6 pass on the `bb70ebe` image).
   Next **T3**, **the owner's** boot of `./run-deepseek` with a reply and a 10k+ token prompt. Then T4.
