@@ -122,9 +122,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   (2026-12-12) and served 1,221 requests by 2026-12-15; still needed, the pasted end of `scripts/loader-test`'s card run. Then T3.
 - **Plan 29** — Repin Basalt to v0.8.0: in progress, 1/4 tasks done (T1: gate steps 2c, 5b and 6 work on both engines). The agent's half of T2 (pin `bb70ebe`, the Dockerfile's venv from
   `uv.lock`, `patches/0003` re-fitted) is in the working tree, uncommitted, and **blocked on the owner's `./build`**. Then T3, the boots.
-- **Plan 30** — DeepSeek-V4.1-Flash launcher `./run-deepseek`: in progress, 1/4 tasks done (T1: the launcher, gate steps 1b, 2, 4,
-  5, 5b, README; gate 1–6 pass on the `bb70ebe` image). Next **T2** (agent): `./run`, `./run-hy4`, `./run-ink` point a `deepseek41`
-  pack at it. **T3** is the owner's boot.
+- **Plan 30** — DeepSeek-V4.1-Flash launcher `./run-deepseek`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4,
+  5, 5b, README; T2: `./run`, `./run-hy4`, `./run-ink` point a `deepseek41` pack at it; gate 1–6 pass on the `bb70ebe` image).
+  Next **T3**, **the owner's** boot of `./run-deepseek` with a reply and a 10k+ token prompt. Then T4.
 
 ## Plans <!-- hp:plans -->
 

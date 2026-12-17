@@ -128,6 +128,8 @@ case $arch in
                 "  serve it with ./run instead." ;;
   hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack (architecture $arch)." \
                             "  serve it with ./run-hy4 instead." ;;
+  deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
+                  "  serve it with ./run-deepseek instead." ;;
   *) die "$PACK is not an Inkling 2 Mini pack (architecture '${arch:-unreadable}', want inkling2)." \
          "  ./run-ink passes Inkling 2 Mini's flags only." ;;
 esac

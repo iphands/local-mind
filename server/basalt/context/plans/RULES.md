@@ -628,6 +628,13 @@ k=$(API_KEY=k3y DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1); [[ $
 dr=$(DRY_RUN=1 ./run-deepseek 2>&1)     # its default: the real pack, on NFS
 need deepseek-default "$dr" '--max-context 400000' '--kv fp8 --ple-io direct' "$sf 4" '--vision dynamic' \
      'serve /models/DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt' 'ple-io=direct and the pack is on nfs' '(DRY_RUN) nothing started'
+dsp=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$dr")
+for l in './run' './run-hy4' './run-ink'; do     # and the other three send a DeepSeek pack to ./run-deepseek (Plan 30 T2)
+  for p in "$ikd/Fake-DeepSeek.basalt" "${dsp:-/nonexistent/no-default-deepseek-pack}"; do
+    x=$(DRY_RUN=1 "$l" "$p" 2>&1) && echo "FAIL(dry:deepseek-pointer) $l took a DeepSeek pack"
+    [[ $x == *'./run-deepseek instead'* ]] || echo "FAIL(dry:deepseek-pointer) $l does not name ./run-deepseek for $p"
+  done
+done
 rm -rf "$ikd"
 # ./run-qwen4: ./run with Qwen4's pack, context and sampling defaults (Plan 21) and, from 2026-12-04, the owner's
 # six slots and effort xhigh, and from Plan 27 (2026-12-07) the MTP drafter; the caller's EXTRA_ARGS come last, and

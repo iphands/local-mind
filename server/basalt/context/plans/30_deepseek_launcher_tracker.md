@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 25% complete (1/4 tasks)
+- Status: 50% complete (2/4 tasks)
 - Start date: 2026-12-16
 - Plan: `context/plans/30_deepseek_launcher.md`
 - Evidence: this tracker's Evidence table; gate run by the agent on this host (docker reachable), on the tree
@@ -14,8 +14,8 @@
 2. Environment: docker as yourself; `shellcheck` (at `/usr/local/bin` on 2026-12-16, not `~/.local/bin`); `python3`
    with `jinja2`; `/mnt/noir` mounted. The gate blocks write to `/tmp/opencode/`, which did not exist on 2026-12-16:
    run them with that path pointed at a scratch directory.
-3. Ordering: T2 next (agent). Plan 29's edits to `run`, `run-hy4`, `run-ink`, `README.md` are uncommitted in the
-   same tree: stage only this plan's hunks. T3 is the owner's; T4 after it.
+3. Ordering: T3 next, **the owner's** boot (plan § T3). Plan 29's edits to `run`, `run-hy4`, `run-ink`, `README.md` are
+   uncommitted in the same tree: stage only this plan's hunks. T4 after T3.
 4. Commit per task as `[basalt][P30][T<n>][<topic>] <summary>`, with **this tracker's row in the same commit**.
 
 ## Progress
@@ -23,7 +23,7 @@
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
 | 1 | T1: `./run-deepseek`, gate checks, README | `run-deepseek`, `RULES.md`, `README.md` | done | Gate 1–6 with 2c and 5b all run and pass (Evidence, 2026-12-16); both negative controls fire. README: this task's hunks only, staged from a diff against HEAD |
-| 2 | T2: other launchers point at `./run-deepseek` | `run`, `run-hy4`, `run-ink` | pending | |
+| 2 | T2: other launchers point at `./run-deepseek` | `run`, `run-hy4`, `run-ink` | done | `deepseek41` arm in each; gate step 4 checks all three on the synthetic and the real pack; README's three refusal lines. Gate 1–6 with 2c and 5b pass (Evidence). Hunks staged from a diff against HEAD; Plan 29's left in the tree |
 | 3 | T3: the owner's boot | tracker | pending | owner |
 | 4 | T4: harvest and close | `context/`, SERIES | pending | |
 
@@ -39,6 +39,9 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-16 | Gate 2, 2b, 2c, 3 | `shellcheck ok (product)`, `shellcheck ok (audit)`; `parser ok (HEAD, 2 patches: pinned call, patched call, fence tests OK)`; `preflight ok` | 1 | shellcheck 0.11.0 at `/usr/local/bin` |
 | 2026-12-16 | Gate 4 | `dry-run ok (image: iphands/basalt-blackwell:cu1343-sm120)`, no `FAIL`; `storage/` existed before | 1 | negative control, `PLE_IO=ram` exported: `FAIL(dry:deepseek) missing: --kv fp8 --ple-io direct`, `FAIL(dry:deepseek-default)` ×2 |
 | 2026-12-16 | Gate 5, 5b, 6 | `flags ok (4 engine, 15 server: 150 engine flags known)`; six `pack flags ok` lines, the new one `./run-deepseek: the model of the pack takes --max-context 400000 --kv fp8 --ple-io direct --max-running 4; no card, no plan`; `imports ok (86 serve modules)`, `server env ok (the versions uv.lock pins)` | 1 | negative control, `EXTRA_ARGS='--kv int8'` over 5b: `FAIL(pack-flags) ./run-deepseek: --kv int8: invalid value; accepted: fp8 (default), fp16` |
+
+| 2026-12-16 | The Pre-Identified commands, after T2: `DRY_RUN=1 ./<l> <the DeepSeek pack>` for `run`, `run-hy4`, `run-ink`, `run-qwen4` | each `rc=1`, last line `##   serve it with ./run-deepseek instead.` | 1 | before T2: `./run` printed a docker command with `--kv int8 --ple-io ram` (plan § Pre-Identified) |
+| 2026-12-16 | Gate 0–6 with 2c and 5b after T2 | `PRODUCT_B=10`, `env ok`, both `shellcheck ok`, `parser ok (HEAD, 2 patches: …)`, `preflight ok`, `dry-run ok (image: iphands/basalt-blackwell:cu1343-sm120)` (no `FAIL(dry:deepseek-pointer)`), `flags ok (4 engine, 15 server: …)`, six `pack flags ok`, `imports ok (86 serve modules)`, `server env ok` | 1 | no separate negative control for the pointer loop: the pre-T2 output above is the case it would catch |
 
 ## Notes / Deviations
 
