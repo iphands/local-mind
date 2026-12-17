@@ -241,11 +241,11 @@ if the line is ever used as a *threshold*, it needs a guard first. **A paste wit
 not a step failure**: it is an incomplete evidence file, and the remedy is to re-paste, not to mark the gate
 red. Do not infer redness from the absence of a `FAIL` that was never written.
 **Expected counts — two sets, split on 2026-11-05 at Plan 02 T3** (decision recorded below):
-**`9 b` product** (`lib/common.sh` from Plan 01 T1, `build` T2, `run` T3, `publish` — added
+**`10 b` product** (`lib/common.sh` from Plan 01 T1, `build` T2, `run` T3, `publish` — added
 2026-11-05 outside a plan, the owner's image publisher — from Plan 11 on 2026-11-20, `run-hy4`
 (T1, `4 b` → `5 b`) and `preload` (T5, → `6 b`), and from Plan 14 on 2026-11-21, `run-ink` (T1,
 → `7 b`), and from Plan 21 on 2026-12-04, `run-qwen4` (T5, → `8 b`), and from Plan 25 on 2026-12-07,
-`scripts/loader-test` (T4, → `9 b`); no `.py`, no `.json`) and
+`scripts/loader-test` (T4, → `9 b`), and from Plan 30 on 2026-12-16, `run-deepseek` (T1, → `10 b`); no `.py`, no `.json`) and
 **`5 b` audit helpers** (`context/audit/scripts/ledger-grid.sh`, `t2-census.sh`,
 `t3-model-file-poc.sh`, `t3-census.sh`, `t3-inputs.sh`). Bump these when a file is added or removed on
 purpose — a count that silently drops is the failure this step exists for. *(Moved `3 b` → `5 b` on
@@ -338,7 +338,7 @@ echo "PRODUCT_B=$PRODUCT_B AUDIT_B=$AUDIT_B TOTAL_B=$((PRODUCT_B+AUDIT_B))"
 # context/audit/ the paths are `scripts/t2-census.sh`, from the project root `context/audit/scripts/…`.
 # No count can detect that; only naming the files can. This is a locally-owned sentinel — do not DRY
 # it into a pointer at the expected-count line, because a sentinel replaced by a citation cannot fail.
-for f in run run-hy4 run-ink run-qwen4 preload build lib/common.sh scripts/loader-test; do
+for f in run run-hy4 run-ink run-qwen4 run-deepseek preload build lib/common.sh scripts/loader-test; do
   awk -F'\t' -v w="$f" '$2==w{g=1} END{exit !g}' "$TSV" || echo "FAIL(1b) missing product bash: $f"
 done
 # enumeration: the printed sets are the sets the two numbers count, per Rule A.4 "look at it"
@@ -373,7 +373,7 @@ linted *before* `git add` — see the decision note above. (An earlier draft of 
 sentence contradicted the decision note two pages back. Corrected 2026-11-05.)
 
 ```bash
-# 2 — product bash set: run, run-hy4, run-ink, run-qwen4, preload, build, publish, lib/common.sh, scripts/loader-test (audit generators go to 2b)
+# 2 — product bash set: run, run-hy4, run-ink, run-qwen4, run-deepseek, preload, build, publish, lib/common.sh, scripts/loader-test (audit generators go to 2b)
 git ls-files -z . | while IFS= read -r -d '' f; do
   case "$f" in context/audit/scripts/*) continue ;; esac
   case "$(head -n1 "$f" 2>/dev/null)" in
@@ -477,9 +477,9 @@ network is **fail**, not skip.
 PREFLIGHT_ONLY=1 ./build 2>&1 | tail -1    # → preflight ok
 ```
 
-**4. `./run`, `./run-hy4` and `./run-ink` dry runs** (Plan 01 T3; `./run-hy4` from Plan 11 T1,
-2026-11-20; `./run-ink` from Plan 14 T1, 2026-11-21). All three default packs
-must be readable (`/mnt/noir` mounted for `./run`'s and `./run-ink`'s; `./run-hy4`'s and `./preload`'s is
+**4. `./run`, `./run-hy4`, `./run-ink` and `./run-deepseek` dry runs** (Plan 01 T3; `./run-hy4` from Plan 11 T1,
+2026-11-20; `./run-ink` from Plan 14 T1, 2026-11-21; `./run-deepseek` from Plan 30 T1, 2026-12-16). Every default pack
+must be readable (`/mnt/noir` mounted for `./run`'s, `./run-ink`'s and `./run-deepseek`'s; `./run-hy4`'s and `./preload`'s is
 `models.local/Hy4-flash-NVFP4.basalt` from Plan 25 T1, 2026-12-07): each launcher reads its pack's header and
 architecture. `./run-ink` is also checked on two packs this step writes and removes — a whole
 `inkling2` one, and one whose header claims more bytes than the file holds, which no real file can
@@ -603,6 +603,31 @@ for l in './run' './run-hy4'; do        # and the other two send an Inkling pack
     [[ $x == *'./run-ink instead'* ]] || echo "FAIL(dry:ink-pointer) $l does not name ./run-ink for $p"
   done
 done
+# ./run-deepseek (Plan 30): DeepSeek-V4.1-Flash's flags, none of the others', only a deepseek41 pack, and only a whole one
+mkpack "$ikd/Fake-DeepSeek.basalt" deepseek41 0; mkpack "$ikd/Cut-DeepSeek.basalt" deepseek41 1048576
+ds=$(DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1)
+need deepseek "$ds" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
+     '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 400000' '--kv fp8 --ple-io direct' \
+     "$sf 4" '--vision dynamic' 'serve /models/Fake-DeepSeek.basalt' '(DRY_RUN) nothing started'
+[[ $ds == *'4 slots × up to 400000 (one KV pool)'* ]] || echo 'FAIL(dry:deepseek) the mode line does not say 4 slots'
+x=$(PARALLEL=1 DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1)
+[[ $x == *"$sf 1 "* && $x == *'1 slot × 400000'* ]] || echo 'FAIL(dry:deepseek-parallel) PARALLEL=1 is not one slot'
+PARALLEL=65 DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-parallel) took PARALLEL=65'
+x=$(PLE_IO=ram DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1)
+[[ $x == *'--ple-io ram '* && $x == *'ple-io=ram'* ]] || echo 'FAIL(dry:deepseek-ple) PLE_IO=ram is not passed'
+PLE_IO=disk DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-ple) took PLE_IO=disk'
+KV=int8 DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-kv) took KV=int8'
+MAX_CONTEXT=1048577 DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-ctx) took MAX_CONTEXT=1048577'
+c=$(DRY_RUN=1 ./run-deepseek "$ikd/Cut-DeepSeek.basalt" 2>&1) && echo 'FAIL(dry:deepseek-cut) took a pack shorter than its header says'
+[[ $c == *incomplete* ]] || echo 'FAIL(dry:deepseek-cut) does not say incomplete'
+for pair in "$fn|./run instead" "$h4|./run-hy4 instead" "$ikd/Fake-Inkling.basalt|./run-ink instead"; do
+  x=$(DRY_RUN=1 ./run-deepseek "${pair%%|*}" 2>&1) && echo "FAIL(dry:deepseek-arch) took ${pair%%|*}"
+  [[ $x == *"${pair#*|}"* ]] || echo "FAIL(dry:deepseek-arch) no '${pair#*|}' pointer for ${pair%%|*}"
+done
+k=$(API_KEY=k3y DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:deepseek-api-key) printed'
+dr=$(DRY_RUN=1 ./run-deepseek 2>&1)     # its default: the real pack, on NFS
+need deepseek-default "$dr" '--max-context 400000' '--kv fp8 --ple-io direct' "$sf 4" '--vision dynamic' \
+     'serve /models/DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt' 'ple-io=direct and the pack is on nfs' '(DRY_RUN) nothing started'
 rm -rf "$ikd"
 # ./run-qwen4: ./run with Qwen4's pack, context and sampling defaults (Plan 21) and, from 2026-12-04, the owner's
 # six slots and effort xhigh, and from Plan 27 (2026-12-07) the MTP drafter; the caller's EXTRA_ARGS come last, and
@@ -630,7 +655,7 @@ done
 need preload-direct "$(BUFFERED_IO=0 DRY_RUN=1 ./preload 2>&1)" 'iflag=direct,skip_bytes,count_bytes'
 # LOAD_ORDER and LOAD_THREADS (Plan 25, patches/0003): every launcher reads in file order by default with the
 # engine's own readers; plan is upstream's order; both reach the engine; a bad value is refused
-for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4'; do
+for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4' './run-deepseek'; do
   read -r -a cmd <<<"$l"; o=$(DRY_RUN=1 "${cmd[@]}" 2>&1)
   [[ $o == *'-e BASALT_LOAD_ORDER=file '* && $o != *BASALT_LOAD_THREADS* && $o == *', load=file'* ]] || echo "FAIL(dry:load) $l: not file order by default"
   o=$(LOAD_ORDER=plan LOAD_THREADS=4 DRY_RUN=1 "${cmd[@]}" 2>&1)
@@ -642,7 +667,7 @@ echo "dry-run ok (image: $IMAGE_OVERRIDE)"; unset IMAGE_OVERRIDE
 ```
 
 **5. Flags vs the built image** (Plan 01 T5). Every `--flag` the dry runs (`./run`, `./run --single`,
-`./run-hy4`, `./run-ink`) pass to `serve` must
+`./run-hy4`, `./run-ink`, `./run-qwen4`, `./run-deepseek`) pass to `serve` must
 be one the built image accepts, decided by the image's own server code — the check Basalt makes at
 startup: a server option from `serve.config.build_parser()`, or an engine flag found in
 `bin/basalt` by `serve.config.engine_flags_of` (the server stops at start on any other name). No
@@ -652,7 +677,7 @@ Negative control (run it when this step changes): `EXTRA_ARGS=--no-such-flag` �
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin')
 if [[ -z $img ]]; then echo 'FAIL(flags) no image for BASALT_SHA — run ./build'; else
-mapfile -t flags < <({ DRY_RUN=1 ./run; DRY_RUN=1 ./run --single; DRY_RUN=1 ./run-hy4; DRY_RUN=1 ./run-ink; DRY_RUN=1 ./run-qwen4; } 2>/dev/null \
+mapfile -t flags < <({ DRY_RUN=1 ./run; DRY_RUN=1 ./run --single; DRY_RUN=1 ./run-hy4; DRY_RUN=1 ./run-ink; DRY_RUN=1 ./run-qwen4; DRY_RUN=1 ./run-deepseek; } 2>/dev/null \
   | grep -o ' serve /models/.*' | tr ' ' '\n' | grep -E '^--[a-z]' | sort -u)
 docker run --rm --network none -w /opt/basalt --entrypoint /opt/basalt/.venv/bin/python "$img" -c '
 import sys
@@ -677,8 +702,8 @@ that pack** and loads nothing. `--network none`; the pack's directory is mounted
 default runtime on this host is `nvidia` and the image says `all`, so until then the container saw both cards). From
 v0.8.0 `--gpu-plan` also plans the start's memory on the card and ends with `gpu 0: CUDA sees 0 of the 1 GPUs chosen`
 where there is none. The engine parses the flags, values included, before it looks for a card, so that one message,
-word for word, is a pass; any other is a `FAIL`. Pass: one `pack flags ok (…)` line per launcher mode — five: `./run-ink`
-from Plan 14 T3, `./run-qwen4` from Plan 21 T5 — and no `FAIL`.
+word for word, is a pass; any other is a `FAIL`. Pass: one `pack flags ok (…)` line per launcher mode — six: `./run-ink`
+from Plan 14 T3, `./run-qwen4` from Plan 21 T5, `./run-deepseek` from Plan 30 T1 — and no `FAIL`.
 No image for `BASALT_SHA` is **fail**. Negative controls (run them when this step or a launcher's
 flags change): `EXTRA_ARGS='--ple-io ram'` → `FAIL(pack-flags) ./run-ink: unknown argument: --ple-io`
 while the other three lines stay ok (through v0.5.7 `./run-hy4` failed the same way; from v0.6.0
@@ -691,7 +716,7 @@ four (step 5 passes it: two messages in the v0.6.0 binary still spell it).
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin')
 if [[ -z $img ]]; then echo 'FAIL(pack-flags) no image for BASALT_SHA — run ./build'; else
-for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4'; do
+for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4' './run-deepseek'; do
   read -r -a cmd <<<"$l"
   out=$(DRY_RUN=1 "${cmd[@]}" 2>/dev/null)
   pack=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$out")

@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `30`.** <!-- hp:next-free -->
+**Next free plan number: `31`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -122,6 +122,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   (2026-12-12) and served 1,221 requests by 2026-12-15; still needed, the pasted end of `scripts/loader-test`'s card run. Then T3.
 - **Plan 29** — Repin Basalt to v0.8.0: in progress, 1/4 tasks done (T1: gate steps 2c, 5b and 6 work on both engines). The agent's half of T2 (pin `bb70ebe`, the Dockerfile's venv from
   `uv.lock`, `patches/0003` re-fitted) is in the working tree, uncommitted, and **blocked on the owner's `./build`**. Then T3, the boots.
+- **Plan 30** — DeepSeek-V4.1-Flash launcher `./run-deepseek`: in progress, 1/4 tasks done (T1: the launcher, gate steps 1b, 2, 4,
+  5, 5b, README; gate 1–6 pass on the `bb70ebe` image). Next **T2** (agent): `./run`, `./run-hy4`, `./run-ink` point a `deepseek41`
+  pack at it. **T3** is the owner's boot.
 
 ## Plans <!-- hp:plans -->
 
@@ -158,6 +161,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 27 | Qwen4-35B-A3B drafts with its MTP layer by default: `DRAFTER=mtp` in `./run-qwen4` | 26 (T1's image), 24 (T1) | in-progress | Owner request after the pack gained Qwen's MTP weights of 2026-12-07; the card's numbers favour MTP on conversation and prose. `DRAFTER=dflash2` is the way back. One owner boot. |
 | 28 | Repin Basalt to v0.7.3 (`fc721de`), re-fit `patches/0003`, and rebuild the image | 26 (T1), 12 (T1), 25 (T2, T4) | in-progress | `7f065b4` → `fc721de`, 653 commits and two releases on. No flag removed; `--max-running` now defaults to 1 (the launchers pass it). 0.7.2's loader labels broke `0003`: re-fitted. Owner builds and boots. |
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
+| 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -182,6 +186,7 @@ completed/01_flashnext_container ──(recipe, ./build, ./run; feeds 05, 06, 07
 24_basalt_repin_v070 ──(the pin at T1)── 26_basalt_repin_v071 ──(patches/0001 and 0003 must fit)── 12_buffered_io_patch, 25_load_in_file_order
 26_basalt_repin_v071 ──(the pin at T1)── 28_basalt_repin_v073 ──(patches/0001 must fit; re-fits patches/0003, uses scripts/loader-test)── 12_buffered_io_patch, 25_load_in_file_order
 28_basalt_repin_v073 ──(the pin at T1)── 29_basalt_repin_v080 ──(patches/0001 must fit; re-fits patches/0003, edits scripts/loader-test)── 12_buffered_io_patch, 25_load_in_file_order
+29_basalt_repin_v080 ──(the bb70ebe image)── 30_deepseek_launcher ──(shaped after; edits run, run-hy4, run-ink)── 14_inkling_launcher
 26_basalt_repin_v071 ──(the v0.7.1 image)── 27_qwen4_mtp_drafter ──(edits run-qwen4 and its gate checks)── 21_basalt_repin_main_qwen4
 16_basalt_repin_v060 ──(T3: the 0.5.5 Inkling pack fails on v0.6.0)── completed/18_inkling_mx8_pack ──(edits run-ink and its gate checks)── 14_inkling_launcher
 abandoned/02_basalt_vendor_audit, abandoned/03_basalt_audit_runtime ──(method, scripts, posture.md)──▶ 09
@@ -230,6 +235,9 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **30 — DeepSeek-V4.1-Flash launcher** (owner request, 2026-12-16: "make a ./run-deepseek that uses the deepseek model I've
+  downloaded"). Basalt has served `deepseek41` since 0.3.0; the owner's 1214 UD-IQ1_M pack is the first here. `./run` would start it
+  with Flash-Next's flags. A new launcher profile is a plan by `RULES.md`'s first table; it needs Plan 29's image and one boot.
 - **29 — Repin to v0.8.0** (owner request, 2026-12-15: "Reping to 0.8.0"). Upstream released it that day: for Qwen4, prompt lookup
   that skips the drafter at window 8, MTP drafts kept in their slot's store, finite int8 KV scales. Not a pin-only repin: the
   server's packages moved to `uv.lock`, the start now checks them, and `--gpu-plan` needs a card, which gate step 5b does not give it.

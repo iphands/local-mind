@@ -2,9 +2,9 @@
 
 [Basalt](https://github.com/jesdga95/basalt) (a local inference engine, first for
 **Qwen3.8-Flash-Next**) built from a pinned commit in our own image for the RTX PRO 6000 Blackwell
-(sm_120), and three launchers that serve a `.basalt` pack on `:8700` with an OpenAI- and
+(sm_120), and launchers that serve a `.basalt` pack on `:8700` with an OpenAI- and
 Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy4-flash**,
-`./run-ink` for Thinking Machines Lab's **Inkling 2 Mini**.
+`./run-ink` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek` for **DeepSeek-V4.1-Flash**.
 
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
@@ -301,3 +301,34 @@ default; `EXTRA_ARGS='--spec 1'` turns it off. Thinking is set per request (`rea
 switch: at `none` the model still writes a short thinking block, so leave room in `max_tokens`.
 These defaults are starting values (`./run`'s context, upstream's KV default), not measured and not
 yet the owner's choices.
+
+### DeepSeek-V4.1-Flash: `./run-deepseek`
+
+```bash
+./run-deepseek                  # 4 slots, each up to 400000 tokens (one KV pool), the 1214 UD-IQ1_M pack
+DRY_RUN=1 ./run-deepseek        # every check, print the docker command, start nothing
+./run-deepseek --help           # the knob table
+```
+
+Same container, port, alias, cache directory and refusals as `./run-ink`; the engine flags are
+DeepSeek-V4.1-Flash's own (architecture `deepseek41`, Basalt's guide: `vendor/basalt/docs/models/deepseek41.md`).
+`PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `EXTRA_ARGS`, `IMAGE_OVERRIDE`, `BUFFERED_IO`,
+`LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:
+
+| Knob (env) | Default | Basalt setting |
+|---|---|---|
+| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt` | `serve <pack>`; must be a whole DeepSeek-V4.1-Flash pack (`general.architecture` `deepseek41`) — another model's pack is refused with a pointer to its launcher, an incomplete file with both byte counts, a `.gguf` with a pointer to upstream's converter |
+| `MAX_CONTEXT` | `400000` | `--max-context`, 1024 to 1048576 (the pack's maximum; the engine's own default is 8192). 400000 is Opencode's limit for `cosmo-6000`; with `fp8` a position is 920 bytes, so even 1048576 is under 1 GiB |
+| `KV` | `fp8` | `--kv` (`fp8`, `fp16`): `fp8` is the engine's default and rounds as DeepSeek's reference does; `fp16`, 3,200 bytes a position |
+| `PARALLEL` | `4` | `--max-running` (1..64). The slots share one KV pool and each can reach `MAX_CONTEXT`; the expert tier is sized beside one whole context either way |
+| `PLE_IO` | `direct` | `--ple-io`: `direct` (the engine's default) reads Engram rows from the pack; `ram` holds the whole 103 GiB table in RAM, leaving about 20 GiB of this host's 125 for experts |
+| `VISION` | `dynamic` | `--vision` (`off`, `dynamic`): the projector borrows card memory only while a request's pictures are read |
+
+The 1214 UD-IQ1_M pack is 260 GB: 123 GiB of routed experts, a 103 GiB Engram table, the DSpark drafter
+(7.4 GiB) and a vision projector. On this host the experts fill the card and the rest go to RAM; the
+Engram table does not fit in RAM beside them, so it is read by row from the pack — from NFS here, through
+this machine's page cache with `BUFFERED_IO=1`. If prompts crawl, `./preload <pack>` reads the table once
+to warm the caches (the launcher prints the command). Drafting is on by default: `EXTRA_ARGS='--spec 0'`
+turns it off, `'--spec 3'` is upstream's best on code. One card only: the RTX 4060 could be a peer
+(`--gpu 0,1 --gpu-mode peer`) only in an image built with `-DPEER_ADA=ON`, which ours is not. These
+defaults are starting values (Plan 30), not measured and not yet the owner's choices; no boot is recorded yet.
