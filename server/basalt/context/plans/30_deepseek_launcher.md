@@ -2,6 +2,7 @@
 
 > **Status**: in-progress
 > **Created**: 2026-12-16
+> **Revised**: 2026-12-16 — T5 added at the owner's request: `scripts/lock-deepseek-engram`, run on noir as root, holds the pack's Engram table in noir's RAM (T3's boot spent 94–99 % of each prompt chunk in Engram reads from NFS)
 > **Depends on**: Plan 29 (the v0.8.0 image `cu1343-sm120-bb70ebe`, built 2026-12-15); Plan 14 (the launcher it is shaped after)
 > **Goal**: `./run-deepseek` serves the owner's `DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt` on `:8700` with DeepSeek's own flags, and every other launcher points a `deepseek41` pack at it.
 > **Agent**: implementation agent
@@ -24,6 +25,7 @@ next to the others on 2026-12-16, with its gate checks, README section, and a po
 2. Gate steps 1b, 2, 4, 5 and 5b cover it (T1); README section (T1).
 3. `./run`, `./run-hy4`, `./run-ink` refuse a `deepseek41` pack by name and point at `./run-deepseek` (T2).
 4. One owner boot with a real reply, its start lines quoted (T3); harvest and close (T4).
+5. `scripts/lock-deepseek-engram` (T5): run on noir (the NFS server) as root, it reads the pack's `engram` section once and mlocks it, so every Engram row cosmo asks for is in noir's RAM.
 
 **Estimated effort**: Small–Medium (half day), plus the owner's boot.
 
@@ -31,7 +33,8 @@ next to the others on 2026-12-16, with its gate checks, README section, and a po
 
 ## Scope
 
-**In**: `run-deepseek`, the `deepseek41` arm in `run`, `run-hy4`, `run-ink`, `RULES.md` § *Project gate*, `README.md`, this plan.
+**In**: `run-deepseek`, the `deepseek41` arm in `run`, `run-hy4`, `run-ink`, `RULES.md` § *Project gate*, `README.md`, this plan;
+`scripts/lock-deepseek-engram` (T5, run on noir, not in any image).
 **Out**: the image (no `-DPEER_ADA=ON` build for the RTX 4060 as a peer: a Dockerfile change is its own plan), a
 local copy of the pack (`/` has 123 GiB free, the pack is 242 GiB), tuning (`--spec`, `--draft-experts`,
 `--pool-workers`: Plan 05's kind of work), the 1017 packs. Crossing the line → a blocker row in the tracker.
@@ -144,6 +147,37 @@ reply, then a prompt of 10k+ tokens to see whether Engram reads from NFS keep up
 
 **Commit**: `[basalt][P30][T3][boot] record the owner's ./run-deepseek boot`
 
+### T5: `scripts/lock-deepseek-engram`, the Engram table locked in noir's RAM
+
+**File**: `scripts/lock-deepseek-engram` (new; Python 3, standard library only), `README.md` § *DeepSeek-V4.1-Flash*
+
+**What to do**: a program the owner pulls and runs **on noir as root** (or as a systemd unit it prints with
+`--print-unit`). It reads the pack's own section table (the layout of `lib/common.sh` `pack_sections`), refuses an
+incomplete pack, a non-pack, an unknown section, or a section that would leave less than `--reserve-gib` (32) of
+MemAvailable; then reads the section front to back in 1 GiB pieces and mlocks each piece of a shared read-only
+mapping (the locked pages are the file's page cache, which nfsd serves), and holds them. SIGTERM/SIGINT releases,
+exit 0; a pack path that no longer names the locked file (a re-download) releases, exit 3, so `Restart=on-failure`
+locks the new one. `--dry-run`, `--check` (mincore; root only reports truthfully), `--print-unit`.
+
+**Why not vmtouch**: not installed on noir, and `helper` has no sudo; a stdlib script needs nothing installed and
+takes its offsets from the pack, not from a number copied here.
+
+**Verify** (on cosmo, no root, a 40 MiB synthetic pack):
+```bash
+python3 -I scripts/lock-deepseek-engram --dry-run <the NFS pack>   # section engram 103.0 GiB; refuses: cosmo's MemAvailable is too small
+# synthetic pack: lock → VmLck = 40960 kB; SIGTERM → rc 0; pack replaced → rc 3;
+# ulimit -Sl 1024 -Hl 1024 → "cannot raise RLIMIT_MEMLOCK … run as root", rc 1; incomplete / non-pack / unknown section → rc 1
+ssh helper@noir.lan 'python3 -I - --help' < scripts/lock-deepseek-engram   # parses under noir's Python 3.13
+# + the project gate 1–6 with 2c and 5b
+```
+
+**Expected observation**: confirms if every case above gives its rc and message. On noir (owner): the unit logs
+`holding 103.0 GiB locked`, and `BUFFERED_IO=0 ./preload --check <pack>` on cosmo drops from 29.0 ms a row (COLD,
+2026-12-16) to under 1 ms. Refuted by an mlock failure under `LimitMEMLOCK=infinity`, or a check still cold while
+the unit holds.
+
+**Commit**: `[basalt][P30][T5][noir] add scripts/lock-deepseek-engram: hold the Engram table in noir's RAM`
+
 ### T4: harvest and close
 
 **File**: `context/distilled.md`, `context/pitfalls.md` as needed, SERIES, `completed/`
@@ -162,6 +196,7 @@ reply, then a prompt of 10k+ tokens to see whether Engram reads from NFS keep up
 | `context/plans/RULES.md` | gate steps 1b, 2, 4, 5, 5b | P0 |
 | `run`, `run-hy4`, `run-ink` | `deepseek41` arm | P1 |
 | `README.md` | intro, § *DeepSeek-V4.1-Flash* | P1 |
+| `scripts/lock-deepseek-engram` | new: run on noir as root (T5) | P1 |
 
 ---
 
@@ -170,6 +205,9 @@ reply, then a prompt of 10k+ tokens to see whether Engram reads from NFS keep up
 1. **Risk: Engram rows from NFS stall long prompts** (103 GiB table, `--ple-io direct`). *Mitigation*: `BUFFERED_IO=1`
    keeps rows in this machine's page cache; the launcher prints the `./preload` command; T3's long prompt settles it.
    `PLE_IO=ram` is not the fix here: it leaves about 20 GiB of RAM for 123 GiB of experts.
+   *T3's boot (2026-12-16)*: no watchdog stall, but Engram io was 94–99 % of every prompt chunk (105.9 s of a 107.3 s
+   4,096-token pass), and noir's array answered a cold row in 29.0 ms. cosmo's RAM cannot hold 103 GiB beside the 51 GiB
+   RAM tier; noir's 188 GiB can. Mitigation now T5.
 2. **Risk: the start reads 123 GiB of experts from NFS** and may near the 900 s start timeout Plan 25 hit.
    *Mitigation*: `LOAD_ORDER=file` (patch 0003) by default; T3 records the time.
 3. **Question: are 4 slots, 400000 tokens and drafting at the engine's default the owner's choices?** *How we'll
@@ -186,6 +224,7 @@ reply, then a prompt of 10k+ tokens to see whether Engram reads from NFS keep up
 - [ ] T1: `DRY_RUN=1 ./run-deepseek` prints `--kv fp8 --ple-io direct --max-running 4`; gate 1–6 pass with `PRODUCT_B=10` and a `pack flags ok (./run-deepseek: …)` line; both negative controls fire
 - [ ] T2: `DRY_RUN=1 ./run <the DeepSeek pack>` exits 1 and prints `./run-deepseek instead`; same for `./run-hy4`, `./run-ink`
 - [ ] T3: the owner's boot log names `bb70ebe` and the pack; one reply quoted; a 10k+ token prompt's outcome recorded
+- [ ] T5: the synthetic-pack cases give their rc and message (VmLck 40960 kB, SIGTERM 0, replaced 3, memlock 1); on noir the unit holds 103.0 GiB and `BUFFERED_IO=0 ./preload --check` is warm
 - [ ] All: the project gate (Rule A) passes on the final commit
 - [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

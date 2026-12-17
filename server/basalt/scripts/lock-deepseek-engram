@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+# Hold a pack's Engram table in the NFS server's RAM, locked: lock-deepseek-engram [options] [PACK.basalt]
+#
+#   lock-deepseek-engram                  lock the DeepSeek pack's engram section, then hold it until stopped
+#   lock-deepseek-engram --dry-run        read the pack's section table and the host's memory; lock nothing
+#   lock-deepseek-engram --check          how much of the section is in this host's page cache now
+#   lock-deepseek-engram --print-unit     print a systemd unit that runs this, for /etc/systemd/system/
+#
+# Runs ON noir (the NFS server), as root: locking 103 GiB needs RLIMIT_MEMLOCK raised, which only root
+# (or a unit with LimitMEMLOCK=infinity) can do. Python 3 standard library only.
+#
+# Why: ./run-deepseek reads the 1214 UD-IQ1_M pack's Engram table (103 GiB) a 4 KiB row at a time over NFS
+# (--ple-io direct). cosmo's RAM cannot cache it beside the experts it holds, so every row noir does not
+# hold is a seek on noir's array: 29.0 ms a row, measured 2026-12-16 (BUFFERED_IO=0 ./preload --check),
+# against 0.05 ms for a row in noir's RAM (Plan 11, 2026-11-20). An unlocked page cache can drop the table
+# whenever something else reads (plex, backups, vms); a locked one cannot.
+#
+# What it does: reads the section once, front to back, in CHUNK pieces, and mlocks each piece as it is read
+# (a shared, read-only file mapping, so the locked pages ARE the file's page cache, the pages nfsd serves).
+# Then it sleeps, holding them. SIGTERM or SIGINT unlocks and exits 0. Every CHECK_EVERY seconds it checks
+# that the path still names the file it locked: a replaced pack (a re-download) exits 3, so systemd
+# (Restart=on-failure) starts it again on the new file — an incomplete one exits 1 and is retried.
+#
+# Options
+#   PACK               default /main/scratch/ai/llm/models/vllm/jesdga/DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt
+#   --section NAME     default engram (any section name ./preload --list prints)
+#   --reserve-gib N    default 32: refuse to lock unless MemAvailable stays at least N GiB above the section
+#   --chunk-mib N      default 1024: read-then-lock piece size
+#   --check-every S    default 60: seconds between checks that the pack was not replaced
+#
+# Pack format (lib/common.sh pack_sections, tools/model_file.py HEADER "<8sIIQ40s"): magic BASALTMF, u32
+# version, u32 section count at byte 12, u64 file length at byte 16; entries at 64 + 128*i: a 64-byte
+# NUL-padded name, u64 offset at +64, u64 size at +72.
+import argparse
+import ctypes
+import ctypes.util
+import mmap
+import os
+import resource
+import signal
+import struct
+import sys
+import time
+
+DEFAULT_PACK = "/main/scratch/ai/llm/models/vllm/jesdga/DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt"
+GIB = 1 << 30
+PAGE = os.sysconf("SC_PAGE_SIZE")
+
+libc = ctypes.CDLL(ctypes.util.find_library("c") or None, use_errno=True)
+libc.mmap.restype = ctypes.c_void_p
+libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+libc.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+libc.mlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+libc.munlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+libc.mincore.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p]
+MAP_FAILED = ctypes.c_void_p(-1).value
+
+
+def log(msg):
+    print(f"[lock-engram] {msg}", flush=True)
+
+
+def die(msg, code=1):
+    log(f"error: {msg}")
+    sys.exit(code)
+
+
+def gib(n):
+    return f"{n / GIB:.1f} GiB"
+
+
+def sections(fd):
+    head = os.pread(fd, 64, 0)
+    if len(head) < 24 or head[:8] != b"BASALTMF":
+        die("not a .basalt pack (no BASALTMF magic)")
+    count, declared = struct.unpack_from("<I", head, 12)[0], struct.unpack_from("<Q", head, 16)[0]
+    if count > 511:
+        die(f"section table says {count} sections; a damaged header?")
+    table = os.pread(fd, 128 * count, 64)
+    out = {}
+    for i in range(count):
+        e = table[128 * i:128 * (i + 1)]
+        name = e[:64].split(b"\0", 1)[0].decode("utf-8", "replace")
+        off, size = struct.unpack_from("<QQ", e, 64)
+        out[name] = (off, size)
+    return declared, out
+
+
+def mem_available():
+    with open("/proc/meminfo") as f:
+        for line in f:
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    die("no MemAvailable in /proc/meminfo")
+
+
+def map_range(fd, off, size):
+    """Map [off, off+size) read-only and shared; return (address of off, base, length)."""
+    base_off = off // PAGE * PAGE
+    length = off + size - base_off
+    base = libc.mmap(None, length, mmap.PROT_READ, mmap.MAP_SHARED, fd, base_off)
+    if base in (None, MAP_FAILED):
+        die(f"mmap: {os.strerror(ctypes.get_errno())}")
+    return base, length
+
+
+def resident(base, length):
+    vec = ctypes.create_string_buffer((length + PAGE - 1) // PAGE)
+    if libc.mincore(base, length, vec) != 0:
+        die(f"mincore: {os.strerror(ctypes.get_errno())}")
+    return sum(b & 1 for b in vec.raw) * PAGE
+
+
+def unit_text(args):
+    me = os.path.realpath(sys.argv[0])
+    return f"""[Unit]
+Description=Lock the Engram table of {os.path.basename(args.pack)} in RAM (for Basalt on cosmo)
+After=local-fs.target nfs-server.service
+RequiresMountsFor={os.path.dirname(args.pack)}
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I {me} --section {args.section} --reserve-gib {args.reserve_gib} {args.pack}
+LimitMEMLOCK=infinity
+Restart=on-failure
+RestartSec=60
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Lock a .basalt pack's Engram section in RAM (run on the NFS server, as root).")
+    ap.add_argument("pack", nargs="?", default=DEFAULT_PACK)
+    ap.add_argument("--section", default="engram")
+    ap.add_argument("--reserve-gib", type=int, default=32)
+    ap.add_argument("--chunk-mib", type=int, default=1024)
+    ap.add_argument("--check-every", type=int, default=60)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--print-unit", action="store_true")
+    args = ap.parse_args()
+
+    if args.print_unit:
+        args.pack = os.path.realpath(args.pack)
+        sys.stdout.write(unit_text(args))
+        return 0
+    if args.chunk_mib < 1 or args.reserve_gib < 0 or args.check_every < 1:
+        die("--chunk-mib and --check-every must be >= 1, --reserve-gib >= 0")
+
+    try:
+        fd = os.open(args.pack, os.O_RDONLY)
+    except OSError as e:
+        die(f"{args.pack}: {e.strerror}")
+    st = os.fstat(fd)
+    declared, secs = sections(fd)
+    if st.st_size < declared:
+        die(f"{args.pack} is incomplete: {st.st_size} of {declared} bytes (a download in progress?)")
+    if args.section not in secs:
+        die(f"no section '{args.section}' in {args.pack}; it has: {', '.join(secs)}")
+    off, size = secs[args.section]
+    if size == 0 or off + size > st.st_size:
+        die(f"section '{args.section}' ({off}+{size}) does not lie inside the file ({st.st_size} bytes)")
+    avail = mem_available()
+    log(f"pack    {args.pack}")
+    log(f"section {args.section}: offset {off}, {size} bytes ({gib(size)}), ends at {off + size}")
+    log(f"memory  MemAvailable {gib(avail)}, reserve {args.reserve_gib} GiB, "
+        f"memlock limit {resource.getrlimit(resource.RLIMIT_MEMLOCK)[0]} (-1 = unlimited)")
+
+    base, length = map_range(fd, off, size)
+    if args.check:
+        r = resident(base, length)
+        log(f"check   {gib(r)} of {gib(length)} in this host's page cache ({100 * r / length:.1f}%)")
+        if os.geteuid() != 0 and not os.access(args.pack, os.W_OK):
+            log("note    not root and the file is not writable by you: the kernel then reports every page as cached")
+        return 0 if r >= length else 1
+
+    if size + args.reserve_gib * GIB > avail:
+        die(f"{gib(size)} + {args.reserve_gib} GiB reserve > MemAvailable {gib(avail)}: refusing")
+    if args.dry_run:
+        log("dry run: nothing read, nothing locked")
+        return 0
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_MEMLOCK)
+    if soft != resource.RLIM_INFINITY and soft < length:
+        try:
+            resource.setrlimit(resource.RLIMIT_MEMLOCK, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+        except (ValueError, OSError) as e:
+            die(f"cannot raise RLIMIT_MEMLOCK to lock {gib(length)} ({e}): run as root, or in a unit with LimitMEMLOCK=infinity")
+
+    stop = []
+    signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
+    signal.signal(signal.SIGINT, lambda *_: stop.append(1))
+
+    os.posix_fadvise(fd, off, size, os.POSIX_FADV_SEQUENTIAL)
+    chunk = args.chunk_mib << 20
+    buf = bytearray(min(chunk, 16 << 20))
+    t0 = last = time.monotonic()
+    done = 0                                   # bytes of the mapping locked, from base
+    while done < length and not stop:
+        n = min(chunk, length - done)
+        pos = off // PAGE * PAGE + done        # file offset of this piece
+        left = n
+        while left > 0:                        # warm: one sequential read of the piece
+            got = os.preadv(fd, [memoryview(buf)[:min(len(buf), left)]], pos + n - left)
+            if got <= 0:
+                die(f"short read at {pos + n - left}")
+            left -= got
+        if libc.mlock(base + done, n) != 0:
+            die(f"mlock after {gib(done)}: {os.strerror(ctypes.get_errno())}")
+        done += n
+        now = time.monotonic()
+        if now - last >= 10 or done == length:
+            log(f"locked  {gib(done)} / {gib(length)}  {done / (now - t0) / 1e6:.0f} MB/s  {now - t0:.0f}s")
+            last = now
+    if stop:
+        log(f"stopped while locking ({gib(done)} locked); unlocking")
+        return 0
+    log(f"holding {gib(length)} locked; SIGTERM or Ctrl-C to release")
+
+    rc = 0
+    while not stop:
+        for _ in range(args.check_every):      # 1 s steps: Python resumes sleep after a signal (PEP 475)
+            if stop:
+                break
+            time.sleep(1)
+        if stop:
+            break
+        try:
+            now_st = os.stat(args.pack)
+        except OSError:
+            now_st = None
+        if now_st is None or (now_st.st_dev, now_st.st_ino) != (st.st_dev, st.st_ino):
+            log("the pack path no longer names the file this locked (replaced or removed): releasing, exit 3")
+            rc = 3
+            break
+    libc.munlock(base, length)
+    libc.munmap(base, length)
+    os.close(fd)
+    log("released")
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
