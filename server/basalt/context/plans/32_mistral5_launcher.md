@@ -179,10 +179,11 @@ then Rule C.
 
 1. **Question: do all 512 experts a layer stay on the card at `--max-context 1048576` and six slots?** By the sizes (46.2 GiB of
    experts, about 6 GiB of the rest on the card, 6.4 GiB of cells for one whole context, 201 MiB a slot) they should.
-   *How we'll settle it*: T3's `weights:` line.
+   *How we'll settle it*: T3's `weights:` line. RESOLVED (T3, 2026-12-18): `512 of 512 a layer` on the card, KV pool 7771 MiB; card at 57 GiB of 96.
 2. **Risk: every expert's home is page-locked RAM** (about 46 GiB of this host's 125), even when the card holds them all, per
    upstream's guide. *How we'll settle it*: T3's `weights:` line names the RAM share; on this card Qwen4's shared tier kept 0.5
-   GiB in RAM (Plan 29 T3), so it may not.
+   GiB in RAM (Plan 29 T3), so it may not. RESOLVED (T3, 2026-12-18): it does: `expert homes … RAM 512`, `46.31 GiB in RAM`, plus
+   3.11 GiB of the image encoder and 1.50 GiB of embedding; the host kept 60 GiB available. Accepted: decode never reads them.
 3. **Question: is `EFFORT=max` the owner's choice, or `high` (the release's default, faster)?** *How we'll settle it*: the owner,
    after T3. A request's `reasoning_effort` wins either way.
 4. **Risk: Opencode's `limit.context` for `cosmo-6000` is 400000**, below this launcher's 1048576. Harmless (the client stops

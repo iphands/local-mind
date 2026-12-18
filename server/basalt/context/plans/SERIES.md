@@ -132,7 +132,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   on the card, and boots on the new image. Then T3.
 - **Plan 32** — Mistral 5 Nano launcher `./run-m5`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b, README;
   T2: `./run`, `./run-hy4`, `./run-ink`, `./run-deepseek` point a `mistral5` pack at it; gate 1–6 pass on the `e013a79` image).
-  Next **T3, the owner's boot** of `./run-m5`. Then T4.
+  **T3** is half recorded: the owner's boot of 2026-12-18 holds 512 of 512 experts a layer on the card; 20 requests `end=stop`. Then T4.
 
 ## Plans <!-- hp:plans -->
 
