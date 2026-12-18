@@ -127,12 +127,14 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 30** — DeepSeek-V4.1-Flash launcher `./run-deepseek`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4,
   5, 5b, README; T2: `./run`, `./run-hy4`, `./run-ink` point a `deepseek41` pack at it; gate 1–6 pass on the `bb70ebe` image).
   Next **T3**, **the owner's** boot of `./run-deepseek` with a reply and a 10k+ token prompt. Then T4.
-- **Plan 31** — Repin Basalt to v0.9.0: in progress, 1/3 tasks done (T1: pin `e013a79`, `patches/0001` and `0003` re-fitted, the owner's
-  image `cu1343-sm120-e013a79` built 2026-12-18, gate 1–6 with 2c and 5b pass on it). Next **T2**, **the owner's**: `scripts/loader-test`
-  on the card, and boots on the new image. Then T3.
+- **Plan 31** — Repin Basalt to v0.9.0: in progress, 1/4 tasks done (T1: pin `e013a79`, `patches/0001` and `0003` re-fitted, the owner's
+  image `cu1343-sm120-e013a79` built 2026-12-18, gate 1–6 with 2c and 5b pass on it). Revised 2026-12-18: **T4** moves the pin to `main`
+  `0a44663` (v0.9.0 and 45 commits, mostly Mistral 5 fixes); agent half done, both patches fit unchanged. Next **the owner's** `./build`,
+  then T2 (`scripts/loader-test` on the card, boots on T4's image), then T3.
 - **Plan 32** — Mistral 5 Nano launcher `./run-m5`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b, README;
   T2: `./run`, `./run-hy4`, `./run-ink`, `./run-deepseek` point a `mistral5` pack at it; gate 1–6 pass on the `e013a79` image).
-  **T3** is half recorded: the owner's boot of 2026-12-18 holds 512 of 512 experts a layer on the card; 20 requests `end=stop`. Then T4.
+  T3 done: the owner's boot of 2026-12-18 holds 512 of 512 experts a layer on the card; four hours, 172 requests `end=stop`, tool calls
+  parse; `EFFORT=max` kept. Next T4, harvest and close.
 
 ## Plans <!-- hp:plans -->
 
@@ -170,7 +172,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 28 | Repin Basalt to v0.7.3 (`fc721de`), re-fit `patches/0003`, and rebuild the image | 26 (T1), 12 (T1), 25 (T2, T4) | in-progress | `7f065b4` → `fc721de`, 653 commits and two releases on. No flag removed; `--max-running` now defaults to 1 (the launchers pass it). 0.7.2's loader labels broke `0003`: re-fitted. Owner builds and boots. |
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
-| 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | in-progress | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. Owner builds and boots. |
+| 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | in-progress | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. Owner builds and boots. |
 | 32 | Mistral 5 Nano Preview launcher: `./run-m5` | 31 (T1, the `e013a79` image), 30 | in-progress | Owner request. Sixth launcher, `mistral5` only: `--kv fp8`, 6 × 1048576, effort max, Mistral's sampling (`top_k 0`). 59.2 GB pack on NFS; experts should all fit the card. One owner boot. |
 
 ## Dependency Chain <!-- hp:chain -->

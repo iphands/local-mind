@@ -2,8 +2,9 @@
 
 > **Status**: in-progress
 > **Created**: 2026-12-18
+> **Revised**: 2026-12-18 — T4 added: the owner asked for `main` at `0a44663` (v0.9.0 and 45 commits). T2's boots move to its image
 > **Depends on**: Plan 29 T2 (the pin `bb70ebe` this starts from, the Dockerfile's venv from `uv.lock`, gate steps 2c, 5b, 6); Plan 12 T1 (`patches/0001`); Plan 25 T4 (`patches/0003`, `scripts/loader-test`); Plan 01 (the image recipe, `./build`, the gate)
-> **Goal**: `versions.env` pins Basalt `e013a79` (the `v0.9.0` tag commit), the image built from it carries both re-fitted patches, the full gate passes on it, and the owner's launchers serve on it.
+> **Goal**: `versions.env` pins Basalt `e013a79` (the `v0.9.0` tag commit), then (T4) `0a44663` (`main`, v0.9.0 and 45 commits); the image built from each carries both re-fitted patches, the full gate passes on it, and the owner's launchers serve on the last one.
 > **Agent**: implementation agent
 
 ---
@@ -38,7 +39,8 @@ plan bookkeeping, `context/` harvest.
   `--draft-vocab` on Qwen4. `EXTRA_ARGS` reaches them; a default is its own plan.
 - Upstream's container changes (uid 1000 user `basalt`, read-only root, bytecode compiled at build): those are in
   upstream's `Dockerfile`, which this project does not use. Ours already runs as `1000:1000`.
-- Mistral 5 Nano (no pack here, no launcher).
+- Mistral 5 Nano (no pack here, no launcher). *(Revised: Plan 32 made `./run-m5`; T4's pin is in for its engine fixes, the
+  launcher stays Plan 32's.)*
 - The open rows of earlier plans.
 
 If a fix needs to cross this line, **stop** and record the blocker in the tracker.
@@ -168,7 +170,48 @@ If it cannot be fixed in scope, `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-
 
 **Commit**: `[basalt][P31][T1][pins] repin Basalt to v0.9.0 (e013a79), re-fit patches 0001 and 0003`
 
+### T4: Repin to `0a44663` (`main`, v0.9.0 and 45 commits); owner build; gate on its image
+
+*(Added at the revision of 2026-12-18; numbered after T3 so no task is renumbered. Order: T1 → T4 → T2 → T3.)*
+
+**File**: `versions.env`, `README.md`
+
+**Why**: the owner (2026-12-18, after four hours of `./run-m5` on T1's image): "repin to 0a44663b1b26c2965e26979071dd7a7929732d48
+(almost the same as 0.9.0 with some extra patches)". It is upstream `main`'s tip that day. Its code commits are mostly
+`mistral5`: SDSA attention, indexer scores and top-k, MTP draft key sizing (#3206); quoted call markers kept inside a tool
+call's arguments (#3201); prompt reads in decode windows when staging cannot fit, shared staging, expert memory reclaimed
+(#3190, #3172); `--gpu-mode peer` takes six cards (#3222). Beside them: `serve` sends Responses-API thinking on one channel
+(`8399c28`), `deepseek41` and `qwen4exp` checks, community and docs rows.
+
+**Key facts** (2026-12-18):
+
+| Fact | Value | How confirmed |
+|---|---|---|
+| New pin | `0a44663b1b26c2965e26979071dd7a7929732d48`, 2026-12-18 17:06:15 -0500, `origin/main`'s tip; no tag | `git fetch origin`, `git log -1`, `git rev-parse origin/main` |
+| Distance | 45 commits; `e013a79` is an ancestor; 101 files, 73 outside `docs/` and `community/` | `git rev-list --count`, `git merge-base --is-ancestor`, `git diff --name-only` |
+| Flags and packages | `data/flags.toml`, `src/program/cli/arguments.cpp`, `pyproject.toml`, `uv.lock`, `CMakeLists.txt` unchanged; `serve/config.py` adds a note to the slot line and a helper, removes nothing | `git diff --name-only e013a79b..0a44663b`; `git diff … -- serve/config.py` |
+| The patches' files | none of the five changed; both patches dry-run with `--fuzz=0`, exit 0, no offset, on an export | `patch -p1 --fuzz=0 --dry-run` on a `git archive` export |
+| The patches | unchanged (`464ef2bdd98a`, `466a7bc5bb98`); their headers still say they fit `e013a79b`, true and left so the labels stay the same | `PREFLIGHT_ONLY=1 ./build` → `patch fits` ×2 |
+
+**What to do**:
+1. Agent (done at the revision commit, uncommitted): the pin and its comment, `README.md` § *Status* and the pin lines,
+   `PREFLIGHT_ONLY=1 ./build`, `GPU=none scripts/loader-test`, gate 1–4.
+2. **Owner**: `./build`.
+3. Agent: image id and labels, the log's patch lines, `basalt --version`, gate 1–6 with 2c and 5b, the controls of 5 and 5b; commit.
+
+**Before/After**: `BASALT_SHA=e013a79b3a598630784c716f058a0db1185e9f2e` → `BASALT_SHA=0a44663b1b26c2965e26979071dd7a7929732d48`.
+
+**Verify**: T1's commands with `0a44663` for `e013a79` in the image tag and the log name.
+
+**Expected observation**: confirmed by the label `ai.basalt.ref` `0a44663b…` with the same two patch labels as T1, both patches
+applied with no offset, `== .venv holds what uv.lock pins`, `flags ok`, seven `pack flags ok`, `imports ok`, `server env ok`.
+Refuted by any `FAIL` or a build error. Rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-e013a79`.
+
+**Commit**: `[basalt][P31][T4][pins] repin Basalt to main 0a44663 (v0.9.0 and 45 commits)`
+
 ### T2: Owner boots on the new image; the card cases of `loader_test`
+
+*(Revised: on T4's image. `./run-m5`'s four hours on T1's image are Plan 32 T3's.)*
 
 **File**: tracker Evidence (read from the owner's running container and their paste)
 
@@ -228,6 +271,7 @@ boot shows the RAM copy); re-read; move the plan and tracker to `completed/`.
 ## Verification Checklist
 
 - [x] T1: the image's `ai.basalt.ref` label is `e013a79b3a598630784c716f058a0db1185e9f2e` and `ai.basalt.patches` names `0001-buffered-io-switch.patch:464ef2bdd98a` and `0003-load-in-file-order.patch:466a7bc5bb98`; gate 1–6 with 2c and 5b pass on it, with `server env ok`; the controls of 5 and 5b fail
+- [ ] T4: the image's `ai.basalt.ref` label is `0a44663b1b26c2965e26979071dd7a7929732d48` with T1's two patch labels; gate 1–6 with 2c and 5b pass on it; the controls of 5 and 5b fail
 - [ ] T2: `scripts/loader-test` on the card prints `loader_test: ok` with no `no CUDA device` line
 - [ ] T2: a launcher on that image (`--version` `v0.9.0`) loads its pack with every share complete and serves requests `end=stop`; the other launchers are recorded or `skipped` with the reason
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
