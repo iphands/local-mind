@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `32`.** <!-- hp:next-free -->
+**Next free plan number: `33`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -130,6 +130,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 31** — Repin Basalt to v0.9.0: in progress, 1/3 tasks done (T1: pin `e013a79`, `patches/0001` and `0003` re-fitted, the owner's
   image `cu1343-sm120-e013a79` built 2026-12-18, gate 1–6 with 2c and 5b pass on it). Next **T2**, **the owner's**: `scripts/loader-test`
   on the card, and boots on the new image. Then T3.
+- **Plan 32** — Mistral 5 Nano launcher `./run-m5`: in progress, 0/4 tasks done. Next T1 (the launcher, its gate checks, README).
 
 ## Plans <!-- hp:plans -->
 
@@ -168,6 +169,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
 | 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | in-progress | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. Owner builds and boots. |
+| 32 | Mistral 5 Nano Preview launcher: `./run-m5` | 31 (T1, the `e013a79` image), 30 | in-progress | Owner request. Sixth launcher, `mistral5` only: `--kv fp8`, 6 × 1048576, effort max, Mistral's sampling (`top_k 0`). 59.2 GB pack on NFS; experts should all fit the card. One owner boot. |
 
 ## Dependency Chain <!-- hp:chain -->
 
@@ -241,6 +243,9 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **32 — Mistral 5 Nano launcher** (owner request, 2026-12-18: "Make a ./run-m5 that will run this model optimally"). Basalt serves
+  `mistral5` from 0.9.0 (Plan 31). Its flags are none of the other launchers' (no `--ple-io`, `--kv` fp8/int8, effort low/high/max),
+  so it is a launcher of its own, shaped after `./run-deepseek`. A new launcher profile is a plan by `RULES.md`'s first table.
 - **31 — Repin to v0.9.0** (owner request, 2026-12-18: "repin to 0.9.0"). Upstream released it that day: Mistral 5 Nano, long
   conversations that resume at any length, no 45 % RAM cap on the page-locked expert copy on native Linux. Pin plus two one-line
   patch re-fits; proven as Plan 29 was, by the gate on the new image and an owner boot.
