@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 0% complete (0/3 tasks)
+- Status: 33% complete (1/3 tasks)
 - Start date: 2026-12-18
 - Plan: `context/plans/31_basalt_repin_v090.md`
 - Evidence: the table below; the build log in `captures/` (gitignored). Test environment: host `cosmo` (Gentoo, g++ 16,
@@ -30,7 +30,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: repin to `e013a79`, re-fit both patches, owner build, gate on the new image | `versions.env`, `patches/0001-buffered-io-switch.patch`, `patches/0003-load-in-file-order.patch`, `README.md` | in-progress | Agent half done and uncommitted: pin, both patches (`464ef2bdd98a`, `466a7bc5bb98`), preflight, `loader_test` host cases (Evidence). Waits for the owner's `./build`; then gate 5, 5b, 6, the controls, `README.md` |
+| 1 | T1: repin to `e013a79`, re-fit both patches, owner build, gate on the new image | `versions.env`, `patches/0001-buffered-io-switch.patch`, `patches/0003-load-in-file-order.patch`, `README.md` | done | The owner's `./build` of 2026-12-18 made `cu1343-sm120-e013a79` (image `47d727242d9b`). Labels, log, `--version` and gate 1–6 with 2c and 5b as expected; both controls fail (Evidence, last row). `README.md` § *Status*, *Pins*, *Build*, *Publish* say v0.9.0 |
 | 2 | T2: owner boots on the new image; `loader_test`'s card cases | tracker Evidence | pending | |
 | 3 | T3: harvest and close | `context/`, `SERIES.md` | pending | |
 
@@ -47,6 +47,7 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-18 | With the pin and patches in the tree: `PREFLIGHT_ONLY=1 ./build`; `GPU=none scripts/loader-test` | `vendor/basalt at e013a79b3a598630784c716f058a0db1185e9f2e, clean`, `patch fits` ×2, `Check complete, no warnings found.`, `preflight ok`. `built: 0 warning lines`; `BASALT_LOAD_ORDER=file: each load reads its files once, in file order`; `loader_test: no CUDA device, the device cases are not run`; `loader_test: ok`; `== exit: 0` | 1 each | not run: the card cases (T2), the image build (T1, owner) |
 | 2026-12-18 | The six dry runs' words through `v0.9.0`'s `serve.config.parse_settings` (host Python, on an export) | all six `OK`; `./run-qwen4`: `--max-context 400000 --kv int8 --ple-io ram --drafter mtp --max-running 6` | 1 | the server's parser on the host; not the binary (step 5b) |
 | 2026-12-18 | Gate 0–6 with 2c and 5b on the tree with T1's edits | `INTERPRETER bash=5.3.20(1)-release python=3.14.10 at=/usr/bin/python3`; `PRODUCT_B=10 AUDIT_B=5 TOTAL_B=15`; `env ok`; both `shellcheck ok`; 2c at `HEAD` = `v0.9.0`: pinned and patched `calls=['write'] tag_in_content=False`, fence tests `OK`, `parser ok (HEAD, 2 patches: …)`; `preflight ok`; `dry-run ok (image: stub:none)`; `FAIL(flags)`, `FAIL(pack-flags)`, `FAIL(imports)`: `no image for BASALT_SHA — run ./build` | 1 | 5, 5b, 6 wait for the build |
+| 2026-12-18 | T1 after the owner's `./build` (log `captures/build_2026-12-18_e013a79.log`): `docker image inspect` labels; the log's patch, uv and venv lines; `basalt --version` in the image; the full gate 1–6 with 2c and 5b (output: `captures/gate_2026-12-18_p31-t1.txt`); step 5 with `EXTRA_ARGS=--no-such-flag`, 5b with `EXTRA_ARGS='--ple-io disk'` | image `47d727242d9b`, `ai.basalt.ref` `e013a79b3a598630784c716f058a0db1185e9f2e`, `ai.basalt.patches` `0001-buffered-io-switch.patch:464ef2bdd98a 0003-load-in-file-order.patch:466a7bc5bb98`. Log: five `patching file` lines and no `Hunk`, offset or fuzz line; `Python environment /opt/basalt/.venv, made by …/uv/0.12.19/…`, `Installed 9 packages`, `== .venv holds what uv.lock pins`; 7 warning lines, all upstream nvcc remarks (`gemma4/kernels/attn_mma.cu` #177-D, `qwen4exp/kernels/hc_fp8_mix_io.cuh` #114-D). `--version` `v0.9.0`. Gate: `INTERPRETER bash=5.3.20(1)-release python=3.14.10`, `PRODUCT_B=10 AUDIT_B=5`, `env ok`, both `shellcheck ok`, `parser ok (HEAD, 2 patches …)`, `preflight ok`, `dry-run ok`, `flags ok (4 engine, 15 server: 152 engine flags known)`, six `pack flags ok`, `imports ok (88 serve modules)`, `server env ok (the versions uv.lock pins)`, no `FAIL`, exit 0. Controls: `FAIL(flags) --no-such-flag`; `FAIL(pack-flags)` for `./run-hy4` and `./run-deepseek` (`--ple-io disk: direct (the default) or ram`) and `./run-ink` (`unknown argument: --ple-io`) | 1 | 5b lets `--ple-io disk` through for `./run`, `./run --single` and `./run-qwen4` (qwen4exp), as at v0.8.0. 5b's no-card message is unchanged at v0.9.0. Not run: the card cases of `loader_test` and the boots (T2) |
 
 ## Notes / Deviations
 

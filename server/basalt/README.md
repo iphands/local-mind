@@ -9,7 +9,12 @@ Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-12-16):** built on Basalt v0.8.0 (`bb70ebe`, `iphands/basalt-blackwell:cu1343-sm120-bb70ebe`,
+**Status (2026-12-18):** built on Basalt v0.9.0 (`e013a79`, `iphands/basalt-blackwell:cu1343-sm120-e013a79`,
+Plan 31) with patches `0001` and `0003`, each re-fitted for one line of the new tree. The model-free gate passes on the
+image, `server env ok` included. No launcher's boot is recorded on it yet. The v0.8.0 image `cu1343-sm120-bb70ebe` is the
+rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-bb70ebe ./run-qwen4`.
+
+**Before that (2026-12-16):** built on Basalt v0.8.0 (`bb70ebe`, `iphands/basalt-blackwell:cu1343-sm120-bb70ebe`,
 Plan 29) with patches `0001` (unchanged) and `0003` (its test half re-fitted for this pin); the server's venv is made
 by the build from upstream's `uv.lock`. The model-free gate passes on the image, `server env ok` included.
 `./run-deepseek` (Plan 30) loads DeepSeek-V4.1-Flash on it; that boot's prompts were slowed by Engram reads from NFS. No other
@@ -129,7 +134,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `bb70ebec` (v0.8.0, pinned 2026-12-15; before that `fc721dec`, v0.7.3, `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
+`versions.env`: Basalt `e013a79b` (v0.9.0, pinned 2026-12-18; before that `bb70ebec`, v0.8.0, `fc721dec`, v0.7.3, `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
 `111b050d`, v0.6.0, `400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
@@ -137,7 +142,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-bb70ebe (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-e013a79 (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -147,10 +152,11 @@ a dirty checkout. It also applies our local patches, `patches/*.patch`, inside t
 `0001-buffered-io-switch.patch` — with `BASALT_BUFFERED_IO=1` in its environment the engine reads
 files through the OS cache instead of with `O_DIRECT`; without it, upstream's behaviour. The image
 built for the pin carries it: the label `ai.basalt.patches` reads
-`0001-buffered-io-switch.patch:9749aedd8f99`.
+`0001-buffered-io-switch.patch:464ef2bdd98a`.
 A repin must show the patch still fits: `PREFLIGHT_ONLY=1 ./build` prints `== patch fits: …` or
 stops. It stopped at v0.6.0, where upstream rewrote `DirectFile`'s open; the patch was re-fitted
-(Plan 16) and its hash changed with it; at v0.6.2, `fb5945a`, v0.7.0, v0.7.1, v0.7.3 and v0.8.0 it fits unchanged (Plans 19, 21, 24, 26, 28 and 29).
+(Plan 16) and its hash changed with it; at v0.6.2, `fb5945a`, v0.7.0, v0.7.1, v0.7.3 and v0.8.0 it fits unchanged (Plans 19, 21, 24, 26, 28 and 29);
+at v0.9.0 one include line was re-fitted, since upstream's `file.cpp` includes `<cstdlib>` itself (Plan 31).
 A second one (Plan 23), `0002-held-fence-calls.patch`, was carried by the `fb5945a` image of
 2026-12-04 and retired at v0.7.0 (Plan 24), where upstream fixed the same leak (`d7a3f4e2d`): a code fence
 the model's thinking leaves open no longer sends the answer's tool calls to the client as text. Gate step 2c
@@ -160,9 +166,9 @@ sorted by file and offset, so a pack is read once, front to back, instead of the
 blobs in profile order; `BASALT_LOAD_THREADS=N` (1–64) sets the readers (upstream: 8). Unset, upstream's
 order. Images from 2026-12-07 on carry it. It stopped fitting at v0.7.3: Basalt 0.7.2 gave the loader named
 parts of the start's total and a label for the host reads, both written for upstream's order. It was re-fitted
-(Plan 28), and again at v0.8.0 for its test alone, which upstream split in two files (Plan 29). Its hash
-changed both times: the v0.8.0 image's label reads
-`0001-buffered-io-switch.patch:9749aedd8f99 0003-load-in-file-order.patch:564b3165b3dd`. The image builds no tests (`-DBUILD_TESTING=OFF`):
+(Plan 28), again at v0.8.0 for its test alone, which upstream split in two files (Plan 29), and at v0.9.0 for the test's
+call alone, beside upstream's new `preallocated_staging` case (Plan 31). Its hash changed each time: the v0.9.0 image's label reads
+`0001-buffered-io-switch.patch:464ef2bdd98a 0003-load-in-file-order.patch:466a7bc5bb98`. The image builds no tests (`-DBUILD_TESTING=OFF`):
 `scripts/loader-test` builds Basalt's `loader_test` on this host from the pin with every patch applied, as the
 Dockerfile applies them, and runs it on the RTX PRO 6000 (`GPU=none`: the host cases only; `--help`). The configure line passes `-DBASALT_MODELS=all`, required
 from v0.6.0 to v0.7.3: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
@@ -177,7 +183,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-bb70ebe` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-e013a79` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a

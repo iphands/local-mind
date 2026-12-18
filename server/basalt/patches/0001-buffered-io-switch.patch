@@ -1,11 +1,12 @@
-Local patch for iphands/local-mind server/basalt (Plan 12; re-fitted in Plan 16) — not upstream.
+Local patch for iphands/local-mind server/basalt (Plan 12; re-fitted in Plans 16 and 31) — not upstream.
 
 BASALT_BUFFERED_IO=1 in the environment makes every file read go through the OS cache:
 open_unbuffered() answers -1, so each caller takes the cached path it already has for a
 file system that refuses O_DIRECT, and DirectFile (POSIX) opens without the flag — by
 setting upstream's own no_buffering field, which its read loop and bypasses_cache() follow.
 Unset, empty or anything but "1": upstream's behaviour, byte for byte. Fits jesdga95/basalt
-at 111b050d (v0.6.0); ./build checks the fit before building.
+at e013a79b (v0.9.0); ./build checks the fit before building. Re-fitted at Plan 31 for one
+include: 0.9.0's file.cpp includes <cstdlib> itself.
 
 diff -u -r a/include/basalt/platform/file.hpp b/include/basalt/platform/file.hpp
 --- a/include/basalt/platform/file.hpp
@@ -26,7 +27,7 @@ diff -u -r a/include/basalt/platform/file.hpp b/include/basalt/platform/file.hpp
 diff -u -r a/src/platform/direct_file.cpp b/src/platform/direct_file.cpp
 --- a/src/platform/direct_file.cpp
 +++ b/src/platform/direct_file.cpp
-@@ -400,8 +400,8 @@
+@@ -718,8 +718,8 @@
      close();
      if (!valid_workers(workers, err)) return false;
      (void) mapped_elsewhere;   // a mapping of the file does not hold up O_DIRECT reads of it here
@@ -40,17 +41,17 @@ diff -u -r a/src/platform/direct_file.cpp b/src/platform/direct_file.cpp
 diff -u -r a/src/platform/file.cpp b/src/platform/file.cpp
 --- a/src/platform/file.cpp
 +++ b/src/platform/file.cpp
-@@ -7,6 +7,9 @@
+@@ -7,7 +7,9 @@
  #include <cerrno>
  #include <chrono>
  #include <cstdint>
 +#include <cstdio>
-+#include <cstdlib>
+ #include <cstdlib>
 +#include <cstring>
  #include <filesystem>
  #include <string>
  #include <system_error>
-@@ -27,6 +30,21 @@
+@@ -29,6 +31,21 @@
  
  namespace basalt::platform {
  
@@ -72,7 +73,7 @@ diff -u -r a/src/platform/file.cpp b/src/platform/file.cpp
  #if defined(_WIN32)
  // --------------------------------------------------------------------------------------------- Windows
  
-@@ -349,7 +367,7 @@
+@@ -387,7 +404,7 @@
  }
  
  int open_unbuffered(int fd) {
@@ -81,7 +82,7 @@ diff -u -r a/src/platform/file.cpp b/src/platform/file.cpp
      // The descriptor's own path, reopened: /proc/self/fd names the file a descriptor stands for, so this is a second
      // handle on it with the unbuffered flag, and the first keeps its mapping and its cached reads.
      const std::string self = "/proc/self/fd/" + std::to_string(fd);
-@@ -359,6 +377,7 @@
+@@ -397,6 +414,7 @@
  int open_unbuffered(const std::string& path) {
      // The same flag taken from the path directly. A file system that refuses it answers -1, and the caller reads the
      // bytes cached, which is the copy the flag exists to avoid.

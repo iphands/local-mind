@@ -127,9 +127,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 30** — DeepSeek-V4.1-Flash launcher `./run-deepseek`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4,
   5, 5b, README; T2: `./run`, `./run-hy4`, `./run-ink` point a `deepseek41` pack at it; gate 1–6 pass on the `bb70ebe` image).
   Next **T3**, **the owner's** boot of `./run-deepseek` with a reply and a 10k+ token prompt. Then T4.
-- **Plan 31** — Repin Basalt to v0.9.0: in progress, 0/3 tasks done. **T1**'s agent half is in the tree, uncommitted: pin
-  `e013a79`, `patches/0001` (one include) and `patches/0003` (one test line) re-fitted, preflight and `loader_test`'s host cases pass.
-  Next **the owner's `./build`**, then gate 5, 5b, 6 and the T1 commit; T2, the owner's boots; T3, harvest and close.
+- **Plan 31** — Repin Basalt to v0.9.0: in progress, 1/3 tasks done (T1: pin `e013a79`, `patches/0001` and `0003` re-fitted, the owner's
+  image `cu1343-sm120-e013a79` built 2026-12-18, gate 1–6 with 2c and 5b pass on it). Next **T2**, **the owner's**: `scripts/loader-test`
+  on the card, and boots on the new image. Then T3.
 
 ## Plans <!-- hp:plans -->
 
