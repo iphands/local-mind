@@ -185,7 +185,8 @@ then Rule C.
    GiB in RAM (Plan 29 T3), so it may not. RESOLVED (T3, 2026-12-18): it does: `expert homes … RAM 512`, `46.31 GiB in RAM`, plus
    3.11 GiB of the image encoder and 1.50 GiB of embedding; the host kept 60 GiB available. Accepted: decode never reads them.
 3. **Question: is `EFFORT=max` the owner's choice, or `high` (the release's default, faster)?** *How we'll settle it*: the owner,
-   after T3. A request's `reasoning_effort` wins either way.
+   after T3. A request's `reasoning_effort` wins either way. **Settled 2026-12-18**: the owner, after four hours of use,
+   "keep effort max as the default". `run-m5` unchanged.
 4. **Risk: Opencode's `limit.context` for `cosmo-6000` is 400000**, below this launcher's 1048576. Harmless (the client stops
    first); raising it is Opencode's config, out of scope.
 5. **Risk: long prompts read slower as they grow** (upstream: "a prompt-read rate that falls with the length"). Recorded, not fixed.
@@ -196,7 +197,7 @@ then Rule C.
 
 - [x] T1: `DRY_RUN=1 ./run-m5` prints `--max-context 1048576 --kv fp8 --max-running 6 --vision dynamic --reasoning-effort max` and the sampling preset; gate 1–6 pass with `PRODUCT_B=11` and a `pack flags ok (./run-m5: …)` line; both controls fire
 - [x] T2: `DRY_RUN=1 ./run <the Mistral pack>` exits 1 and prints `./run-m5 instead`; same for `./run-hy4`, `./run-ink`, `./run-deepseek`
-- [ ] T3: the owner's boot log names `e013a79` and the pack; the `weights:` line quoted; requests `end=stop`
+- [x] T3: the owner's boot log names `e013a79` and the pack; the `weights:` line quoted; requests `end=stop`; tool calls arrive as `tool_calls` (tracker Evidence, 22:01 UTC)
 - [ ] All: the project gate (Rule A) passes on the final commit
 - [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
