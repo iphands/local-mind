@@ -130,7 +130,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 31** — Repin Basalt to v0.9.0: in progress, 1/3 tasks done (T1: pin `e013a79`, `patches/0001` and `0003` re-fitted, the owner's
   image `cu1343-sm120-e013a79` built 2026-12-18, gate 1–6 with 2c and 5b pass on it). Next **T2**, **the owner's**: `scripts/loader-test`
   on the card, and boots on the new image. Then T3.
-- **Plan 32** — Mistral 5 Nano launcher `./run-m5`: in progress, 0/4 tasks done. Next T1 (the launcher, its gate checks, README).
+- **Plan 32** — Mistral 5 Nano launcher `./run-m5`: in progress, 1/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b, README;
+  gate 1–6 pass on the `e013a79` image). Next T2 (the other launchers point at it), then **T3, the owner's boot**. Then T4.
 
 ## Plans <!-- hp:plans -->
 

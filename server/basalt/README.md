@@ -4,7 +4,8 @@
 **Qwen3.8-Flash-Next**) built from a pinned commit in our own image for the RTX PRO 6000 Blackwell
 (sm_120), and launchers that serve a `.basalt` pack on `:8700` with an OpenAI- and
 Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy4-flash**,
-`./run-ink` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek` for **DeepSeek-V4.1-Flash**.
+`./run-ink` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek` for **DeepSeek-V4.1-Flash**,
+`./run-m5` for **Mistral 5 Nano Preview**.
 
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
@@ -346,3 +347,34 @@ to warm the caches (the launcher prints the command). Drafting is on by default:
 turns it off, `'--spec 3'` is upstream's best on code. One card only: the RTX 4060 could be a peer
 (`--gpu 0,1 --gpu-mode peer`) only in an image built with `-DPEER_ADA=ON`, which ours is not. These
 defaults are starting values (Plan 30), not measured and not yet the owner's choices; no boot is recorded yet.
+
+### Mistral 5 Nano Preview: `./run-m5`
+
+```bash
+./run-m5                  # 6 slots, each up to 1048576 tokens (one KV pool), effort max, the MXFP4 pack
+./run-m5 --single         # one slot
+DRY_RUN=1 ./run-m5        # every check, print the docker command, start nothing
+./run-m5 --help           # the knob table
+```
+
+Same container, port, alias, cache directory and refusals as `./run-deepseek`; the engine flags are
+Mistral 5 Nano's own (architecture `mistral5`, Basalt's guide: `vendor/basalt/docs/models/mistral5.md`). Needs an image
+of Basalt v0.9.0 or later. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `EXTRA_ARGS`, `IMAGE_OVERRIDE`,
+`BUFFERED_IO`, `LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:
+
+| Knob (env) | Default | Basalt setting |
+|---|---|---|
+| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Mistral-5-Nano-Preview-MXFP4.basalt` | `serve <pack>`; must be a whole Mistral 5 Nano pack (`general.architecture` `mistral5`) — another model's pack is refused with a pointer to its launcher, an incomplete file with both byte counts |
+| `MAX_CONTEXT` | `1048576` | `--max-context`, 1024 to 1048576 (the model's training length; the engine's own default is 32768). A position is about 6.4 KB (the DeltaProduct layers keep no growing cache), so the whole context is 6.4 GiB |
+| `KV` | `fp8` | `--kv` (`fp8`, `int8`), the same bytes: `fp8` is the release's own rows and what upstream's quality figures used |
+| `PARALLEL` | `6`; `1` with `--single` | `--max-running` (1..64). The slots share one KV pool and each can reach `MAX_CONTEXT` |
+| `EFFORT` | `max` | `--reasoning-effort` (`low`, `high`, `max`) for requests that name none; `high` is the release's default, `max` its most thorough, and the level its coding-agent results were measured at |
+| `VISION` | `dynamic` | `--vision` (`off`, `dynamic`): the encoder runs on the card and borrows up to 0.85 GiB of expert copies while a picture is read |
+
+Sampling is Mistral's (`temperature 1.0`, `top_p 1.0`, `min_p 0.005`, also the pack's own defaults) with `top_k 0` and
+no penalties, passed so that Basalt's own `top_k 20` and `top_p 0.95` do not apply; a request's values win. The pack
+is 59.2 GB: 46.2 GiB of MXFP4 experts (512 a layer, top 10) and 8.9 GiB of projections, head, embedding and vision
+tower. Upstream sizes it for a 32 GB card that holds about 270 of 512 experts a layer; by the sizes, this card has room
+for all of them (the start's `weights:` line says how many it holds; not yet seen on a boot). The MTP drafter is on (`--spec 4`, the engine's default): `EXTRA_ARGS='--spec 0'` turns it off. One card only: a
+layer split is refused for this model, and the RTX 4060 could be a peer only in an image built with `-DPEER_ADA=ON`.
+These defaults are starting values (Plan 32), not measured here; no boot is recorded yet.
