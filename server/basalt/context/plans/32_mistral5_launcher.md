@@ -194,7 +194,7 @@ then Rule C.
 ## Verification Checklist
 
 - [x] T1: `DRY_RUN=1 ./run-m5` prints `--max-context 1048576 --kv fp8 --max-running 6 --vision dynamic --reasoning-effort max` and the sampling preset; gate 1–6 pass with `PRODUCT_B=11` and a `pack flags ok (./run-m5: …)` line; both controls fire
-- [ ] T2: `DRY_RUN=1 ./run <the Mistral pack>` exits 1 and prints `./run-m5 instead`; same for `./run-hy4`, `./run-ink`, `./run-deepseek`
+- [x] T2: `DRY_RUN=1 ./run <the Mistral pack>` exits 1 and prints `./run-m5 instead`; same for `./run-hy4`, `./run-ink`, `./run-deepseek`
 - [ ] T3: the owner's boot log names `e013a79` and the pack; the `weights:` line quoted; requests `end=stop`
 - [ ] All: the project gate (Rule A) passes on the final commit
 - [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read

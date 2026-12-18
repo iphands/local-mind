@@ -126,6 +126,8 @@ case $arch in
                 "  serve it with ./run-ink instead." ;;
   deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
                   "  serve it with ./run-deepseek instead." ;;
+  mistral5) die "$PACK is a Mistral 5 Nano pack (architecture mistral5)." \
+                "  serve it with ./run-m5 instead." ;;
   *) die "$PACK is not a Hy4-flash pack (architecture '${arch:-unreadable}', want hy4flash)." \
          "  ./run-hy4 passes Hy4-flash's flags only." ;;
 esac

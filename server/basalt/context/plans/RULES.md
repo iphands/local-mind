@@ -663,6 +663,13 @@ k=$(API_KEY=k3y DRY_RUN=1 ./run-m5 "$ikd/Fake-M5.basalt" 2>&1); [[ $k == *k3y* ]
 mr=$(DRY_RUN=1 ./run-m5 2>&1)           # its default: the real pack
 need m5-default "$mr" '--max-context 1048576' '--kv fp8' "$sf 6" '--vision dynamic' '--reasoning-effort max' \
      'serve /models/Mistral-5-Nano-Preview-MXFP4.basalt' '(DRY_RUN) nothing started'
+m5p=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$mr")
+for l in './run' './run-hy4' './run-ink' './run-deepseek'; do     # and the other four send a Mistral 5 pack to ./run-m5 (Plan 32 T2)
+  for p in "$ikd/Fake-M5.basalt" "${m5p:-/nonexistent/no-default-m5-pack}"; do
+    x=$(DRY_RUN=1 "$l" "$p" 2>&1) && echo "FAIL(dry:m5-pointer) $l took a Mistral 5 pack"
+    [[ $x == *'./run-m5 instead'* ]] || echo "FAIL(dry:m5-pointer) $l does not name ./run-m5 for $p"
+  done
+done
 rm -rf "$ikd"
 # ./run-qwen4: ./run with Qwen4's pack, context and sampling defaults (Plan 21) and, from 2026-12-04, the owner's
 # six slots and effort xhigh, and from Plan 27 (2026-12-07) the MTP drafter; the caller's EXTRA_ARGS come last, and
