@@ -24,6 +24,10 @@ permissions:
   - action: todowrite
     resource: "*"
     effect: deny
+  # The blender MCP tools run arbitrary Python and write files
+  - action: "blender_*"
+    resource: "*"
+    effect: deny
   # Only the read-only explorer may be spawned. general has no write restriction.
   - action: subagent
     resource: "*"

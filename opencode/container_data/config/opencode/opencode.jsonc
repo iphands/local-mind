@@ -32,6 +32,17 @@
     { "action": "shell", "resource": "poweroff *", "effect": "ask" },
     { "action": "shell", "resource": "halt *", "effect": "ask" }
   ],
+  "mcp": {
+    "servers": {
+      // Headless Blender (~/bin/blender-mcp-headless), one per open project directory. Its tools run
+      // arbitrary Python, so read-only agents must deny blender_* (chat.md; neckbeard/hoodie deny *)
+      "blender": {
+        "type": "local",
+        "command": ["/home/iphands/bin/blender-mcp-headless"],
+        "timeout": { "startup": 60000 }
+      }
+    }
+  },
   "providers": {
     "cosmo-proxy": {
       "name": "cosmo-proxy",
