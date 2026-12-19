@@ -104,7 +104,7 @@ esac
 magic=$(LC_ALL=C head -c 8 -- "$PACK" | tr -d '\0')
 [[ $magic == BASALTMF ]] || die "$PACK is not a .basalt pack (first bytes '$magic', want 'BASALTMF')."
 # Engine flags are per model, and the ones below are Flash-Next's. A Hy4-flash, an Inkling 2 Mini, a
-# DeepSeek-V4.1-Flash or a Mistral 5 Nano pack has its own launcher; any other architecture (or an unreadable one) still goes to the engine
+# DeepSeek-V4.1-Flash, a Mistral 5 Nano or a Muse Glimmer 1.5 pack has its own launcher; any other architecture (or an unreadable one) still goes to the engine
 # to judge.
 case $(pack_arch "$PACK") in
   hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack; it refuses the Flash-Next flags ./run passes (--ple-io, --kv int8)." \
@@ -115,6 +115,8 @@ case $(pack_arch "$PACK") in
                   "  serve it with ./run-deepseek instead." ;;
   mistral5) die "$PACK is a Mistral 5 Nano pack; it refuses the Flash-Next flags ./run passes (--ple-io)." \
                 "  serve it with ./run-m5 instead." ;;
+  museglimmer) die "$PACK is a Muse Glimmer 1.5 pack; it refuses the Flash-Next flags ./run passes (--ple-io)." \
+                   "  serve it with ./run-muse instead." ;;
 esac
 pack_real=$(realpath -e -- "$PACK")
 pack_dir=$(dirname -- "$pack_real")

@@ -235,7 +235,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 
 `./run` refuses to start while anything publishes `:8700` or a `vllm`, `ninfer`, `ignis` or
 `basalt` container runs, and refuses a pack that is not a `.basalt` file (a `.ninfer` path is named
-as NInfer's) or that is a Hy4-flash, an Inkling 2 Mini, a DeepSeek-V4.1-Flash or a Mistral 5 Nano pack (it names `./run-hy4`, `./run-ink`, `./run-deepseek` or `./run-m5`). Requests from the host arrive through the docker bridge, so Basalt treats them as
+as NInfer's) or that is a Hy4-flash, an Inkling 2 Mini, a DeepSeek-V4.1-Flash, a Mistral 5 Nano or a Muse Glimmer 1.5 pack (it names `./run-hy4`, `./run-ink`, `./run-deepseek`, `./run-m5` or `./run-muse`). Requests from the host arrive through the docker bridge, so Basalt treats them as
 remote for images: `data:` URLs work; image URLs and paths need `--image-url-host` /
 `--image-dir` in `EXTRA_ARGS`.
 
@@ -271,7 +271,7 @@ because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, 
 
 | Knob (env) | Default | Basalt setting |
 |---|---|---|
-| `PACK` / first argument | `models.local/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run`, an Inkling 2 Mini one to `./run-ink`, a DeepSeek-V4.1-Flash one to `./run-deepseek`, a Mistral 5 Nano one to `./run-m5` |
+| `PACK` / first argument | `models.local/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run`, an Inkling 2 Mini one to `./run-ink`, a DeepSeek-V4.1-Flash one to `./run-deepseek`, a Mistral 5 Nano one to `./run-m5`, a Muse Glimmer 1.5 one to `./run-muse` |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`); `int8` is refused by the model |
 | `PLE_IO` | `ram` | `--ple-io ram`: the 59 GiB Engram table is read once at start and locked in RAM, held while the server runs. `direct` passes no flag (the engine's default: a 4 KiB read from the pack per row). An image older than v0.6.0 takes only `direct` |
@@ -312,7 +312,7 @@ Mini's own. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `E
 
 | Knob (env) | Default | Basalt setting |
 |---|---|---|
-| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) whose routed experts the image can decode (NVFP4 or MXFP8 on the pinned one) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, a DeepSeek-V4.1-Flash pack to `./run-deepseek`, a Mistral 5 Nano pack to `./run-m5`, an incomplete file with both byte counts |
+| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) whose routed experts the image can decode (NVFP4 or MXFP8 on the pinned one) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, a DeepSeek-V4.1-Flash pack to `./run-deepseek`, a Mistral 5 Nano pack to `./run-m5`, a Muse Glimmer 1.5 pack to `./run-muse`, an incomplete file with both byte counts |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum; the engine's own default is 8192) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`): 32 KiB a position, 16 KiB with `fp8` |
 | `PARALLEL` | `4` | `--max-running`, or `--parallel`, as for `./run` (1..8; the engine takes up to 64 from v0.6.0). The owner's choice (Plan 20, 2026-12-02); before it, `1`. The slots share one KV pool and each can reach `MAX_CONTEXT`; by the engine's own sizing all four can hold 362,144 tokens at once with every expert on the card — not booted yet. `PARALLEL=1` serves one request at a time; `EXTRA_ARGS='--kv-pool full'` holds every slot's whole context from the start (v0.8.0 removed `--no-kv-pool`) |

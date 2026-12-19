@@ -696,6 +696,13 @@ k=$(API_KEY=k3y DRY_RUN=1 ./run-muse "$ikd/Fake-Muse.basalt" 2>&1); [[ $k == *k3
 mur=$(DRY_RUN=1 ./run-muse 2>&1)        # its default: the real pack
 need muse-default "$mur" '--max-context 1048576' '--kv int8' "$sf 6" '--vision dynamic' '--reasoning-effort xhigh' \
      'serve /models/Muse-Glimmer-1.5-30B-NVFP4.basalt' '(DRY_RUN) nothing started'
+mup=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$mur")
+for l in './run' './run-hy4' './run-ink' './run-deepseek' './run-m5'; do     # and the other five send a Muse pack to ./run-muse (Plan 33 T2)
+  for p in "$ikd/Fake-Muse.basalt" "${mup:-/nonexistent/no-default-muse-pack}"; do
+    x=$(DRY_RUN=1 "$l" "$p" 2>&1) && echo "FAIL(dry:muse-pointer) $l took a Muse Glimmer pack"
+    [[ $x == *'./run-muse instead'* ]] || echo "FAIL(dry:muse-pointer) $l does not name ./run-muse for $p"
+  done
+done
 rm -rf "$ikd"
 # ./run-qwen4: ./run with Qwen4's pack, context and sampling defaults (Plan 21) and, from 2026-12-04, the owner's
 # six slots and effort xhigh, and from Plan 27 (2026-12-07) the MTP drafter; the caller's EXTRA_ARGS come last, and

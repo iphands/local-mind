@@ -12,7 +12,8 @@
 # of experts, 8.9 GiB of the rest (projections, head, embedding, the 3.1 GiB vision tower). Upstream sizes it
 # for a 32 GB card with the experts it cannot hold computed by the CPU; by the sizes this card holds every one
 # of them (the start's `weights:` line says; unconfirmed until the first boot).
-# Upstream guide: vendor/basalt/docs/models/mistral5.md. Other packs: ./run, ./run-hy4, ./run-ink, ./run-deepseek.
+# Upstream guide: vendor/basalt/docs/models/mistral5.md. Other packs: ./run, ./run-hy4, ./run-ink, ./run-deepseek,
+# ./run-muse.
 # Needs an image of Basalt v0.9.0 or later (the first with the model).
 #
 # Knobs (env)        default                                    Basalt setting
@@ -148,6 +149,8 @@ case $arch in
                 "  serve it with ./run-ink instead." ;;
   deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
                   "  serve it with ./run-deepseek instead." ;;
+  museglimmer) die "$PACK is a Muse Glimmer 1.5 pack (architecture museglimmer)." \
+                   "  serve it with ./run-muse instead." ;;
   *) die "$PACK is not a Mistral 5 Nano pack (architecture '${arch:-unreadable}', want mistral5)." \
          "  ./run-m5 passes Mistral 5 Nano's flags only." ;;
 esac
