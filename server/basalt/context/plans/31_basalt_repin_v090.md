@@ -271,7 +271,7 @@ boot shows the RAM copy); re-read; move the plan and tracker to `completed/`.
 ## Verification Checklist
 
 - [x] T1: the image's `ai.basalt.ref` label is `e013a79b3a598630784c716f058a0db1185e9f2e` and `ai.basalt.patches` names `0001-buffered-io-switch.patch:464ef2bdd98a` and `0003-load-in-file-order.patch:466a7bc5bb98`; gate 1–6 with 2c and 5b pass on it, with `server env ok`; the controls of 5 and 5b fail
-- [ ] T4: the image's `ai.basalt.ref` label is `0a44663b1b26c2965e26979071dd7a7929732d48` with T1's two patch labels; gate 1–6 with 2c and 5b pass on it; the controls of 5 and 5b fail
+- [x] T4: the image's `ai.basalt.ref` label is `0a44663b1b26c2965e26979071dd7a7929732d48` with T1's two patch labels; gate 1–6 with 2c and 5b pass on it; the controls of 5 and 5b fail
 - [ ] T2: `scripts/loader-test` on the card prints `loader_test: ok` with no `no CUDA device` line
 - [ ] T2: a launcher on that image (`--version` `v0.9.0`) loads its pack with every share complete and serves requests `end=stop`; the other launchers are recorded or `skipped` with the reason
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing

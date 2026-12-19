@@ -129,8 +129,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   Next **T3**, **the owner's** boot of `./run-deepseek` with a reply and a 10k+ token prompt. Then T4.
 - **Plan 31** — Repin Basalt to v0.9.0: in progress, 1/4 tasks done (T1: pin `e013a79`, `patches/0001` and `0003` re-fitted, the owner's
   image `cu1343-sm120-e013a79` built 2026-12-18, gate 1–6 with 2c and 5b pass on it). Revised 2026-12-18: **T4** moves the pin to `main`
-  `0a44663` (v0.9.0 and 45 commits, mostly Mistral 5 fixes); agent half done, both patches fit unchanged. Next **the owner's** `./build`,
-  then T2 (`scripts/loader-test` on the card, boots on T4's image), then T3.
+  `0a44663` (v0.9.0 and 45 commits, mostly Mistral 5 fixes), done: both patches unchanged, the owner's image `cu1343-sm120-0a44663`,
+  gate 1–6 with 2c and 5b pass on it. Next T2 (`scripts/loader-test` on the card, boots on T4's image), then T3.
 - **Plan 32** — Mistral 5 Nano launcher `./run-m5`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b, README;
   T2: `./run`, `./run-hy4`, `./run-ink`, `./run-deepseek` point a `mistral5` pack at it; gate 1–6 pass on the `e013a79` image).
   T3 done: the owner's boot of 2026-12-18 holds 512 of 512 experts a layer on the card; four hours, 172 requests `end=stop`, tool calls

@@ -10,10 +10,14 @@ Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-12-18):** built on Basalt v0.9.0 (`e013a79`, `iphands/basalt-blackwell:cu1343-sm120-e013a79`,
+**Status (2026-12-18, later):** pinned to Basalt `main` at `0a44663` (v0.9.0 and 45 commits; the code ones mostly Mistral 5 speed and
+tool-call fixes; Plan 31 T4), built as `iphands/basalt-blackwell:cu1343-sm120-0a44663`. Both patches fit unchanged. The
+model-free gate passes on the image, `server env ok` included. The engine still prints `v0.9.0` for `--version`. The v0.9.0
+image is the rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-e013a79 ./run-m5`.
+
+**Before that (2026-12-18):** built on Basalt v0.9.0 (`e013a79`, `iphands/basalt-blackwell:cu1343-sm120-e013a79`,
 Plan 31) with patches `0001` and `0003`, each re-fitted for one line of the new tree. The model-free gate passes on the
-image, `server env ok` included. No launcher's boot is recorded on it yet. The v0.8.0 image `cu1343-sm120-bb70ebe` is the
-rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-bb70ebe ./run-qwen4`.
+image, `server env ok` included. `./run-m5` served four hours of agent traffic on it (Plan 32 T3).
 
 **Before that (2026-12-16):** built on Basalt v0.8.0 (`bb70ebe`, `iphands/basalt-blackwell:cu1343-sm120-bb70ebe`,
 Plan 29) with patches `0001` (unchanged) and `0003` (its test half re-fitted for this pin); the server's venv is made
@@ -135,7 +139,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `e013a79b` (v0.9.0, pinned 2026-12-18; before that `bb70ebec`, v0.8.0, `fc721dec`, v0.7.3, `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
+`versions.env`: Basalt `0a44663b` (`main`, v0.9.0 and 45 commits, pinned 2026-12-18; before that `e013a79b`, v0.9.0, `bb70ebec`, v0.8.0, `fc721dec`, v0.7.3, `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
 `111b050d`, v0.6.0, `400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
@@ -143,7 +147,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-e013a79 (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-0a44663 (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -184,7 +188,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-e013a79` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-0a44663` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a
