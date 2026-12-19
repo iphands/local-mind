@@ -154,7 +154,7 @@ The project gate (RULES.md Rule A) follows every **Verify** below.
 - [x] T1: `check-config` and `test-backend` pass on both files; the live file is ignored by git
 - [x] T2: `just --dry-run run-two` prints the `runstream` command plus the config
 - [x] T3: `model-switcher status` lists `cosmo-alt` with `cosmo-proxy`'s limits
-- [ ] T4: `model-switcher status` shows both reviewers on `cosmo-alt#high`, the primaries unchanged
+- [x] T4: `model-switcher status` shows both reviewers on `cosmo-alt#high`, the primaries unchanged
 - [ ] T5: the routing matrix and the reasoning capture match the expected observation
 - [ ] Owner: one real review through `just run-two`
 - [ ] All: the project gate (Rule A) passes on the final commit

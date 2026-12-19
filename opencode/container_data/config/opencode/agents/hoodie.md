@@ -1,7 +1,7 @@
 ---
 description: Junior Engineer - usability, performance, creativity
 mode: subagent
-model: cosmo-proxy/cosmo-proxy#high
+model: cosmo-proxy/cosmo-alt#high
 color: "#44BA81"
 steps: 8
 permissions:

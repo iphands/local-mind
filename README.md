@@ -149,6 +149,11 @@ cargo run --release -- run --config config.yaml
 
 The proxy listens on `:8799` by default and routes to the backend LLM servers.
 
+With two servers up (`server/basalt/run-two`), `just run-two` in `llama-proxy/` serves both: `neckbeard` and
+`hoodie` ask for `cosmo-alt`, which goes to `:8710`, and everything else goes to `:8700`. `just runstream` sends
+all of it to `:8700`, so the agent files stay the same either way. `bin/model-switcher all` would overwrite those
+two pins.
+
 ### 3. Launch the Dev Container
 
 ```bash
