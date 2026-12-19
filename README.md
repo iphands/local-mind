@@ -170,6 +170,17 @@ opencode
 
 The `local-mind` agent is configured as the default. It will automatically coordinate with `neckbeard` and `hoodie` for all code changes.
 
+### Blender
+
+OpenCode starts a headless Blender for each project directory, through the
+[Blender Lab MCP server](https://projects.blender.org/lab/blender_mcp). Ask `local-mind` to model,
+run Blender Python, or render; files land wherever you tell it.
+
+- Check it with `opencode mcp list`. Reconnect or disconnect it from `/mcps`. Logs are in `/tmp/blender-mcp/`.
+- There is no window, so the screenshot tools fail. Have the agent render a PNG and read that.
+- Cycles renders on the CPU; the launcher hides the CUDA devices, which the model servers use.
+- The scene lives in memory until it is saved to a `.blend`.
+
 ## LLM Providers
 
 All providers use OpenAI-compatible APIs:
