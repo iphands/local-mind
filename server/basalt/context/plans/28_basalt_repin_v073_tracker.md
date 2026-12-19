@@ -23,7 +23,7 @@
    ```bash
    ./build                    # ~10 min; its log: captures/build_<date>_fc721de.log
    scripts/loader-test        # with the server on :8700 stopped: loader_test's card cases on the RTX PRO 6000
-   ./run-qwen4                # or the launcher he wants; then use it
+   ./run-qwen4-35b-a3b        # or the launcher wanted (renamed at Plan 34); then use it
    ```
 5. Commit per task as `[basalt][P28][T<n>][<topic>] <summary>`, with **this tracker's row in the same
    commit**. Never push.

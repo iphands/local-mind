@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Serve an Inkling 2 Mini Basalt pack on :8700: ./run-ink [PACK.basalt]
+# Serve an Inkling 2 Mini Basalt pack on :8700: ./run-inkling2-mini [PACK.basalt]
 #
-#   ./run-ink               4 slots, each up to 362144 tokens (one shared KV pool)
-#   DRY_RUN=1 ./run-ink …   every check, then print the docker command; starts and creates nothing
+#   ./run-inkling2-mini               4 slots, each up to 362144 tokens (one shared KV pool)
+#   DRY_RUN=1 ./run-inkling2-mini …   every check, then print the docker command; starts and creates nothing
 #
 # Inkling 2 Mini (Thinking Machines Lab, architecture inkling2, Basalt 0.5.5 or later) is neither
 # Flash-Next nor Hy4-flash: it has no n-gram table and no --ple-io, its KV formats are fp16 and fp8,
 # it runs on one card. From Basalt 0.6.0 its slots share one KV pool and decode together, up to 8 rows a
 # pass (upstream: 64 requests at once on an RTX 5090). Its pack is one 19.6 GB file.
-# Flash-Next packs: ./run. Hy4-flash packs: ./run-hy4.
+# Flash-Next packs: ./run-qwen3.8-flash-next. Hy4-flash packs: ./run-hy4-flash.
 #
 # Knobs (env)        default                                    Basalt setting
 #   PACK / $1        /mnt/noir/…/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt  serve <pack> (its dir mounted :ro at /models)
-#                    (the NFS copy; a local one: PACK=models.local/<pack> ./run-ink)
+#                    (the NFS copy; a local one: PACK=models.local/<pack> ./run-inkling2-mini)
 #   MAX_CONTEXT      362144                                     --max-context (1024..1048576; the engine's own default is 8192)
 #   KV               fp16                                       --kv   (fp16 | fp8); 32 KiB a position, 16 KiB with fp8
 #   PARALLEL         4                                          --max-running (1..8; --parallel on an image of v0.6.2
@@ -40,10 +40,10 @@
 # turns it off, '--spec N' caps the window (the engine's default is 8). Thinking is a request's
 # reasoning_effort, not a flag; at "none" the model still writes a short thinking block.
 #
-# Defaults are starting values (Plan 14, 2026-11-21): ./run's context and port, upstream's KV default.
+# Defaults are starting values (Plan 14, 2026-11-21): ./run-qwen3.8-flash-next's context and port, upstream's KV default.
 # Not measured, and not yet the owner's choices.
 #
-# The docker half of this file repeats ./run's and ./run-hy4's on purpose (Plan 11 § Why a second
+# The docker half of this file repeats ./run-qwen3.8-flash-next's and ./run-hy4-flash's on purpose (Plan 11 § Why a second
 # launcher): change the container shape in one and change it in the others.
 set -euo pipefail
 
@@ -60,7 +60,7 @@ pack_arg=
 for a in "$@"; do
   case $a in
     -h|--help) usage ;;
-    -*) die "unknown option '$a' (./run-ink --help)." ;;
+    -*) die "unknown option '$a' (./run-inkling2-mini --help)." ;;
     *) [[ -z $pack_arg ]] || die "one pack only, got '$pack_arg' and '$a'."
        pack_arg=$a ;;
   esac
@@ -87,7 +87,7 @@ if ! [[ $MAX_CONTEXT =~ ^[1-9][0-9]*$ ]] || (( MAX_CONTEXT < 1024 || MAX_CONTEXT
   die "MAX_CONTEXT must be 1024..1048576 for Inkling 2 Mini, got '$MAX_CONTEXT'."
 fi
 [[ $KV == fp16 || $KV == fp8 ]] || die "KV must be fp16 or fp8 for Inkling 2 Mini, got '$KV'." \
-                                       "  int8, nvfp4 and k8v4 are for ./run's packs."
+                                       "  int8, nvfp4 and k8v4 are for ./run-qwen3.8-flash-next's packs."
 [[ $PARALLEL =~ ^[1-8]$ ]] || die "PARALLEL must be 1..8, got '$PARALLEL'."
 # Basalt 0.6.0 removed --slot-full-context and the per-slot split it switched off: every slot now gets
 # the whole MAX_CONTEXT. SLOT_FULL_CONTEXT=1 asked for exactly that and is accepted; anything else
@@ -109,7 +109,7 @@ case $PACK in
 esac
 [[ -f $PACK ]] || die "pack not found: $PACK" \
                        "  the default is the NFS copy (is /mnt/noir mounted? has the download finished?);" \
-                       "  or name another: PACK=<path> ./run-ink"
+                       "  or name another: PACK=<path> ./run-inkling2-mini"
 [[ -r $PACK ]] || die "pack not readable: $PACK"
 magic=$(LC_ALL=C head -c 8 -- "$PACK" | tr -d '\0')
 [[ $magic == BASALTMF ]] || die "$PACK is not a .basalt pack (first bytes '$magic', want 'BASALTMF')."
@@ -126,17 +126,17 @@ arch=$(pack_arch "$PACK")
 case $arch in
   inkling2) ;;
   qwen4exp) die "$PACK is a Flash-Next pack (architecture qwen4exp)." \
-                "  serve it with ./run instead." ;;
+                "  serve it with ./run-qwen3.8-flash-next instead." ;;
   hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack (architecture $arch)." \
-                            "  serve it with ./run-hy4 instead." ;;
+                            "  serve it with ./run-hy4-flash instead." ;;
   deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
-                  "  serve it with ./run-deepseek instead." ;;
+                  "  serve it with ./run-deepseek-v4.1-flash instead." ;;
   mistral5) die "$PACK is a Mistral 5 Nano pack (architecture mistral5)." \
-                "  serve it with ./run-m5 instead." ;;
+                "  serve it with ./run-mistral5-nano instead." ;;
   museglimmer) die "$PACK is a Muse Glimmer 1.5 pack (architecture museglimmer)." \
-                   "  serve it with ./run-muse instead." ;;
+                   "  serve it with ./run-muse-glimmer1.5-30b instead." ;;
   *) die "$PACK is not an Inkling 2 Mini pack (architecture '${arch:-unreadable}', want inkling2)." \
-         "  ./run-ink passes Inkling 2 Mini's flags only." ;;
+         "  ./run-inkling2-mini passes Inkling 2 Mini's flags only." ;;
 esac
 # Basalt 0.6.0 decodes Inkling 2 Mini's routed experts only as NVFP4 (ggml type 40) or MXFP8 (46):
 # vendor/basalt/src/models/inkling2/kernels/experts.cu, check_call. On it a pack with any other
@@ -158,13 +158,13 @@ if [[ -n $odd_types && -z ${IMAGE_OVERRIDE:-} ]]; then
         "  (ggml type numbers from its experts.layout: 40 = NVFP4, 46 = MXFP8; type 8 is Q8_0, the v0.5.5" \
         "   pack's layers 20-23. On Basalt 0.6.0 it loads, then fails every request. 0.6.1 on has a general" \
         "   decode path for such layers; it has not been booted here, so it is not taken for granted.)" \
-        "  serve the current pack instead; it is this launcher's default (./run-ink with no pack named)." \
+        "  serve the current pack instead; it is this launcher's default (./run-inkling2-mini with no pack named)." \
         "  If it is not on disk, fetch it where the packs are kept:" \
         "    hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt --local-dir ." \
         "  or name the image yourself. One older than Basalt 0.6.0, where this pack has served:" \
-        "    IMAGE_OVERRIDE=$IMAGE:cu1343-sm120-400b411 ./run-ink $PACK" \
+        "    IMAGE_OVERRIDE=$IMAGE:cu1343-sm120-400b411 ./run-inkling2-mini $PACK" \
         "  One built from Basalt 0.6.1 or later, to try its new path (untested here):" \
-        "    IMAGE_OVERRIDE=<that image's tag> ./run-ink $PACK"
+        "    IMAGE_OVERRIDE=<that image's tag> ./run-inkling2-mini $PACK"
   fi
 fi
 pack_real=$(realpath -e -- "$PACK")

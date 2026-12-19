@@ -128,7 +128,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 WORKDIR /opt/basalt
 EXPOSE 8700
 STOPSIGNAL SIGTERM
-# Last, so nothing above runs as it. 1000 is `ubuntu` in the Ubuntu 24.04 base; ./run passes
+# Last, so nothing above runs as it. 1000 is `ubuntu` in the Ubuntu 24.04 base; ./run-qwen3.8-flash-next passes
 # HOME=/home/ubuntu (Basalt's cache folder is ~/.cache/basalt/).
 USER 1000:1000
 ENTRYPOINT ["/opt/basalt/bin/basalt"]

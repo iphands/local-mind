@@ -21,7 +21,7 @@
    ./build                    # ~10 min; its log: captures/build_<date>_ae6bfba.log
    docker stop basalt
    scripts/loader-test        # loader_test's card cases on the RTX PRO 6000; paste its last lines
-   ./run-qwen4                # or the launcher wanted; then use it
+   ./run-qwen4-35b-a3b        # or the launcher wanted (renamed at Plan 34); then use it
    ```
 5. Commit per task as `[basalt][P31][T<n>][<topic>] <summary>`, with **this tracker's row in the same commit**. Never push.
 6. Rule P1: other writers are live here. Stage explicit paths; re-read `SERIES.md` before editing it.

@@ -9,7 +9,7 @@
 # Runs ON noir (the NFS server), as root: locking 103 GiB needs RLIMIT_MEMLOCK raised, which only root
 # (or a unit with LimitMEMLOCK=infinity) can do. Python 3 standard library only.
 #
-# Why: ./run-deepseek reads the 1214 UD-IQ1_M pack's Engram table (103 GiB) a 4 KiB row at a time over NFS
+# Why: ./run-deepseek-v4.1-flash reads the 1214 UD-IQ1_M pack's Engram table (103 GiB) a 4 KiB row at a time over NFS
 # (--ple-io direct). cosmo's RAM cannot cache it beside the experts it holds, so every row noir does not
 # hold is a seek on noir's array: 29.0 ms a row, measured 2026-12-16 (BUFFERED_IO=0 ./preload --check),
 # against 0.05 ms for a row in noir's RAM (Plan 11, 2026-11-20). An unlocked page cache can drop the table

@@ -43,7 +43,7 @@ load_pins
   || die "IMAGE ($IMAGE) is not a plain <user>/<repo> name (a registry host or port would be read" \
          "  as part of the tag, and docker.io is assumed everywhere here) — check versions.env."
 
-# Both spellings, union, fail-safe: a DRY_RUN=0 left in the environment by ./run must not be able to
+# Both spellings, union, fail-safe: a DRY_RUN=0 left in the environment by ./run-qwen3.8-flash-next must not be able to
 # turn PUSH_DRY_RUN=1 into a real push.
 if [[ ${DRY_RUN:-0} == 1 || ${PUSH_DRY_RUN:-0} == 1 ]]; then dry=1; else dry=0; fi
 if (( dry )); then echo "== DRY_RUN"; fi

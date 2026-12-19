@@ -38,7 +38,7 @@
 ## Scope
 
 **In**: the seven launchers, `lib/common.sh`, `preload`, `publish`, `Dockerfile` (a comment), `scripts/lock-deepseek-engram`,
-`README.md`, `CLAUDE.md`, `AGENTS.md`, `context/plans/RULES.md` (the gate and its prose), the resume commands of the open
+`README.md`, `AGENTS.md` (which `CLAUDE.md` links to), `context/plans/RULES.md` (the gate and its prose), the resume commands of the open
 trackers, `context/` harvest.
 **Out**: closed and open plans' bodies and evidence, `SERIES.md`'s history lines, `context/distilled.md`, `pitfalls.md`,
 `high_level.md` and `audit/`: dated records of what ran under the old names. They stay as written (RULES Rule B: history is
@@ -125,6 +125,6 @@ no old name left in an in-scope file (`grep`). Refuted by any other difference i
 
 ## Verification Checklist
 
-- [ ] T1: the before/after dry runs differ only in launcher names; gate 1–6 with 2c and 5b pass on the new names; no old name in an in-scope file
+- [x] T1: the before/after dry runs differ only in launcher names; gate 1–6 with 2c and 5b pass on the new names; no old name in an in-scope file
 - [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

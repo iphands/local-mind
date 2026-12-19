@@ -11,7 +11,7 @@
 # a seek on the server's disks (about 1k reads/s, 12 ms each); cached on the server it is 0.05 ms
 # (164k reads/s; Plan 11, 2026-11-20), and cached on this machine it is no round trip at all.
 # BUFFERED_IO says which caches count, and must match the launcher's:
-#   1 (default)  the engine reads through the page cache (./run-hy4's default, patch 0001): this reads
+#   1 (default)  the engine reads through the page cache (./run-hy4-flash's default, patch 0001): this reads
 #                the section the same way, so this machine AND the server both keep it
 #   0            the engine reads with O_DIRECT, which skips this machine's cache: this reads with
 #                O_DIRECT too, so only the server keeps it
@@ -19,7 +19,7 @@
 # from the pack's own section table.
 #
 # Knobs (env)   default
-#   PACK / *.basalt argument   models.local/Hy4-flash-NVFP4.basalt (./run-hy4's default; for an NFS copy, name it)
+#   PACK / *.basalt argument   models.local/Hy4-flash-NVFP4.basalt (./run-hy4-flash's default; for an NFS copy, name it)
 #   sections (other arguments) engram
 #   BUFFERED_IO 1       see above
 #   BS          16M     dd block size for the read

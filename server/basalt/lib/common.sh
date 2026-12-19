@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared guards and helpers for ./build, ./run, ./run-hy4, ./run-ink and ./preload (sourced, not executed).
+# Shared guards and helpers for ./build, ./run-qwen3.8-flash-next, ./run-hy4-flash, ./run-inkling2-mini and ./preload (sourced, not executed).
 #
 # Sourcing it RUNS the guards: a DOCKER that is an array, empty, or names sudo; a root launcher; a
 # docker socket that does not answer. Each one exits 1 at source time, before the caller's first

@@ -3,9 +3,9 @@
 [Basalt](https://github.com/jesdga95/basalt) (a local inference engine, first for
 **Qwen3.8-Flash-Next**) built from a pinned commit in our own image for the RTX PRO 6000 Blackwell
 (sm_120), and launchers that serve a `.basalt` pack on `:8700` with an OpenAI- and
-Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy4-flash**,
-`./run-ink` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek` for **DeepSeek-V4.1-Flash**,
-`./run-m5` for **Mistral 5 Nano Preview**, `./run-muse` for Meta's **Muse Glimmer 1.5**.
+Anthropic-compatible API: `./run-qwen3.8-flash-next` for Flash-Next, `./run-hy4-flash` for Tencent's **Hy4-flash**,
+`./run-inkling2-mini` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek-v4.1-flash` for **DeepSeek-V4.1-Flash**,
+`./run-mistral5-nano` for **Mistral 5 Nano Preview**, `./run-muse-glimmer1.5-30b` for Meta's **Muse Glimmer 1.5**.
 
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
@@ -13,110 +13,110 @@ when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belo
 **Status (2026-12-19):** pinned to Basalt `main` at `ae6bfba` (the v0.10.0 tag and two commits; Plan 31 T5). No flag
 removed; both patches apply unchanged. Built as `iphands/basalt-blackwell:cu1343-sm120-ae6bfba` (`--version` `v0.10.0`); the
 model-free gate passes on it, `server env ok` included. The previous image is the rollback:
-`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-0a44663 ./run-m5`.
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-0a44663 ./run-mistral5-nano`.
 
 **Before that (2026-12-18, later):** pinned to Basalt `main` at `0a44663` (v0.9.0 and 45 commits; the code ones mostly Mistral 5 speed and
 tool-call fixes; Plan 31 T4), built as `iphands/basalt-blackwell:cu1343-sm120-0a44663`. Both patches fit unchanged. The
 model-free gate passes on the image, `server env ok` included. The engine still prints `v0.9.0` for `--version`. The v0.9.0
-image is the rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-e013a79 ./run-m5`.
+image is the rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-e013a79 ./run-mistral5-nano`.
 
 **Before that (2026-12-18):** built on Basalt v0.9.0 (`e013a79`, `iphands/basalt-blackwell:cu1343-sm120-e013a79`,
 Plan 31) with patches `0001` and `0003`, each re-fitted for one line of the new tree. The model-free gate passes on the
-image, `server env ok` included. `./run-m5` served four hours of agent traffic on it (Plan 32 T3).
+image, `server env ok` included. `./run-mistral5-nano` served four hours of agent traffic on it (Plan 32 T3).
 
 **Before that (2026-12-16):** built on Basalt v0.8.0 (`bb70ebe`, `iphands/basalt-blackwell:cu1343-sm120-bb70ebe`,
 Plan 29) with patches `0001` (unchanged) and `0003` (its test half re-fitted for this pin); the server's venv is made
 by the build from upstream's `uv.lock`. The model-free gate passes on the image, `server env ok` included.
-`./run-deepseek` (Plan 30) loads DeepSeek-V4.1-Flash on it; that boot's prompts were slowed by Engram reads from NFS. No other
+`./run-deepseek-v4.1-flash` (Plan 30) loads DeepSeek-V4.1-Flash on it; that boot's prompts were slowed by Engram reads from NFS. No other
 launcher's boot is recorded on it yet. The v0.7.3 image `cu1343-sm120-fc721de` is the rollback:
-`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-fc721de ./run-qwen4`.
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-fc721de ./run-qwen4-35b-a3b`.
 
 **Before that (2026-12-12):** built on Basalt v0.7.3 (`fc721de`, `iphands/basalt-blackwell:cu1343-sm120-fc721de`,
 Plan 28) with patches `0001` (unchanged) and `0003` (re-fitted for this pin). The model-free gate passes on the
-image, and **Qwen4-35B-A3B loads on it** (`./run-qwen4`, 2026-12-12: 30.6 GiB from NFS in file order in 30.7 s,
+image, and **Qwen4-35B-A3B loads on it** (`./run-qwen4-35b-a3b`, 2026-12-12: 30.6 GiB from NFS in file order in 30.7 s,
 the n-gram table now part of the same pass, MTP drafting); no finished request had been read when this was
 written. The owner reports `scripts/loader-test` passing on the card. The other launchers have not been booted
 on it. The v0.7.1 image `cu1343-sm120-7f065b4` is the rollback:
-`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-7f065b4 ./run-qwen4`.
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-7f065b4 ./run-qwen4-35b-a3b`.
 
 **Before that (2026-12-07):** built on Basalt v0.7.1 (`7f065b4`, `iphands/basalt-blackwell:cu1343-sm120-7f065b4`,
 Plan 26) with patches `0001` and `0003`. **Qwen4-35B-A3B served on it** from 2026-12-07 to 2026-12-12
-(`./run-qwen4`, MTP drafting, the pack read from NFS in file order: 21.3 GB of weights in 48 s). The other
+(`./run-qwen4-35b-a3b`, MTP drafting, the pack read from NFS in file order: 21.3 GB of weights in 48 s). The other
 launchers were not booted on it.
 
 **Earlier (2026-12-05):** built on Basalt v0.7.0 (`bf55f01`, `iphands/basalt-blackwell:cu1343-sm120-bf55f01`,
 Plan 24) with the buffered-io patch only. The model-free gate passes on the image; **Qwen4-35B-A3B serves
-on it** with the pack published on 2026-12-05 (`./run-qwen4`: loaded in 15.0 s, every expert on the card,
+on it** with the pack published on 2026-12-05 (`./run-qwen4-35b-a3b`: loaded in 15.0 s, every expert on the card,
 DFlash 2 drafting). That pack does not load on any older image here (`lacks … hc8 section`). The other
 launchers have not been booted on it. The `fb5945a` image (Plan 21) is the rollback, with the pack before
-2026-12-05 only: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-fb5945a ./run-qwen4`.
+2026-12-05 only: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-fb5945a ./run-qwen4-35b-a3b`.
 
 **Before that (2026-12-04):** Basalt `main` at `fb5945a` (`iphands/basalt-blackwell:cu1343-sm120-fb5945a`,
 Plan 21), an unreleased commit, for the first Qwen4-35B-A3B pack, with our held-fence patch from that day's
 second build. The v0.6.2 image is the rollback for the other models:
-`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-9085245 ./run-ink`.
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-9085245 ./run-inkling2-mini`.
 
 **Before that (2026-12-02):** Basalt v0.6.2 (`iphands/basalt-blackwell:cu1343-sm120-9085245`,
 Plan 19) with our buffered-io patch, which fits this release as it stands (§ *Build*); the
-model-free gate passes on that image. **Inkling 2 Mini serves on it** (`./run-ink`, 2026-12-02,
+model-free gate passes on that image. **Inkling 2 Mini serves on it** (`./run-inkling2-mini`, 2026-12-02,
 Plan 19 T3): the MX8 pack loaded in 37.5 s from a cold NFS read, every expert on the card, and the
 first 106 requests all finished, prompts up to 177,771 tokens, long prompts read at about 13,000
-tok/s and replies at 216 to 583 tok/s. **`./run` and `./run-hy4` have not been booted on this image**, nor
-on the two before it: `./run` last booted on v0.5.5 and `./run-hy4` on v0.5.0. v0.6.1 and v0.6.2
+tok/s and replies at 216 to 583 tok/s. **`./run-qwen3.8-flash-next` and `./run-hy4-flash` have not been booted on this image**, nor
+on the two before it: `./run-qwen3.8-flash-next` last booted on v0.5.5 and `./run-hy4-flash` on v0.5.0. v0.6.1 and v0.6.2
 remove or rename no flag. They add `POST /sleep` and `POST /wake`, which give the card to another
 workload and take it back. Like the **request monitor** that v0.6.0 added (always on: the server
 keeps each model's last 100 prompts and replies and serves them at `/api/monitor`), they answer
 anyone the port answers unless `API_KEY` is set (§ *Run*).
 The v0.6.0 image (`cu1343-sm120-111b050`, Plan 16) is kept as the rollback and takes every
-launcher's flags as they are: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-111b050 ./run-ink`.
+launcher's flags as they are: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-111b050 ./run-inkling2-mini`.
 **Inkling 2 Mini** served on it from 2026-11-28 to 2026-12-02 (Plans 18 and 16): upstream's current
 pack (`…NVFP4-MX8.basalt`, the default) loaded in 4.5 s, and 609 requests had finished when the log
 was last read, prompts up to 307,614 tokens. The boot before that one failed: the pack in use
 since v0.5.5 (`…NVFP4-q8.basalt`) loads on v0.6.0 and then ends every request with `inkling2
 experts_gate_up: the experts' formats or shape`. v0.6.0's decode takes NVFP4 or MXFP8 experts only,
-and that pack stores layers 20–23 as Q8_0; `./run-ink` refuses that pack instead of starting
+and that pack stores layers 20–23 as Q8_0; `./run-inkling2-mini` refuses that pack instead of starting
 (§ *Prerequisites*). The MX8 pack has MXFP8 in those layers; its sha256 is the model card's.
 v0.6.0 removed `--slot-full-context`: the launchers no longer pass it, and every slot gets the
 whole `MAX_CONTEXT` without it.
 The v0.5.7 image (`cu1343-sm120-400b411`, Plan 15) is kept too. It still needs the
 removed flag for more than one slot:
-`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 EXTRA_ARGS=--slot-full-context ./run`
-(`./run-hy4` at one slot needs the `IMAGE_OVERRIDE` and `PLE_IO=direct`; for Inkling the
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 EXTRA_ARGS=--slot-full-context ./run-qwen3.8-flash-next`
+(`./run-hy4-flash` at one slot needs the `IMAGE_OVERRIDE` and `PLE_IO=direct`; for Inkling the
 proven pair is that image with the old pack:
-`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 ./run-ink /mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt`).
+`IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-400b411 ./run-inkling2-mini /mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-q8.basalt`).
 On that image
-**Inkling 2 Mini** (`./run-ink`, Plan 14) served from 2026-11-25 to 2026-11-28 (Plan 15 T2): every
+**Inkling 2 Mini** (`./run-inkling2-mini`, Plan 14) served from 2026-11-25 to 2026-11-28 (Plan 15 T2): every
 expert on the card, 1 slot × 362144, 248 requests finished, prompts up to 197,253 tokens. On the
-v0.5.5 image `./run` booted on 2026-11-21 from the NFS pack with buffered reads (Plan 13 T2: 68.4 GiB
+v0.5.5 image `./run-qwen3.8-flash-next` booted on 2026-11-21 from the NFS pack with buffered reads (Plan 13 T2: 68.4 GiB
 loaded in 149.7 s, 3 slots × 362144, a 108,314-token prompt read in 9.4 s). The image holds nine
 models and this project has launchers for three. The last boots
 recorded in both modes are the v0.2.1-era image's (`cu1343-sm120-dc047a7`, Plan 01, 2026-11-04, local pack):
-`./run` loaded in ~40 s, `./run --single` in ~34 s, a 63.29 GiB expert cache in VRAM; clients reach it
+`./run-qwen3.8-flash-next` loaded in ~40 s, `./run-qwen3.8-flash-next --single` in ~34 s, a 63.29 GiB expert cache in VRAM; clients reach it
 as `cosmo-6000` on `cosmo.lan:8700`. The defaults are the owner's choices, not measured winners —
-tuning is a later plan. **Hy4-flash** (`./run-hy4`, Plan 11) booted from the NFS pack on 2026-11-20:
+tuning is a later plan. **Hy4-flash** (`./run-hy4-flash`, Plan 11) booted from the NFS pack on 2026-11-20:
 86.2 GiB loaded in 105.8 s, every expert in VRAM (77.84 GiB), a 456-token prompt answered — and a
-14,150-token prompt stalled on Engram reads from NFS until the engine's watchdog stopped it. From v0.6.0 `./run-hy4` holds that table in RAM (`PLE_IO=ram`, Plan 17; not booted yet). Before that it needed
+14,150-token prompt stalled on Engram reads from NFS until the engine's watchdog stopped it. From v0.6.0 `./run-hy4-flash` holds that table in RAM (`PLE_IO=ram`, Plan 17; not booted yet). Before that it needed
 a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Prerequisites
 
 - Docker 29+ with BuildKit and the NVIDIA runtime, used as yourself (no `sudo`).
-- The pack (173.1 GB). `./run` defaults to the NFS copy,
+- The pack (173.1 GB). `./run-qwen3.8-flash-next` defaults to the NFS copy,
   `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Qwen3.8-FN-UD-Q6_K_XL.basalt` (owner's choice,
   2026-12-07, Plan 25 T1; it was the DQ6_K pack, 131.7 GB, from 2026-11-06; `models` here links to
   `/mnt/noir/scratch/ai/llm/models`). Its first boot from NFS hit the server's 900 s start timeout at 54% of
   the weights (2026-12-07): Plan 25 reads them in file order. Basalt loads weights with
   `O_DIRECT`, which over that copy ran at ~5–10 MB/s on 2026-11-04, before it was defragmented.
-  `PACK=<path> ./run` or a first argument serves any other copy, for example a local one in the
+  `PACK=<path> ./run-qwen3.8-flash-next` or a first argument serves any other copy, for example a local one in the
   gitignored `models.local/`. Prefill reads the PLE n-gram table at random, 16 rows a
   token, so `PLE_IO=direct` from NFS (~2.9k IOPS, 4 KiB random reads, 2026-11-06) stalls a cold
   121k-token prompt past the engine's 60 s watchdog; the default `PLE_IO=ram` reads it once at boot.
-- For `./run-hy4`, the Hy4-flash pack (158.7 GB). It defaults to the local copy,
+- For `./run-hy4-flash`, the Hy4-flash pack (158.7 GB). It defaults to the local copy,
   `models.local/Hy4-flash-NVFP4.basalt` (Plan 25 T1, 2026-12-07: the NFS copy was gone; name one with
   `PACK=<path>`). Hy4-flash looks up 64 rows
   of its Engram n-gram table (59 GiB, 63.4 GB) for every prompt token. From Basalt 0.6.0 it takes
-  `--ple-io`, and `./run-hy4` defaults to `PLE_IO=ram` (Plan 17): the table is read once at start
-  and locked in RAM, as `./run` does for Flash-Next's. **Not booted yet** — the engine's parser
+  `--ple-io`, and `./run-hy4-flash` defaults to `PLE_IO=ram` (Plan 17): the table is read once at start
+  and locked in RAM, as `./run-qwen3.8-flash-next` does for Flash-Next's. **Not booted yet** — the engine's parser
   takes the flag for this pack; that a long prompt is then answered from NFS is still to be shown.
   With `PLE_IO=direct` (the engine's default, and all it could do before v0.6.0) the NFS caveat
   above applies: measured 2026-11-20 from the NFS copy, with direct reads,
@@ -124,20 +124,20 @@ a local copy of the pack (below); no boot from one is recorded yet.
   14,150-token prompt made no progress for 60 s, so the engine's watchdog stopped it. The link is
   not the limit (the same reads run at 164k IOPS once noir has the pages in RAM, about 1k when it
   does not). For `PLE_IO=direct`: serve from local NVMe
-  (`PACK=models.local/Hy4-flash-NVFP4.basalt ./run-hy4`), or run `./preload` first (below), which
+  (`PACK=models.local/Hy4-flash-NVFP4.basalt ./run-hy4-flash`), or run `./preload` first (below), which
   reads the pack's `engram` section once so noir caches it.
-- For `./run-ink`, an Inkling 2 Mini pack whose routed experts are all NVFP4 or MXFP8. The default
+- For `./run-inkling2-mini`, an Inkling 2 Mini pack whose routed experts are all NVFP4 or MXFP8. The default
   is upstream's current one,
   `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` (19,606,374,189
   bytes, sha256 `28ec7072…1b99`, the model card's; layers 0–19 NVFP4, 20–23 MXFP8), there since
   2026-11-28: `hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt --local-dir .`
   where the packs are kept. The v0.5.5 pack beside it (`Inkling-2-Mini-NVFP4-q8.basalt`, 19.7 GB,
   sha256 `f7b4e5f8…3787`, no longer published) keeps layers 20–23 as Q8_0. Basalt 0.6.0 loads that
-  pack and then fails every request, so `./run-ink` reads a pack's `experts.layout` and refuses it
+  pack and then fails every request, so `./run-inkling2-mini` reads a pack's `experts.layout` and refuses it
   on the pinned image; with `IMAGE_OVERRIDE` set the image is your choice and it is served with a
   note. Basalt 0.6.1 on has a decode path for such layers again (upstream #917); it has not been
   booted here, so the refusal stays until one boot shows it. The model
-  has no n-gram table, so nothing here needs `./preload`. `./run-ink` also refuses a pack that is shorter
+  has no n-gram table, so nothing here needs `./preload`. `./run-inkling2-mini` also refuses a pack that is shorter
   than its own header says (a download still running under the final name); a downloader that
   writes a full-size temp file and renames it at the end is simply "pack not found" until then.
 - Nothing else on `:8700`: stop `vllm` (`../vllmcustom`), `../ninfer` or `../ignis` first.
@@ -202,10 +202,10 @@ takes it for the newest local build of the pinned commit. Every name is read fro
 ## Run
 
 ```bash
-./run                      # 3 slots, each with the full 362144-token context
-./run --single             # 1 slot, 362144 tokens
-DRY_RUN=1 ./run            # every check, print the docker command, start nothing
-./run --help               # the knob table
+./run-qwen3.8-flash-next                      # 3 slots, each with the full 362144-token context
+./run-qwen3.8-flash-next --single             # 1 slot, 362144 tokens
+DRY_RUN=1 ./run-qwen3.8-flash-next            # every check, print the docker command, start nothing
+./run-qwen3.8-flash-next --help               # the knob table
 ```
 
 Clients use `http://cosmo.lan:8700/v1` (OpenAI) or `http://cosmo.lan:8700` (Anthropic) and must
@@ -233,23 +233,23 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 | `EXTRA_ARGS` | none | appended last to the serve flags (last wins) |
 | `IMAGE_OVERRIDE` | the newest image built for `BASALT_SHA` | the image to run |
 
-`./run` refuses to start while anything publishes `:8700` or a `vllm`, `ninfer`, `ignis` or
+`./run-qwen3.8-flash-next` refuses to start while anything publishes `:8700` or a `vllm`, `ninfer`, `ignis` or
 `basalt` container runs, and refuses a pack that is not a `.basalt` file (a `.ninfer` path is named
-as NInfer's) or that is a Hy4-flash, an Inkling 2 Mini, a DeepSeek-V4.1-Flash, a Mistral 5 Nano or a Muse Glimmer 1.5 pack (it names `./run-hy4`, `./run-ink`, `./run-deepseek`, `./run-m5` or `./run-muse`). Requests from the host arrive through the docker bridge, so Basalt treats them as
+as NInfer's) or that is a Hy4-flash, an Inkling 2 Mini, a DeepSeek-V4.1-Flash, a Mistral 5 Nano or a Muse Glimmer 1.5 pack (it names `./run-hy4-flash`, `./run-inkling2-mini`, `./run-deepseek-v4.1-flash`, `./run-mistral5-nano` or `./run-muse-glimmer1.5-30b`). Requests from the host arrive through the docker bridge, so Basalt treats them as
 remote for images: `data:` URLs work; image URLs and paths need `--image-url-host` /
 `--image-dir` in `EXTRA_ARGS`.
 
-### Qwen4-35B-A3B, for coding: `./run-qwen4`
+### Qwen4-35B-A3B, for coding: `./run-qwen4-35b-a3b`
 
 ```bash
-./run-qwen4                # 6 slots, each up to 400000 tokens, reasoning effort xhigh
-PARALLEL=3 ./run-qwen4     # fewer slots (1..8); ./run-qwen4 --single is one
-EFFORT=high ./run-qwen4    # the model card's own default effort
-DRAFTER=dflash2 ./run-qwen4  # the engine's own drafter on one card, as before 2026-12-07
+./run-qwen4-35b-a3b                # 6 slots, each up to 400000 tokens, reasoning effort xhigh
+PARALLEL=3 ./run-qwen4-35b-a3b     # fewer slots (1..8); ./run-qwen4-35b-a3b --single is one
+EFFORT=high ./run-qwen4-35b-a3b    # the model card's own default effort
+DRAFTER=dflash2 ./run-qwen4-35b-a3b  # the engine's own drafter on one card, as before 2026-12-07
 ```
 
-`./run` with other defaults, so every `./run` knob works: the Qwen4 pack, `MAX_CONTEXT=400000`,
-`PARALLEL=6` (six slots on one KV pool; `./run` itself starts three), `--reasoning-effort xhigh`
+`./run-qwen3.8-flash-next` with other defaults, so every `./run-qwen3.8-flash-next` knob works: the Qwen4 pack, `MAX_CONTEXT=400000`,
+`PARALLEL=6` (six slots on one KV pool; `./run-qwen3.8-flash-next` itself starts three), `--reasoning-effort xhigh`
 (`EFFORT`; the card's default is `high`), thinking capped at 262,144 tokens, and temperature 1.0, top-p 0.95,
 top-k 20, no penalties, and `--drafter mtp` (`DRAFTER`): the pack's MTP layer, with Qwen's updated weights of
 2026-12-07, drafts in place of the DFlash 2 block drafter the engine picks on one card (Plan 27, the owner's choice;
@@ -257,28 +257,28 @@ by the model card's numbers about as fast on structured output and faster on con
 measured here). The model cards give no coding-only settings; these are Qwen's for thinking mode.
 What a request sends wins over them.
 
-### Hy4-flash: `./run-hy4`
+### Hy4-flash: `./run-hy4-flash`
 
 ```bash
-./run-hy4                  # 1 slot, 362144 tokens
-DRY_RUN=1 ./run-hy4        # every check, print the docker command, start nothing
-./run-hy4 --help           # the knob table
+./run-hy4-flash                  # 1 slot, 362144 tokens
+DRY_RUN=1 ./run-hy4-flash        # every check, print the docker command, start nothing
+./run-hy4-flash --help           # the knob table
 ```
 
-Same container, port, alias, cache directory and refusals as `./run`; the engine flags differ,
+Same container, port, alias, cache directory and refusals as `./run-qwen3.8-flash-next`; the engine flags differ,
 because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`,
 `CACHE_DIR`, `EXTRA_ARGS` and `IMAGE_OVERRIDE` work as above. The rest:
 
 | Knob (env) | Default | Basalt setting |
 |---|---|---|
-| `PACK` / first argument | `models.local/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run`, an Inkling 2 Mini one to `./run-ink`, a DeepSeek-V4.1-Flash one to `./run-deepseek`, a Mistral 5 Nano one to `./run-m5`, a Muse Glimmer 1.5 one to `./run-muse` |
+| `PACK` / first argument | `models.local/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run-qwen3.8-flash-next`, an Inkling 2 Mini one to `./run-inkling2-mini`, a DeepSeek-V4.1-Flash one to `./run-deepseek-v4.1-flash`, a Mistral 5 Nano one to `./run-mistral5-nano`, a Muse Glimmer 1.5 one to `./run-muse-glimmer1.5-30b` |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`); `int8` is refused by the model |
 | `PLE_IO` | `ram` | `--ple-io ram`: the 59 GiB Engram table is read once at start and locked in RAM, held while the server runs. `direct` passes no flag (the engine's default: a 4 KiB read from the pack per row). An image older than v0.6.0 takes only `direct` |
-| `PARALLEL` | `1` | as for `./run`. Above 1 is unproven here |
+| `PARALLEL` | `1` | as for `./run-qwen3.8-flash-next`. Above 1 is unproven here |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
-| `BUFFERED_IO` | `1` | as for `./run`; `./preload` takes the same knob and must be given the same value |
-| `LOAD_ORDER`, `LOAD_THREADS` | `file`, empty | as for `./run` |
+| `BUFFERED_IO` | `1` | as for `./run-qwen3.8-flash-next`; `./preload` takes the same knob and must be given the same value |
+| `LOAD_ORDER`, `LOAD_THREADS` | `file`, empty | as for `./run-qwen3.8-flash-next` |
 
 ```bash
 ./preload                  # read the pack's engram section (59 GiB) from NFS so the server caches it, then check
@@ -293,29 +293,29 @@ table and reads it the way the engine will: through the page cache with `BUFFERE
 this machine and noir both keep it), with `O_DIRECT` under `BUFFERED_IO=0` (only noir keeps it). The
 effect lasts until the pages are evicted or noir reboots; `--check` times 200 random 4 KiB reads
 (about 0.5 ms each when cached, 14 ms when noir has to seek). A local pack needs none of this, and
-the default pack is local since 2026-12-07 (`./run-hy4`'s, Plan 25 T1): name the NFS copy to preload it.
+the default pack is local since 2026-12-07 (`./run-hy4-flash`'s, Plan 25 T1): name the NFS copy to preload it.
 
 `PLE_IO=ram` is the owner's choice (2026-11-28, Plan 17). The other defaults are starting values
-(`./run`'s context, upstream's KV default), not measured.
+(`./run-qwen3.8-flash-next`'s context, upstream's KV default), not measured.
 
-### Inkling 2 Mini: `./run-ink`
+### Inkling 2 Mini: `./run-inkling2-mini`
 
 ```bash
-./run-ink                  # 4 slots, each up to 362144 tokens (one KV pool)
-DRY_RUN=1 ./run-ink        # every check, print the docker command, start nothing
-./run-ink --help           # the knob table
+./run-inkling2-mini                  # 4 slots, each up to 362144 tokens (one KV pool)
+DRY_RUN=1 ./run-inkling2-mini        # every check, print the docker command, start nothing
+./run-inkling2-mini --help           # the knob table
 ```
 
-Same container, port, alias, cache directory and refusals as `./run`; the engine flags are Inkling 2
+Same container, port, alias, cache directory and refusals as `./run-qwen3.8-flash-next`; the engine flags are Inkling 2
 Mini's own. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `EXTRA_ARGS`,
 `IMAGE_OVERRIDE`, `BUFFERED_IO`, `LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:
 
 | Knob (env) | Default | Basalt setting |
 |---|---|---|
-| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) whose routed experts the image can decode (NVFP4 or MXFP8 on the pinned one) — a Flash-Next pack is refused with a pointer to `./run`, a Hy4-flash pack to `./run-hy4`, a DeepSeek-V4.1-Flash pack to `./run-deepseek`, a Mistral 5 Nano pack to `./run-m5`, a Muse Glimmer 1.5 pack to `./run-muse`, an incomplete file with both byte counts |
+| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` | `serve <pack>`; must be a whole Inkling 2 Mini pack (`general.architecture` `inkling2`) whose routed experts the image can decode (NVFP4 or MXFP8 on the pinned one) — a Flash-Next pack is refused with a pointer to `./run-qwen3.8-flash-next`, a Hy4-flash pack to `./run-hy4-flash`, a DeepSeek-V4.1-Flash pack to `./run-deepseek-v4.1-flash`, a Mistral 5 Nano pack to `./run-mistral5-nano`, a Muse Glimmer 1.5 pack to `./run-muse-glimmer1.5-30b`, an incomplete file with both byte counts |
 | `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum; the engine's own default is 8192) |
 | `KV` | `fp16` | `--kv` (`fp16`, `fp8`): 32 KiB a position, 16 KiB with `fp8` |
-| `PARALLEL` | `4` | `--max-running`, or `--parallel`, as for `./run` (1..8; the engine takes up to 64 from v0.6.0). The owner's choice (Plan 20, 2026-12-02); before it, `1`. The slots share one KV pool and each can reach `MAX_CONTEXT`; by the engine's own sizing all four can hold 362,144 tokens at once with every expert on the card — not booted yet. `PARALLEL=1` serves one request at a time; `EXTRA_ARGS='--kv-pool full'` holds every slot's whole context from the start (v0.8.0 removed `--no-kv-pool`) |
+| `PARALLEL` | `4` | `--max-running`, or `--parallel`, as for `./run-qwen3.8-flash-next` (1..8; the engine takes up to 64 from v0.6.0). The owner's choice (Plan 20, 2026-12-02); before it, `1`. The slots share one KV pool and each can reach `MAX_CONTEXT`; by the engine's own sizing all four can hold 362,144 tokens at once with every expert on the card — not booted yet. `PARALLEL=1` serves one request at a time; `EXTRA_ARGS='--kv-pool full'` holds every slot's whole context from the start (v0.8.0 removed `--no-kv-pool`) |
 | `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
 
 The model runs on one card: about 16.3 GiB of weights, so on this one every expert should stay in
@@ -323,18 +323,18 @@ VRAM at any context (arithmetic from upstream's figures, not measured here). Dra
 default; `EXTRA_ARGS='--spec 1'` turns it off. Thinking is set per request (`reasoning_effort`:
 `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or 1 to 100), and there is no hard
 switch: at `none` the model still writes a short thinking block, so leave room in `max_tokens`.
-These defaults are starting values (`./run`'s context, upstream's KV default), not measured and not
+These defaults are starting values (`./run-qwen3.8-flash-next`'s context, upstream's KV default), not measured and not
 yet the owner's choices.
 
-### DeepSeek-V4.1-Flash: `./run-deepseek`
+### DeepSeek-V4.1-Flash: `./run-deepseek-v4.1-flash`
 
 ```bash
-./run-deepseek                  # 4 slots, each up to 400000 tokens (one KV pool), the 1214 UD-IQ1_M pack
-DRY_RUN=1 ./run-deepseek        # every check, print the docker command, start nothing
-./run-deepseek --help           # the knob table
+./run-deepseek-v4.1-flash                  # 4 slots, each up to 400000 tokens (one KV pool), the 1214 UD-IQ1_M pack
+DRY_RUN=1 ./run-deepseek-v4.1-flash        # every check, print the docker command, start nothing
+./run-deepseek-v4.1-flash --help           # the knob table
 ```
 
-Same container, port, alias, cache directory and refusals as `./run-ink`; the engine flags are
+Same container, port, alias, cache directory and refusals as `./run-inkling2-mini`; the engine flags are
 DeepSeek-V4.1-Flash's own (architecture `deepseek41`, Basalt's guide: `vendor/basalt/docs/models/deepseek41.md`).
 `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `EXTRA_ARGS`, `IMAGE_OVERRIDE`, `BUFFERED_IO`,
 `LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:
@@ -357,16 +357,16 @@ turns it off, `'--spec 3'` is upstream's best on code. One card only: the RTX 40
 (`--gpu 0,1 --gpu-mode peer`) only in an image built with `-DPEER_ADA=ON`, which ours is not. These
 defaults are starting values (Plan 30), not measured and not yet the owner's choices; no boot is recorded yet.
 
-### Mistral 5 Nano Preview: `./run-m5`
+### Mistral 5 Nano Preview: `./run-mistral5-nano`
 
 ```bash
-./run-m5                  # 6 slots, each up to 1048576 tokens (one KV pool), effort max, the MXFP4 pack
-./run-m5 --single         # one slot
-DRY_RUN=1 ./run-m5        # every check, print the docker command, start nothing
-./run-m5 --help           # the knob table
+./run-mistral5-nano                  # 6 slots, each up to 1048576 tokens (one KV pool), effort max, the MXFP4 pack
+./run-mistral5-nano --single         # one slot
+DRY_RUN=1 ./run-mistral5-nano        # every check, print the docker command, start nothing
+./run-mistral5-nano --help           # the knob table
 ```
 
-Same container, port, alias, cache directory and refusals as `./run-deepseek`; the engine flags are
+Same container, port, alias, cache directory and refusals as `./run-deepseek-v4.1-flash`; the engine flags are
 Mistral 5 Nano's own (architecture `mistral5`, Basalt's guide: `vendor/basalt/docs/models/mistral5.md`). Needs an image
 of Basalt v0.9.0 or later. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `EXTRA_ARGS`, `IMAGE_OVERRIDE`,
 `BUFFERED_IO`, `LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:
@@ -388,16 +388,16 @@ for all of them (the start's `weights:` line says how many it holds; not yet see
 layer split is refused for this model, and the RTX 4060 could be a peer only in an image built with `-DPEER_ADA=ON`.
 These defaults are starting values (Plan 32), not measured here; no boot is recorded yet.
 
-### Muse Glimmer 1.5: `./run-muse`
+### Muse Glimmer 1.5: `./run-muse-glimmer1.5-30b`
 
 ```bash
-./run-muse                # 6 slots, each up to 1048576 tokens (one KV pool), int8 KV, effort xhigh, the NVFP4 pack
-./run-muse --single       # one slot
-DRY_RUN=1 ./run-muse      # every check, print the docker command, start nothing
-./run-muse --help         # the knob table
+./run-muse-glimmer1.5-30b                # 6 slots, each up to 1048576 tokens (one KV pool), int8 KV, effort xhigh, the NVFP4 pack
+./run-muse-glimmer1.5-30b --single       # one slot
+DRY_RUN=1 ./run-muse-glimmer1.5-30b      # every check, print the docker command, start nothing
+./run-muse-glimmer1.5-30b --help         # the knob table
 ```
 
-Same container, port, alias, cache directory and refusals as `./run-m5`; the engine flags are Muse Glimmer 1.5's own
+Same container, port, alias, cache directory and refusals as `./run-mistral5-nano`; the engine flags are Muse Glimmer 1.5's own
 (architecture `museglimmer`, Basalt's guide: `vendor/basalt/docs/models/museglimmer.md`). Needs an image of Basalt v0.10.0
 or later. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `EXTRA_ARGS`, `IMAGE_OVERRIDE`, `BUFFERED_IO`,
 `LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:

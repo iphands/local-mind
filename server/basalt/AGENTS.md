@@ -2,8 +2,8 @@
 
 Self-owned [Basalt](https://github.com/jesdga95/basalt) stack for the RTX PRO 6000 Blackwell
 (sm_120): the engine built from a pinned commit in our own image, a Qwen3.8-Flash-Next `.basalt`
-pack served by `./run` on `:8700`, (Plan 11, 2026-11-20) a Hy4-flash pack served by `./run-hy4`, and
-(Plan 14, 2026-11-21) an Inkling 2 Mini pack served by `./run-ink`.
+pack served by `./run-qwen3.8-flash-next` on `:8700`, (Plan 11, 2026-11-20) a Hy4-flash pack served by `./run-hy4-flash`, and
+(Plan 14, 2026-11-21) an Inkling 2 Mini pack served by `./run-inkling2-mini`.
 Engine flags are per model: a pack goes to its own launcher. `.ninfer` artifacts
 (e.g. the QUASAR 27B) belong in `../ninfer`. `README.md` is the user-facing reference (once it
 exists); this file is the working contract.
@@ -11,7 +11,7 @@ exists); this file is the working contract.
 ## Build & verify
 
 - The pre-commit gate is `context/plans/RULES.md` § Project gate — model-free, no GPU.
-- **The owner runs every long or GPU step**: the image build, the pack download, `./run` boots
+- **The owner runs every long or GPU step**: the image build, the pack download, the launchers' (`./run-*`) boots
   and benches. Agents write and dry-run them, then record what the owner pastes.
 - **Run everything as yourself — no `sudo`**, plain `docker`, containers as uid/gid `1000:1000`.
   Never wrap a script in anything that scrubs the environment (`env -i`, a login shell).

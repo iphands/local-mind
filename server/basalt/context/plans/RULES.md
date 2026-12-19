@@ -16,8 +16,8 @@
 | A typo, a comment, a doc fix, a constant tweak, a one-file obvious fix | **No.** Do it, verify (Rule A), commit. |
 | A pin change in `versions.env` (the Basalt commit, the CUDA base image tag or digest) | **Yes.** A Basalt bump can rename or drop a flag (upstream keeps no shims) or change output numerics; the plan says what the release notes changed and re-boots. |
 | A Dockerfile or build-flag change (`CMAKE_CUDA_ARCHITECTURES`, `-march`/AVX-512, `WERROR`, what ships beside `bin/`) | **Yes.** A build that compiles can still miss `data/profiles` or emit the wrong SASS; the plan names how the built image is proven. |
-| A default in `./run` or the generated `basalt_config.json` (expert cache, prefill, KV format, spec depth, parallel slots, memory floors) | **Yes.** It changes what every boot does; the plan records the before/after it was chosen on. |
-| A new model pack or launcher profile | **Yes.** A pack Basalt cannot load (e.g. a `.ninfer` file) must fail fast in `./run`, not in the engine. |
+| A default in `./run-qwen3.8-flash-next` or the generated `basalt_config.json` (expert cache, prefill, KV format, spec depth, parallel slots, memory floors) | **Yes.** It changes what every boot does; the plan records the before/after it was chosen on. |
+| A new model pack or launcher profile | **Yes.** A pack Basalt cannot load (e.g. a `.ninfer` file) must fail fast in `./run-qwen3.8-flash-next`, not in the engine. |
 
 When in doubt, write the plan. It is cheap; an unplanned multi-file change is not.
 
@@ -179,7 +179,7 @@ forcing `diff.relative=true` turns `aab418e` from `FILES=3` into `FILES=0`. Run 
 check the config. Without the floor that misconfiguration would read as a green. Four things this producer had
 to be rebuilt over before it was believed, recorded so nobody re-breaks them: `git show --name-only` prints
 **monorepo-root-relative** paths, so an unanchored-then-stripped `^run` matches nothing and a real launcher
-commit scores `SCOPE_HITS=0` — verified: `b2e5fa4` "[T3][run] add ./run" scored 0 until the
+commit scores `SCOPE_HITS=0` — verified: `b2e5fa4` "[T3][run] add ./run-qwen3.8-flash-next" scored 0 until the
 `sed -n 's|^server/basalt/||p'` was added, then 1, which is a **fails-open** on precisely the class the rule
 exists to catch; `PATTERNS` must name **paths that exist here**, and an earlier draft listed
 `serve/config.py`, not a tracked path in this project at all (`git ls-files | grep -c '^serve/config'` → 0)
@@ -215,7 +215,7 @@ under deadline routes around, and smuggling one `.gitignore` line into an unrela
 green is exactly the outcome a published surface list exists to make impossible.
 
 **(4) Behaviour class, selected and bound to (3).** Name which of the four classes the task changes —
-**3** vendor management/build preflight, **4** image build, **5** boot and `./run` output and flags,
+**3** vendor management/build preflight, **4** image build, **5** boot and `./run-qwen3.8-flash-next` output and flags,
 **6** `serve.*` imports inside the image — or `none`. **`none` is legal only when (3) printed
 `SCOPE_HITS=0`**, which is what makes this condition checkable: it is a selection from a list RULES already
 defines, tied to another condition's machine output, rather than a claim about what a hypothetical run
@@ -241,12 +241,12 @@ if the line is ever used as a *threshold*, it needs a guard first. **A paste wit
 not a step failure**: it is an incomplete evidence file, and the remedy is to re-paste, not to mark the gate
 red. Do not infer redness from the absence of a `FAIL` that was never written.
 **Expected counts — two sets, split on 2026-11-05 at Plan 02 T3** (decision recorded below):
-**`12 b` product** (`lib/common.sh` from Plan 01 T1, `build` T2, `run` T3, `publish` — added
-2026-11-05 outside a plan, the owner's image publisher — from Plan 11 on 2026-11-20, `run-hy4`
-(T1, `4 b` → `5 b`) and `preload` (T5, → `6 b`), and from Plan 14 on 2026-11-21, `run-ink` (T1,
-→ `7 b`), and from Plan 21 on 2026-12-04, `run-qwen4` (T5, → `8 b`), and from Plan 25 on 2026-12-07,
-`scripts/loader-test` (T4, → `9 b`), and from Plan 30 on 2026-12-16, `run-deepseek` (T1, → `10 b`), and from Plan 32 on
-2026-12-18, `run-m5` (T1, → `11 b`), and from Plan 33 on 2026-12-19, `run-muse` (T1, → `12 b`); no `.py`, no `.json`) and
+**`12 b` product** (`lib/common.sh` from Plan 01 T1, `build` T2, `run` T3 (named `run-qwen3.8-flash-next` from Plan 34; the launchers below by their names when added, all renamed to the models' full names at Plan 34 on 2026-12-19), `publish` — added
+2026-11-05 outside a plan, the owner's image publisher — from Plan 11 on 2026-11-20, `run-hy4-flash`
+(T1, `4 b` → `5 b`) and `preload` (T5, → `6 b`), and from Plan 14 on 2026-11-21, `run-inkling2-mini` (T1,
+→ `7 b`), and from Plan 21 on 2026-12-04, `run-qwen4-35b-a3b` (T5, → `8 b`), and from Plan 25 on 2026-12-07,
+`scripts/loader-test` (T4, → `9 b`), and from Plan 30 on 2026-12-16, `run-deepseek-v4.1-flash` (T1, → `10 b`), and from Plan 32 on
+2026-12-18, `run-mistral5-nano` (T1, → `11 b`), and from Plan 33 on 2026-12-19, `run-muse-glimmer1.5-30b` (T1, → `12 b`); no `.py`, no `.json`) and
 **`5 b` audit helpers** (`context/audit/scripts/ledger-grid.sh`, `t2-census.sh`,
 `t3-model-file-poc.sh`, `t3-census.sh`, `t3-inputs.sh`). Bump these when a file is added or removed on
 purpose — a count that silently drops is the failure this step exists for. *(Moved `3 b` → `5 b` on
@@ -339,7 +339,7 @@ echo "PRODUCT_B=$PRODUCT_B AUDIT_B=$AUDIT_B TOTAL_B=$((PRODUCT_B+AUDIT_B))"
 # context/audit/ the paths are `scripts/t2-census.sh`, from the project root `context/audit/scripts/…`.
 # No count can detect that; only naming the files can. This is a locally-owned sentinel — do not DRY
 # it into a pointer at the expected-count line, because a sentinel replaced by a citation cannot fail.
-for f in run run-hy4 run-ink run-qwen4 run-deepseek run-m5 run-muse preload build lib/common.sh scripts/loader-test; do
+for f in run-qwen3.8-flash-next run-hy4-flash run-inkling2-mini run-qwen4-35b-a3b run-deepseek-v4.1-flash run-mistral5-nano run-muse-glimmer1.5-30b preload build lib/common.sh scripts/loader-test; do
   awk -F'\t' -v w="$f" '$2==w{g=1} END{exit !g}' "$TSV" || echo "FAIL(1b) missing product bash: $f"
 done
 # enumeration: the printed sets are the sets the two numbers count, per Rule A.4 "look at it"
@@ -374,7 +374,7 @@ linted *before* `git add` — see the decision note above. (An earlier draft of 
 sentence contradicted the decision note two pages back. Corrected 2026-11-05.)
 
 ```bash
-# 2 — product bash set: run, run-hy4, run-ink, run-qwen4, run-deepseek, run-m5, run-muse, preload, build, publish, lib/common.sh, scripts/loader-test (audit generators go to 2b)
+# 2 — product bash set: run-qwen3.8-flash-next, run-hy4-flash, run-inkling2-mini, run-qwen4-35b-a3b, run-deepseek-v4.1-flash, run-mistral5-nano, run-muse-glimmer1.5-30b, preload, build, publish, lib/common.sh, scripts/loader-test (audit generators go to 2b)
 git ls-files -z . | while IFS= read -r -d '' f; do
   case "$f" in context/audit/scripts/*) continue ;; esac
   case "$(head -n1 "$f" 2>/dev/null)" in
@@ -478,12 +478,12 @@ network is **fail**, not skip.
 PREFLIGHT_ONLY=1 ./build 2>&1 | tail -1    # → preflight ok
 ```
 
-**4. `./run`, `./run-hy4`, `./run-ink`, `./run-deepseek`, `./run-m5` and `./run-muse` dry runs** (Plan 01 T3; `./run-hy4` from Plan 11 T1,
-2026-11-20; `./run-ink` from Plan 14 T1, 2026-11-21; `./run-deepseek` from Plan 30 T1, 2026-12-16; `./run-m5` from Plan 32 T1,
-2026-12-18; `./run-muse` from Plan 33 T1, 2026-12-19). Every default pack
-must be readable (`/mnt/noir` mounted for `./run`'s, `./run-ink`'s, `./run-deepseek`'s, `./run-m5`'s and `./run-muse`'s; `./run-hy4`'s and `./preload`'s is
+**4. `./run-qwen3.8-flash-next`, `./run-hy4-flash`, `./run-inkling2-mini`, `./run-deepseek-v4.1-flash`, `./run-mistral5-nano` and `./run-muse-glimmer1.5-30b` dry runs** (Plan 01 T3; `./run-hy4-flash` from Plan 11 T1,
+2026-11-20; `./run-inkling2-mini` from Plan 14 T1, 2026-11-21; `./run-deepseek-v4.1-flash` from Plan 30 T1, 2026-12-16; `./run-mistral5-nano` from Plan 32 T1,
+2026-12-18; `./run-muse-glimmer1.5-30b` from Plan 33 T1, 2026-12-19). Every default pack
+must be readable (`/mnt/noir` mounted for `./run-qwen3.8-flash-next`'s, `./run-inkling2-mini`'s, `./run-deepseek-v4.1-flash`'s, `./run-mistral5-nano`'s and `./run-muse-glimmer1.5-30b`'s; `./run-hy4-flash`'s and `./preload`'s is
 `models.local/Hy4-flash-NVFP4.basalt` from Plan 25 T1, 2026-12-07): each launcher reads its pack's header and
-architecture. `./run-ink` is also checked on two packs this step writes and removes — a whole
+architecture. `./run-inkling2-mini` is also checked on two packs this step writes and removes — a whole
 `inkling2` one, and one whose header claims more bytes than the file holds, which no real file can
 stand in for (they hold only what a launcher reads: the magic, the section count, the file length,
 one table entry and a `meta` section; the engine would not load them, and step 5b is where the real
@@ -500,7 +500,7 @@ by default` for each launcher.
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin'); export IMAGE_OVERRIDE=${img:-stub:none}
 sf=$(bash -c 'source lib/common.sh; slots_flag "$IMAGE_OVERRIDE"')   # --max-running, or --parallel up to v0.6.2 (Plan 21)
-d=$(DRY_RUN=1 ./run 2>&1); s=$(DRY_RUN=1 ./run --single 2>&1)
+d=$(DRY_RUN=1 ./run-qwen3.8-flash-next 2>&1); s=$(DRY_RUN=1 ./run-qwen3.8-flash-next --single 2>&1)
 need() { local where=$1 out=$2 w; shift 2; for w; do [[ $out == *"$w"* ]] || echo "FAIL(dry:$where) missing: $w"; done; }
 both=('-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0'
       '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv int8'
@@ -509,44 +509,44 @@ both=('-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:r
 need default "$d" "${both[@]}" "$sf 3"
 # the flag by literal, so slots_flag is checked and not only trusted: an unknown image is a new engine,
 # and the v0.6.2 rollback image (when it is on disk) takes the old name
-x=$(IMAGE_OVERRIDE=stub:none DRY_RUN=1 ./run 2>&1); [[ $x == *' --max-running 3 '* ]] || echo 'FAIL(dry:slots) no --max-running for a new image'
+x=$(IMAGE_OVERRIDE=stub:none DRY_RUN=1 ./run-qwen3.8-flash-next 2>&1); [[ $x == *' --max-running 3 '* ]] || echo 'FAIL(dry:slots) no --max-running for a new image'
 old=iphands/basalt-blackwell:cu1343-sm120-9085245
 if docker image inspect "$old" >/dev/null 2>&1; then
-  for l in run run-hy4; do x=$(IMAGE_OVERRIDE=$old DRY_RUN=1 ./$l 2>&1); [[ $x == *' --parallel '* ]] || echo "FAIL(dry:slots) ./$l: no --parallel for the v0.6.2 image"; done
+  for l in run-qwen3.8-flash-next run-hy4-flash; do x=$(IMAGE_OVERRIDE=$old DRY_RUN=1 ./$l 2>&1); [[ $x == *' --parallel '* ]] || echo "FAIL(dry:slots) ./$l: no --parallel for the v0.6.2 image"; done
 fi
 # Basalt 0.6.0 removed --slot-full-context and the per-slot split: no launcher may pass the flag, the
 # knob's old 0 (the split) is refused by name, and its old 1 (what every slot now gets) still runs
 [[ $d == *--slot-full-context* ]] && echo 'FAIL(dry:default) has --slot-full-context'
-x=$(SLOT_FULL_CONTEXT=0 DRY_RUN=1 ./run 2>&1) && echo 'FAIL(dry:slot-split) took SLOT_FULL_CONTEXT=0'
+x=$(SLOT_FULL_CONTEXT=0 DRY_RUN=1 ./run-qwen3.8-flash-next 2>&1) && echo 'FAIL(dry:slot-split) took SLOT_FULL_CONTEXT=0'
 [[ $x == *SLOT_FULL_CONTEXT* ]] || echo 'FAIL(dry:slot-split) the refusal does not name the knob'
-SLOT_FULL_CONTEXT=1 DRY_RUN=1 ./run >/dev/null 2>&1 || echo 'FAIL(dry:slot-full) refused SLOT_FULL_CONTEXT=1'
+SLOT_FULL_CONTEXT=1 DRY_RUN=1 ./run-qwen3.8-flash-next >/dev/null 2>&1 || echo 'FAIL(dry:slot-full) refused SLOT_FULL_CONTEXT=1'
 need single "$s" "${both[@]}" "$sf 1"
 [[ $s == *--slot-full-context* ]] && echo 'FAIL(dry:single) has --slot-full-context'
-n=$(DRY_RUN=1 ./run /tmp/x.ninfer 2>&1) && echo 'FAIL(dry:ninfer) exit 0'
+n=$(DRY_RUN=1 ./run-qwen3.8-flash-next /tmp/x.ninfer 2>&1) && echo 'FAIL(dry:ninfer) exit 0'
 [[ $n == *../ninfer* ]] || echo 'FAIL(dry:ninfer) no ../ninfer pointer'
-DRY_RUN=1 ./run /nonexistent/x.basalt >/dev/null 2>&1 && echo 'FAIL(dry:missing) exit 0'
-DRY_RUN=1 ./run README.md >/dev/null 2>&1 && echo 'FAIL(dry:not-a-pack) exit 0'
-k=$(API_KEY=k3y DRY_RUN=1 ./run --single 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:api-key) printed'
-# ./run-hy4: Hy4-flash's flags, none of Flash-Next's, and only a Hy4-flash pack
-hy=$(DRY_RUN=1 ./run-hy4 2>&1)
+DRY_RUN=1 ./run-qwen3.8-flash-next /nonexistent/x.basalt >/dev/null 2>&1 && echo 'FAIL(dry:missing) exit 0'
+DRY_RUN=1 ./run-qwen3.8-flash-next README.md >/dev/null 2>&1 && echo 'FAIL(dry:not-a-pack) exit 0'
+k=$(API_KEY=k3y DRY_RUN=1 ./run-qwen3.8-flash-next --single 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:api-key) printed'
+# ./run-hy4-flash: Hy4-flash's flags, none of Flash-Next's, and only a Hy4-flash pack
+hy=$(DRY_RUN=1 ./run-hy4-flash 2>&1)
 need hy4 "$hy" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
      '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv fp16 --ple-io ram' \
      "$sf 1" '--vision dynamic' 'serve /models/Hy4-flash-NVFP4.basalt' '(DRY_RUN) nothing started'
 # the Engram table in RAM by default (Plan 17); direct passes no flag, the form an engine before 0.6.0 takes
-x=$(PLE_IO=direct DRY_RUN=1 ./run-hy4 2>&1) || echo 'FAIL(dry:hy4-direct) refused PLE_IO=direct'
+x=$(PLE_IO=direct DRY_RUN=1 ./run-hy4-flash 2>&1) || echo 'FAIL(dry:hy4-direct) refused PLE_IO=direct'
 [[ $x == *--ple-io* ]] && echo 'FAIL(dry:hy4-direct) passes --ple-io'
-PLE_IO=disk DRY_RUN=1 ./run-hy4 >/dev/null 2>&1 && echo 'FAIL(dry:hy4-ple) took PLE_IO=disk'
+PLE_IO=disk DRY_RUN=1 ./run-hy4-flash >/dev/null 2>&1 && echo 'FAIL(dry:hy4-ple) took PLE_IO=disk'
 [[ $hy == *--slot-full-context* ]] && echo 'FAIL(dry:hy4) has --slot-full-context'
-fn=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$d")      # ./run's default pack, a Flash-Next one
-x=$(DRY_RUN=1 ./run-hy4 "$fn" 2>&1) && echo 'FAIL(dry:hy4-arch) took a Flash-Next pack'
-[[ $x == *'./run instead'* ]] || echo 'FAIL(dry:hy4-arch) no ./run pointer'
-KV=int8 DRY_RUN=1 ./run-hy4 >/dev/null 2>&1 && echo 'FAIL(dry:hy4-kv) took KV=int8'
-MAX_CONTEXT=1048577 DRY_RUN=1 ./run-hy4 >/dev/null 2>&1 && echo 'FAIL(dry:hy4-ctx) took MAX_CONTEXT=1048577'
-k=$(API_KEY=k3y DRY_RUN=1 ./run-hy4 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:hy4-api-key) printed'
+fn=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$d")      # ./run-qwen3.8-flash-next's default pack, a Flash-Next one
+x=$(DRY_RUN=1 ./run-hy4-flash "$fn" 2>&1) && echo 'FAIL(dry:hy4-arch) took a Flash-Next pack'
+[[ $x == *'./run-qwen3.8-flash-next instead'* ]] || echo 'FAIL(dry:hy4-arch) no ./run-qwen3.8-flash-next pointer'
+KV=int8 DRY_RUN=1 ./run-hy4-flash >/dev/null 2>&1 && echo 'FAIL(dry:hy4-kv) took KV=int8'
+MAX_CONTEXT=1048577 DRY_RUN=1 ./run-hy4-flash >/dev/null 2>&1 && echo 'FAIL(dry:hy4-ctx) took MAX_CONTEXT=1048577'
+k=$(API_KEY=k3y DRY_RUN=1 ./run-hy4-flash 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:hy4-api-key) printed'
 h4=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$hy")     # and the other way round
-y=$(DRY_RUN=1 ./run "$h4" 2>&1) && echo 'FAIL(dry:run-arch) took a Hy4-flash pack'
-[[ $y == *'./run-hy4 instead'* ]] || echo 'FAIL(dry:run-arch) no ./run-hy4 pointer'
-# ./run-ink: Inkling 2 Mini's flags, none of the others', only an inkling2 pack, and only a whole one
+y=$(DRY_RUN=1 ./run-qwen3.8-flash-next "$h4" 2>&1) && echo 'FAIL(dry:run-arch) took a Hy4-flash pack'
+[[ $y == *'./run-hy4-flash instead'* ]] || echo 'FAIL(dry:run-arch) no ./run-hy4-flash pointer'
+# ./run-inkling2-mini: Inkling 2 Mini's flags, none of the others', only an inkling2 pack, and only a whole one
 ikd=$(mktemp -d)
 mkpack() {   # mkpack <file> <architecture> <bytes the header claims beyond the file's real length> [experts.layout text]
   python3 -c '
@@ -562,187 +562,187 @@ entry += struct.pack("<64sQQ32s16s", b"meta", off + len(layout), len(meta), b"",
 open(path, "wb").write(head + entry + layout + meta)' "$@"
 }
 mkpack "$ikd/Fake-Inkling.basalt" inkling2 0; mkpack "$ikd/Cut-Short.basalt" inkling2 1048576
-ik=$(DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)
+ik=$(DRY_RUN=1 ./run-inkling2-mini "$ikd/Fake-Inkling.basalt" 2>&1)
 need ink "$ik" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
      '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 362144' '--kv fp16' \
      "$sf 4" '--vision dynamic' 'serve /models/Fake-Inkling.basalt' '(DRY_RUN) nothing started'
 [[ $ik == *'4 slots × up to 362144 (one KV pool)'* ]] || echo 'FAIL(dry:ink) the mode line does not say 4 slots'
 [[ $ik == *--ple-io* ]] && echo 'FAIL(dry:ink) passes --ple-io'
-x=$(PARALLEL=1 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)     # one request at a time, as before Plan 20
+x=$(PARALLEL=1 DRY_RUN=1 ./run-inkling2-mini "$ikd/Fake-Inkling.basalt" 2>&1)     # one request at a time, as before Plan 20
 [[ $x == *"$sf 1 "* && $x == *'1 slot × 362144'* ]] || echo 'FAIL(dry:ink-parallel) PARALLEL=1 is not one slot'
-PARALLEL=9 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-parallel) took PARALLEL=9'
+PARALLEL=9 DRY_RUN=1 ./run-inkling2-mini "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-parallel) took PARALLEL=9'
 [[ $ik == *--slot-full-context* ]] && echo 'FAIL(dry:ink) has --slot-full-context'
-c=$(DRY_RUN=1 ./run-ink "$ikd/Cut-Short.basalt" 2>&1) && echo 'FAIL(dry:ink-cut) took a pack shorter than its header says'
+c=$(DRY_RUN=1 ./run-inkling2-mini "$ikd/Cut-Short.basalt" 2>&1) && echo 'FAIL(dry:ink-cut) took a pack shorter than its header says'
 [[ $c == *incomplete* ]] || echo 'FAIL(dry:ink-cut) does not say incomplete'
-x=$(DRY_RUN=1 ./run-ink "$fn" 2>&1) && echo 'FAIL(dry:ink-arch) took a Flash-Next pack'
-[[ $x == *'./run instead'* ]] || echo 'FAIL(dry:ink-arch) no ./run pointer'
-x=$(DRY_RUN=1 ./run-ink "$h4" 2>&1) && echo 'FAIL(dry:ink-arch) took a Hy4-flash pack'
-[[ $x == *'./run-hy4 instead'* ]] || echo 'FAIL(dry:ink-arch) no ./run-hy4 pointer'
-KV=int8 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-kv) took KV=int8'
+x=$(DRY_RUN=1 ./run-inkling2-mini "$fn" 2>&1) && echo 'FAIL(dry:ink-arch) took a Flash-Next pack'
+[[ $x == *'./run-qwen3.8-flash-next instead'* ]] || echo 'FAIL(dry:ink-arch) no ./run-qwen3.8-flash-next pointer'
+x=$(DRY_RUN=1 ./run-inkling2-mini "$h4" 2>&1) && echo 'FAIL(dry:ink-arch) took a Hy4-flash pack'
+[[ $x == *'./run-hy4-flash instead'* ]] || echo 'FAIL(dry:ink-arch) no ./run-hy4-flash pointer'
+KV=int8 DRY_RUN=1 ./run-inkling2-mini "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-kv) took KV=int8'
 # a pack whose experts the pinned engine cannot decode (Plan 18; Basalt 0.6.0 on takes ggml types 40 and
 # 46): with no IMAGE_OVERRIDE a dry run reports it (a real run refuses); with one — this step exports
 # it — a note and the run goes on; a pack of native formats, or one with no layout section, says nothing
 mkpack "$ikd/Old-Form.basalt" inkling2 0 $'# experts v6\n0 40 40 0 16\n1 8 8 16 16\n'
 mkpack "$ikd/Native.basalt" inkling2 0 $'# experts v6\n0 40 40 0 16\n1 46 46 16 16\n'
-x=$(DRY_RUN=1 ./run-ink "$ikd/Old-Form.basalt" 2>&1) || echo 'FAIL(dry:ink-form) refused under IMAGE_OVERRIDE'
+x=$(DRY_RUN=1 ./run-inkling2-mini "$ikd/Old-Form.basalt" 2>&1) || echo 'FAIL(dry:ink-form) refused under IMAGE_OVERRIDE'
 [[ $x == *'== note:'*'format 8'*'cannot decode'* ]] || echo 'FAIL(dry:ink-form) no note under IMAGE_OVERRIDE'
-x=$(IMAGE_OVERRIDE='' DRY_RUN=1 ./run-ink "$ikd/Old-Form.basalt" 2>&1)
+x=$(IMAGE_OVERRIDE='' DRY_RUN=1 ./run-inkling2-mini "$ikd/Old-Form.basalt" 2>&1)
 [[ $x == *'a real run would refuse'*'format 8'*'cannot decode'* ]] || echo 'FAIL(dry:ink-form) the dry run does not report the format'
-x=$(IMAGE_OVERRIDE='' DRY_RUN=1 ./run-ink "$ikd/Native.basalt" 2>&1); [[ $x == *'cannot decode'* ]] && echo 'FAIL(dry:ink-form) fired on NVFP4 and MXFP8'
+x=$(IMAGE_OVERRIDE='' DRY_RUN=1 ./run-inkling2-mini "$ikd/Native.basalt" 2>&1); [[ $x == *'cannot decode'* ]] && echo 'FAIL(dry:ink-form) fired on NVFP4 and MXFP8'
 [[ $ik == *'cannot decode'* ]] && echo 'FAIL(dry:ink-form) fired on a pack with no layout section'
-MAX_CONTEXT=1048577 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-ctx) took MAX_CONTEXT=1048577'
-k=$(API_KEY=k3y DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:ink-api-key) printed'
-o=$(BUFFERED_IO=0 DRY_RUN=1 ./run-ink "$ikd/Fake-Inkling.basalt" 2>&1)
-[[ $o == *'-e BASALT_BUFFERED_IO=0'* && $o == *'io=direct'* ]] || echo 'FAIL(dry:buffered-io) ./run-ink ignores BUFFERED_IO=0'
-ir=$(DRY_RUN=1 ./run-ink 2>&1)          # its default: the real pack
+MAX_CONTEXT=1048577 DRY_RUN=1 ./run-inkling2-mini "$ikd/Fake-Inkling.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:ink-ctx) took MAX_CONTEXT=1048577'
+k=$(API_KEY=k3y DRY_RUN=1 ./run-inkling2-mini "$ikd/Fake-Inkling.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:ink-api-key) printed'
+o=$(BUFFERED_IO=0 DRY_RUN=1 ./run-inkling2-mini "$ikd/Fake-Inkling.basalt" 2>&1)
+[[ $o == *'-e BASALT_BUFFERED_IO=0'* && $o == *'io=direct'* ]] || echo 'FAIL(dry:buffered-io) ./run-inkling2-mini ignores BUFFERED_IO=0'
+ir=$(DRY_RUN=1 ./run-inkling2-mini 2>&1)          # its default: the real pack
 need ink-default "$ir" '--max-context 362144' '--kv fp16' "$sf 4" '--vision dynamic' \
      'serve /models/Inkling-2-Mini-NVFP4-MX8.basalt' '(DRY_RUN) nothing started'
 [[ $ir == *'cannot decode'* ]] && echo 'FAIL(dry:ink-default) the default pack is one the pinned engine cannot decode'   # note or report
 ink=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$ir")
-for l in './run' './run-hy4'; do        # and the other two send an Inkling pack to ./run-ink
+for l in './run-qwen3.8-flash-next' './run-hy4-flash'; do        # and the other two send an Inkling pack to ./run-inkling2-mini
   for p in "$ikd/Fake-Inkling.basalt" "${ink:-/nonexistent/no-default-inkling-pack}"; do
     x=$(DRY_RUN=1 "$l" "$p" 2>&1) && echo "FAIL(dry:ink-pointer) $l took an Inkling pack"
-    [[ $x == *'./run-ink instead'* ]] || echo "FAIL(dry:ink-pointer) $l does not name ./run-ink for $p"
+    [[ $x == *'./run-inkling2-mini instead'* ]] || echo "FAIL(dry:ink-pointer) $l does not name ./run-inkling2-mini for $p"
   done
 done
-# ./run-deepseek (Plan 30): DeepSeek-V4.1-Flash's flags, none of the others', only a deepseek41 pack, and only a whole one
+# ./run-deepseek-v4.1-flash (Plan 30): DeepSeek-V4.1-Flash's flags, none of the others', only a deepseek41 pack, and only a whole one
 mkpack "$ikd/Fake-DeepSeek.basalt" deepseek41 0; mkpack "$ikd/Cut-DeepSeek.basalt" deepseek41 1048576
-ds=$(DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1)
+ds=$(DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Fake-DeepSeek.basalt" 2>&1)
 need deepseek "$ds" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
      '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 400000' '--kv fp8 --ple-io direct' \
      "$sf 4" '--vision dynamic' 'serve /models/Fake-DeepSeek.basalt' '(DRY_RUN) nothing started'
 [[ $ds == *'4 slots × up to 400000 (one KV pool)'* ]] || echo 'FAIL(dry:deepseek) the mode line does not say 4 slots'
-x=$(PARALLEL=1 DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1)
+x=$(PARALLEL=1 DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Fake-DeepSeek.basalt" 2>&1)
 [[ $x == *"$sf 1 "* && $x == *'1 slot × 400000'* ]] || echo 'FAIL(dry:deepseek-parallel) PARALLEL=1 is not one slot'
-PARALLEL=65 DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-parallel) took PARALLEL=65'
-x=$(PLE_IO=ram DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1)
+PARALLEL=65 DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-parallel) took PARALLEL=65'
+x=$(PLE_IO=ram DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Fake-DeepSeek.basalt" 2>&1)
 [[ $x == *'--ple-io ram '* && $x == *'ple-io=ram'* ]] || echo 'FAIL(dry:deepseek-ple) PLE_IO=ram is not passed'
-PLE_IO=disk DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-ple) took PLE_IO=disk'
-KV=int8 DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-kv) took KV=int8'
-MAX_CONTEXT=1048577 DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-ctx) took MAX_CONTEXT=1048577'
-c=$(DRY_RUN=1 ./run-deepseek "$ikd/Cut-DeepSeek.basalt" 2>&1) && echo 'FAIL(dry:deepseek-cut) took a pack shorter than its header says'
+PLE_IO=disk DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-ple) took PLE_IO=disk'
+KV=int8 DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-kv) took KV=int8'
+MAX_CONTEXT=1048577 DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Fake-DeepSeek.basalt" >/dev/null 2>&1 && echo 'FAIL(dry:deepseek-ctx) took MAX_CONTEXT=1048577'
+c=$(DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Cut-DeepSeek.basalt" 2>&1) && echo 'FAIL(dry:deepseek-cut) took a pack shorter than its header says'
 [[ $c == *incomplete* ]] || echo 'FAIL(dry:deepseek-cut) does not say incomplete'
-for pair in "$fn|./run instead" "$h4|./run-hy4 instead" "$ikd/Fake-Inkling.basalt|./run-ink instead"; do
-  x=$(DRY_RUN=1 ./run-deepseek "${pair%%|*}" 2>&1) && echo "FAIL(dry:deepseek-arch) took ${pair%%|*}"
+for pair in "$fn|./run-qwen3.8-flash-next instead" "$h4|./run-hy4-flash instead" "$ikd/Fake-Inkling.basalt|./run-inkling2-mini instead"; do
+  x=$(DRY_RUN=1 ./run-deepseek-v4.1-flash "${pair%%|*}" 2>&1) && echo "FAIL(dry:deepseek-arch) took ${pair%%|*}"
   [[ $x == *"${pair#*|}"* ]] || echo "FAIL(dry:deepseek-arch) no '${pair#*|}' pointer for ${pair%%|*}"
 done
-k=$(API_KEY=k3y DRY_RUN=1 ./run-deepseek "$ikd/Fake-DeepSeek.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:deepseek-api-key) printed'
-dr=$(DRY_RUN=1 ./run-deepseek 2>&1)     # its default: the real pack, on NFS
+k=$(API_KEY=k3y DRY_RUN=1 ./run-deepseek-v4.1-flash "$ikd/Fake-DeepSeek.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:deepseek-api-key) printed'
+dr=$(DRY_RUN=1 ./run-deepseek-v4.1-flash 2>&1)     # its default: the real pack, on NFS
 need deepseek-default "$dr" '--max-context 400000' '--kv fp8 --ple-io direct' "$sf 4" '--vision dynamic' \
      'serve /models/DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt' 'ple-io=direct and the pack is on nfs' '(DRY_RUN) nothing started'
 dsp=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$dr")
-for l in './run' './run-hy4' './run-ink'; do     # and the other three send a DeepSeek pack to ./run-deepseek (Plan 30 T2)
+for l in './run-qwen3.8-flash-next' './run-hy4-flash' './run-inkling2-mini'; do     # and the other three send a DeepSeek pack to ./run-deepseek-v4.1-flash (Plan 30 T2)
   for p in "$ikd/Fake-DeepSeek.basalt" "${dsp:-/nonexistent/no-default-deepseek-pack}"; do
     x=$(DRY_RUN=1 "$l" "$p" 2>&1) && echo "FAIL(dry:deepseek-pointer) $l took a DeepSeek pack"
-    [[ $x == *'./run-deepseek instead'* ]] || echo "FAIL(dry:deepseek-pointer) $l does not name ./run-deepseek for $p"
+    [[ $x == *'./run-deepseek-v4.1-flash instead'* ]] || echo "FAIL(dry:deepseek-pointer) $l does not name ./run-deepseek-v4.1-flash for $p"
   done
 done
-# ./run-m5 (Plan 32): Mistral 5 Nano's flags, Mistral's sampling, none of the others', only a mistral5 pack, and only a whole one
+# ./run-mistral5-nano (Plan 32): Mistral 5 Nano's flags, Mistral's sampling, none of the others', only a mistral5 pack, and only a whole one
 mkpack "$ikd/Fake-M5.basalt" mistral5 0; mkpack "$ikd/Cut-M5.basalt" mistral5 1048576
-m5=$(DRY_RUN=1 ./run-m5 "$ikd/Fake-M5.basalt" 2>&1)
+m5=$(DRY_RUN=1 ./run-mistral5-nano "$ikd/Fake-M5.basalt" 2>&1)
 need m5 "$m5" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
      '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 1048576' '--kv fp8' "$sf 6" '--vision dynamic' \
      '--reasoning-effort max' '--temperature 1.0 --top-p 1.0 --top-k 0 --min-p 0.005 --presence-penalty 0 --repetition-penalty 1.0' \
      'serve /models/Fake-M5.basalt' '(DRY_RUN) nothing started'
 [[ $m5 == *'6 slots × up to 1048576 (one KV pool)'* ]] || echo 'FAIL(dry:m5) the mode line does not say 6 slots'
 [[ $m5 == *--ple-io* ]] && echo 'FAIL(dry:m5) passes --ple-io'
-x=$(DRY_RUN=1 ./run-m5 --single "$ikd/Fake-M5.basalt" 2>&1)
+x=$(DRY_RUN=1 ./run-mistral5-nano --single "$ikd/Fake-M5.basalt" 2>&1)
 [[ $x == *"$sf 1 "* && $x == *'1 slot × 1048576'* ]] || echo 'FAIL(dry:m5-single) --single is not one slot'
-x=$(PARALLEL=2 EFFORT=high KV=int8 DRY_RUN=1 ./run-m5 "$ikd/Fake-M5.basalt" 2>&1)
+x=$(PARALLEL=2 EFFORT=high KV=int8 DRY_RUN=1 ./run-mistral5-nano "$ikd/Fake-M5.basalt" 2>&1)
 [[ $x == *"$sf 2 "* && $x == *'--reasoning-effort high '* && $x == *'--kv int8 '* ]] || echo 'FAIL(dry:m5-knobs) PARALLEL, EFFORT or KV from the caller does not win'
 for v in PARALLEL=65 KV=fp16 EFFORT=xhigh VISION=cpu MAX_CONTEXT=1048577; do
-  env "$v" DRY_RUN=1 ./run-m5 "$ikd/Fake-M5.basalt" >/dev/null 2>&1 && echo "FAIL(dry:m5-knobs) took $v"
+  env "$v" DRY_RUN=1 ./run-mistral5-nano "$ikd/Fake-M5.basalt" >/dev/null 2>&1 && echo "FAIL(dry:m5-knobs) took $v"
 done
-c=$(DRY_RUN=1 ./run-m5 "$ikd/Cut-M5.basalt" 2>&1) && echo 'FAIL(dry:m5-cut) took a pack shorter than its header says'
+c=$(DRY_RUN=1 ./run-mistral5-nano "$ikd/Cut-M5.basalt" 2>&1) && echo 'FAIL(dry:m5-cut) took a pack shorter than its header says'
 [[ $c == *incomplete* ]] || echo 'FAIL(dry:m5-cut) does not say incomplete'
-for pair in "$fn|./run instead" "$h4|./run-hy4 instead" "$ikd/Fake-Inkling.basalt|./run-ink instead" "$ikd/Fake-DeepSeek.basalt|./run-deepseek instead"; do
-  x=$(DRY_RUN=1 ./run-m5 "${pair%%|*}" 2>&1) && echo "FAIL(dry:m5-arch) took ${pair%%|*}"
+for pair in "$fn|./run-qwen3.8-flash-next instead" "$h4|./run-hy4-flash instead" "$ikd/Fake-Inkling.basalt|./run-inkling2-mini instead" "$ikd/Fake-DeepSeek.basalt|./run-deepseek-v4.1-flash instead"; do
+  x=$(DRY_RUN=1 ./run-mistral5-nano "${pair%%|*}" 2>&1) && echo "FAIL(dry:m5-arch) took ${pair%%|*}"
   [[ $x == *"${pair#*|}"* ]] || echo "FAIL(dry:m5-arch) no '${pair#*|}' pointer for ${pair%%|*}"
 done
-k=$(API_KEY=k3y DRY_RUN=1 ./run-m5 "$ikd/Fake-M5.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:m5-api-key) printed'
-mr=$(DRY_RUN=1 ./run-m5 2>&1)           # its default: the real pack
+k=$(API_KEY=k3y DRY_RUN=1 ./run-mistral5-nano "$ikd/Fake-M5.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:m5-api-key) printed'
+mr=$(DRY_RUN=1 ./run-mistral5-nano 2>&1)           # its default: the real pack
 need m5-default "$mr" '--max-context 1048576' '--kv fp8' "$sf 6" '--vision dynamic' '--reasoning-effort max' \
      'serve /models/Mistral-5-Nano-Preview-MXFP4.basalt' '(DRY_RUN) nothing started'
 m5p=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$mr")
-for l in './run' './run-hy4' './run-ink' './run-deepseek'; do     # and the other four send a Mistral 5 pack to ./run-m5 (Plan 32 T2)
+for l in './run-qwen3.8-flash-next' './run-hy4-flash' './run-inkling2-mini' './run-deepseek-v4.1-flash'; do     # and the other four send a Mistral 5 pack to ./run-mistral5-nano (Plan 32 T2)
   for p in "$ikd/Fake-M5.basalt" "${m5p:-/nonexistent/no-default-m5-pack}"; do
     x=$(DRY_RUN=1 "$l" "$p" 2>&1) && echo "FAIL(dry:m5-pointer) $l took a Mistral 5 pack"
-    [[ $x == *'./run-m5 instead'* ]] || echo "FAIL(dry:m5-pointer) $l does not name ./run-m5 for $p"
+    [[ $x == *'./run-mistral5-nano instead'* ]] || echo "FAIL(dry:m5-pointer) $l does not name ./run-mistral5-nano for $p"
   done
 done
-# ./run-muse (Plan 33): Muse Glimmer 1.5's flags, the pack's sampling, none of the others', only a museglimmer pack, and only a whole one
+# ./run-muse-glimmer1.5-30b (Plan 33): Muse Glimmer 1.5's flags, the pack's sampling, none of the others', only a museglimmer pack, and only a whole one
 mkpack "$ikd/Fake-Muse.basalt" museglimmer 0; mkpack "$ikd/Cut-Muse.basalt" museglimmer 1048576
-mu=$(DRY_RUN=1 ./run-muse "$ikd/Fake-Muse.basalt" 2>&1)
+mu=$(DRY_RUN=1 ./run-muse-glimmer1.5-30b "$ikd/Fake-Muse.basalt" 2>&1)
 need muse "$mu" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
      '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 1048576' '--kv int8' "$sf 6" '--vision dynamic' \
      '--reasoning-effort xhigh' '--temperature 1.0 --top-p 0.95 --top-k 64 --min-p 0 --presence-penalty 0 --repetition-penalty 1.0' \
      'serve /models/Fake-Muse.basalt' '(DRY_RUN) nothing started'
 [[ $mu == *'6 slots × up to 1048576 (one KV pool)'* ]] || echo 'FAIL(dry:muse) the mode line does not say 6 slots'
 [[ $mu == *--ple-io* ]] && echo 'FAIL(dry:muse) passes --ple-io'
-x=$(DRY_RUN=1 ./run-muse --single "$ikd/Fake-Muse.basalt" 2>&1)
+x=$(DRY_RUN=1 ./run-muse-glimmer1.5-30b --single "$ikd/Fake-Muse.basalt" 2>&1)
 [[ $x == *"$sf 1 "* && $x == *'1 slot × 1048576'* ]] || echo 'FAIL(dry:muse-single) --single is not one slot'
-x=$(PARALLEL=2 EFFORT=high KV=nvfp4 DRY_RUN=1 ./run-muse "$ikd/Fake-Muse.basalt" 2>&1)
+x=$(PARALLEL=2 EFFORT=high KV=nvfp4 DRY_RUN=1 ./run-muse-glimmer1.5-30b "$ikd/Fake-Muse.basalt" 2>&1)
 [[ $x == *"$sf 2 "* && $x == *'--reasoning-effort high '* && $x == *'--kv nvfp4 '* ]] || echo 'FAIL(dry:muse-knobs) PARALLEL, EFFORT or KV from the caller does not win'
 for v in PARALLEL=65 KV=k8v4 EFFORT=max VISION=cpu MAX_CONTEXT=1048577; do
-  env "$v" DRY_RUN=1 ./run-muse "$ikd/Fake-Muse.basalt" >/dev/null 2>&1 && echo "FAIL(dry:muse-knobs) took $v"
+  env "$v" DRY_RUN=1 ./run-muse-glimmer1.5-30b "$ikd/Fake-Muse.basalt" >/dev/null 2>&1 && echo "FAIL(dry:muse-knobs) took $v"
 done
-c=$(DRY_RUN=1 ./run-muse "$ikd/Cut-Muse.basalt" 2>&1) && echo 'FAIL(dry:muse-cut) took a pack shorter than its header says'
+c=$(DRY_RUN=1 ./run-muse-glimmer1.5-30b "$ikd/Cut-Muse.basalt" 2>&1) && echo 'FAIL(dry:muse-cut) took a pack shorter than its header says'
 [[ $c == *incomplete* ]] || echo 'FAIL(dry:muse-cut) does not say incomplete'
-for pair in "$fn|./run instead" "$h4|./run-hy4 instead" "$ikd/Fake-Inkling.basalt|./run-ink instead" "$ikd/Fake-DeepSeek.basalt|./run-deepseek instead" "$ikd/Fake-M5.basalt|./run-m5 instead"; do
-  x=$(DRY_RUN=1 ./run-muse "${pair%%|*}" 2>&1) && echo "FAIL(dry:muse-arch) took ${pair%%|*}"
+for pair in "$fn|./run-qwen3.8-flash-next instead" "$h4|./run-hy4-flash instead" "$ikd/Fake-Inkling.basalt|./run-inkling2-mini instead" "$ikd/Fake-DeepSeek.basalt|./run-deepseek-v4.1-flash instead" "$ikd/Fake-M5.basalt|./run-mistral5-nano instead"; do
+  x=$(DRY_RUN=1 ./run-muse-glimmer1.5-30b "${pair%%|*}" 2>&1) && echo "FAIL(dry:muse-arch) took ${pair%%|*}"
   [[ $x == *"${pair#*|}"* ]] || echo "FAIL(dry:muse-arch) no '${pair#*|}' pointer for ${pair%%|*}"
 done
-k=$(API_KEY=k3y DRY_RUN=1 ./run-muse "$ikd/Fake-Muse.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:muse-api-key) printed'
-mur=$(DRY_RUN=1 ./run-muse 2>&1)        # its default: the real pack
+k=$(API_KEY=k3y DRY_RUN=1 ./run-muse-glimmer1.5-30b "$ikd/Fake-Muse.basalt" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:muse-api-key) printed'
+mur=$(DRY_RUN=1 ./run-muse-glimmer1.5-30b 2>&1)        # its default: the real pack
 need muse-default "$mur" '--max-context 1048576' '--kv int8' "$sf 6" '--vision dynamic' '--reasoning-effort xhigh' \
      'serve /models/Muse-Glimmer-1.5-30B-NVFP4.basalt' '(DRY_RUN) nothing started'
 mup=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$mur")
-for l in './run' './run-hy4' './run-ink' './run-deepseek' './run-m5'; do     # and the other five send a Muse pack to ./run-muse (Plan 33 T2)
+for l in './run-qwen3.8-flash-next' './run-hy4-flash' './run-inkling2-mini' './run-deepseek-v4.1-flash' './run-mistral5-nano'; do     # and the other five send a Muse pack to ./run-muse-glimmer1.5-30b (Plan 33 T2)
   for p in "$ikd/Fake-Muse.basalt" "${mup:-/nonexistent/no-default-muse-pack}"; do
     x=$(DRY_RUN=1 "$l" "$p" 2>&1) && echo "FAIL(dry:muse-pointer) $l took a Muse Glimmer pack"
-    [[ $x == *'./run-muse instead'* ]] || echo "FAIL(dry:muse-pointer) $l does not name ./run-muse for $p"
+    [[ $x == *'./run-muse-glimmer1.5-30b instead'* ]] || echo "FAIL(dry:muse-pointer) $l does not name ./run-muse-glimmer1.5-30b for $p"
   done
 done
 rm -rf "$ikd"
-# ./run-qwen4: ./run with Qwen4's pack, context and sampling defaults (Plan 21) and, from 2026-12-04, the owner's
+# ./run-qwen4-35b-a3b: ./run-qwen3.8-flash-next with Qwen4's pack, context and sampling defaults (Plan 21) and, from 2026-12-04, the owner's
 # six slots and effort xhigh, and from Plan 27 (2026-12-07) the MTP drafter; the caller's EXTRA_ARGS come last, and
 # PARALLEL, EFFORT, DRAFTER and --single still decide
-q4=$(EXTRA_ARGS='--top-k 7' DRY_RUN=1 ./run-qwen4 2>&1)
+q4=$(EXTRA_ARGS='--top-k 7' DRY_RUN=1 ./run-qwen4-35b-a3b 2>&1)
 need qwen4 "$q4" '--max-context 400000' '--kv int8' '--ple-io ram' "$sf 6" 'serve /models/Qwen4-35B-A3B-NVFP4.basalt' \
      '--reasoning-effort xhigh' '--reasoning-budget-tokens 262144 --drafter mtp' '--temperature 1.0' '--top-p 0.95' '--top-k 20 ' \
      '--presence-penalty 0' '--repetition-penalty 1.0 --top-k 7' '(DRY_RUN) nothing started'
-x=$(PARALLEL=3 EFFORT=high DRY_RUN=1 ./run-qwen4 2>&1)
+x=$(PARALLEL=3 EFFORT=high DRY_RUN=1 ./run-qwen4-35b-a3b 2>&1)
 [[ $x == *"$sf 3 "* && $x == *'--reasoning-effort high '* ]] || echo 'FAIL(dry:qwen4-knobs) PARALLEL or EFFORT from the caller does not win'
-x=$(DRAFTER=dflash2 DRY_RUN=1 ./run-qwen4 2>&1); [[ $x == *'--drafter dflash2 '* && $x != *'--drafter mtp'* ]] || echo 'FAIL(dry:qwen4-drafter) DRAFTER=dflash2 is not passed'
-x=$(DRAFTER=x DRY_RUN=1 ./run-qwen4 2>&1) && echo 'FAIL(dry:qwen4-drafter) took DRAFTER=x'
+x=$(DRAFTER=dflash2 DRY_RUN=1 ./run-qwen4-35b-a3b 2>&1); [[ $x == *'--drafter dflash2 '* && $x != *'--drafter mtp'* ]] || echo 'FAIL(dry:qwen4-drafter) DRAFTER=dflash2 is not passed'
+x=$(DRAFTER=x DRY_RUN=1 ./run-qwen4-35b-a3b 2>&1) && echo 'FAIL(dry:qwen4-drafter) took DRAFTER=x'
 [[ $x == *DRAFTER* ]] || echo 'FAIL(dry:qwen4-drafter) the refusal does not name the knob'
-x=$(DRY_RUN=1 ./run-qwen4 --single 2>&1) || echo 'FAIL(dry:qwen4-single) refused --single'
+x=$(DRY_RUN=1 ./run-qwen4-35b-a3b --single 2>&1) || echo 'FAIL(dry:qwen4-single) refused --single'
 [[ $x == *"$sf 1 "* ]] || echo 'FAIL(dry:qwen4-single) --single is not one slot'
 # ./preload: the dd it would run takes its range from the pack's own table, and reads nothing dry
 pl=$(DRY_RUN=1 ./preload 2>&1)
 row=$(./preload --list 2>/dev/null | awk '$1 == "engram" { print "skip=" $2 " count=" $3 }')
 need preload "$pl" 'iflag=skip_bytes,count_bytes' "${row:-NO-ENGRAM-ROW}" '(DRY_RUN) nothing read'
 # BUFFERED_IO=0 is upstream's direct reads, in the launchers and in the preload that must match them
-for l in './run' './run --single' './run-hy4'; do
+for l in './run-qwen3.8-flash-next' './run-qwen3.8-flash-next --single' './run-hy4-flash'; do
   read -r -a cmd <<<"$l"; o=$(BUFFERED_IO=0 DRY_RUN=1 "${cmd[@]}" 2>&1)
   [[ $o == *'-e BASALT_BUFFERED_IO=0'* && $o == *'io=direct'* ]] || echo "FAIL(dry:buffered-io) $l ignores BUFFERED_IO=0"
 done
 need preload-direct "$(BUFFERED_IO=0 DRY_RUN=1 ./preload 2>&1)" 'iflag=direct,skip_bytes,count_bytes'
 # LOAD_ORDER and LOAD_THREADS (Plan 25, patches/0003): every launcher reads in file order by default with the
 # engine's own readers; plan is upstream's order; both reach the engine; a bad value is refused
-for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4' './run-deepseek' './run-m5' './run-muse'; do
+for l in './run-qwen3.8-flash-next' './run-qwen3.8-flash-next --single' './run-hy4-flash' './run-inkling2-mini' './run-qwen4-35b-a3b' './run-deepseek-v4.1-flash' './run-mistral5-nano' './run-muse-glimmer1.5-30b'; do
   read -r -a cmd <<<"$l"; o=$(DRY_RUN=1 "${cmd[@]}" 2>&1)
   [[ $o == *'-e BASALT_LOAD_ORDER=file '* && $o != *BASALT_LOAD_THREADS* && $o == *', load=file'* ]] || echo "FAIL(dry:load) $l: not file order by default"
   o=$(LOAD_ORDER=plan LOAD_THREADS=4 DRY_RUN=1 "${cmd[@]}" 2>&1)
   [[ $o == *'-e BASALT_LOAD_ORDER=plan '* && $o == *'-e BASALT_LOAD_THREADS=4 '* && $o == *', load=plan×4'* ]] || echo "FAIL(dry:load) $l: LOAD_ORDER=plan LOAD_THREADS=4 not passed"
 done
-for v in LOAD_ORDER=x LOAD_THREADS=0 LOAD_THREADS=65; do env "$v" DRY_RUN=1 ./run >/dev/null 2>&1 && echo "FAIL(dry:load) ./run took $v"; done
+for v in LOAD_ORDER=x LOAD_THREADS=0 LOAD_THREADS=65; do env "$v" DRY_RUN=1 ./run-qwen3.8-flash-next >/dev/null 2>&1 && echo "FAIL(dry:load) ./run-qwen3.8-flash-next took $v"; done
 DRY_RUN=1 ./preload no-such-section >/dev/null 2>&1 && echo 'FAIL(dry:preload) took an unknown section'
 echo "dry-run ok (image: $IMAGE_OVERRIDE)"; unset IMAGE_OVERRIDE
 ```
 
-**5. Flags vs the built image** (Plan 01 T5). Every `--flag` the dry runs (`./run`, `./run --single`,
-`./run-hy4`, `./run-ink`, `./run-qwen4`, `./run-deepseek`, `./run-m5`, `./run-muse`) pass to `serve` must
+**5. Flags vs the built image** (Plan 01 T5). Every `--flag` the dry runs (`./run-qwen3.8-flash-next`, `./run-qwen3.8-flash-next --single`,
+`./run-hy4-flash`, `./run-inkling2-mini`, `./run-qwen4-35b-a3b`, `./run-deepseek-v4.1-flash`, `./run-mistral5-nano`, `./run-muse-glimmer1.5-30b`) pass to `serve` must
 be one the built image accepts, decided by the image's own server code — the check Basalt makes at
 startup: a server option from `serve.config.build_parser()`, or an engine flag found in
 `bin/basalt` by `serve.config.engine_flags_of` (the server stops at start on any other name). No
@@ -752,7 +752,7 @@ Negative control (run it when this step changes): `EXTRA_ARGS=--no-such-flag` �
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin')
 if [[ -z $img ]]; then echo 'FAIL(flags) no image for BASALT_SHA — run ./build'; else
-mapfile -t flags < <({ DRY_RUN=1 ./run; DRY_RUN=1 ./run --single; DRY_RUN=1 ./run-hy4; DRY_RUN=1 ./run-ink; DRY_RUN=1 ./run-qwen4; DRY_RUN=1 ./run-deepseek; DRY_RUN=1 ./run-m5; DRY_RUN=1 ./run-muse; } 2>/dev/null \
+mapfile -t flags < <({ DRY_RUN=1 ./run-qwen3.8-flash-next; DRY_RUN=1 ./run-qwen3.8-flash-next --single; DRY_RUN=1 ./run-hy4-flash; DRY_RUN=1 ./run-inkling2-mini; DRY_RUN=1 ./run-qwen4-35b-a3b; DRY_RUN=1 ./run-deepseek-v4.1-flash; DRY_RUN=1 ./run-mistral5-nano; DRY_RUN=1 ./run-muse-glimmer1.5-30b; } 2>/dev/null \
   | grep -o ' serve /models/.*' | tr ' ' '\n' | grep -E '^--[a-z]' | sort -u)
 docker run --rm --network none -w /opt/basalt --entrypoint /opt/basalt/.venv/bin/python "$img" -c '
 import sys
@@ -762,7 +762,7 @@ fl = sys.argv[1:]; bad = [f for f in fl if f[2:] not in srv and f not in eng]
 ns = sum(f[2:] in srv for f in fl)
 print("\n".join("FAIL(flags) " + f for f in bad) if bad or not fl else
       f"flags ok ({len(fl) - ns} engine, {ns} server: {len(eng)} engine flags known)")
-if not fl: print("FAIL(flags) ./run emitted no flags")' "${flags[@]}"
+if not fl: print("FAIL(flags) ./run-qwen3.8-flash-next emitted no flags")' "${flags[@]}"
 fi
 ```
 
@@ -777,22 +777,22 @@ that pack** and loads nothing. `--network none`; the pack's directory is mounted
 default runtime on this host is `nvidia` and the image says `all`, so until then the container saw both cards). From
 v0.8.0 `--gpu-plan` also plans the start's memory on the card and ends with `gpu 0: CUDA sees 0 of the 1 GPUs chosen`
 where there is none. The engine parses the flags, values included, before it looks for a card, so that one message,
-word for word, is a pass; any other is a `FAIL`. Pass: one `pack flags ok (…)` line per launcher mode — eight: `./run-ink`
-from Plan 14 T3, `./run-qwen4` from Plan 21 T5, `./run-deepseek` from Plan 30 T1, `./run-m5` from Plan 32 T1, `./run-muse` from
+word for word, is a pass; any other is a `FAIL`. Pass: one `pack flags ok (…)` line per launcher mode — eight: `./run-inkling2-mini`
+from Plan 14 T3, `./run-qwen4-35b-a3b` from Plan 21 T5, `./run-deepseek-v4.1-flash` from Plan 30 T1, `./run-mistral5-nano` from Plan 32 T1, `./run-muse-glimmer1.5-30b` from
 Plan 33 T1 — and no `FAIL`.
 No image for `BASALT_SHA` is **fail**. Negative controls (run them when this step or a launcher's
-flags change): `EXTRA_ARGS='--ple-io ram'` → `FAIL(pack-flags) ./run-ink: unknown argument: --ple-io`
-while the other three lines stay ok (through v0.5.7 `./run-hy4` failed the same way; from v0.6.0
-Hy4-flash takes the flag and `./run-hy4` passes it, Plan 17 — its control is now a bad value,
-`EXTRA_ARGS='--ple-io disk'` → `FAIL(pack-flags) ./run-hy4: --ple-io disk: direct (the default) or ram`);
-`EXTRA_ARGS='--kv int8'` → `FAIL(pack-flags) ./run-hy4: --kv int8: …`; a removed flag,
+flags change): `EXTRA_ARGS='--ple-io ram'` → `FAIL(pack-flags) ./run-inkling2-mini: unknown argument: --ple-io`
+while the other three lines stay ok (through v0.5.7 `./run-hy4-flash` failed the same way; from v0.6.0
+Hy4-flash takes the flag and `./run-hy4-flash` passes it, Plan 17 — its control is now a bad value,
+`EXTRA_ARGS='--ple-io disk'` → `FAIL(pack-flags) ./run-hy4-flash: --ple-io disk: direct (the default) or ram`);
+`EXTRA_ARGS='--kv int8'` → `FAIL(pack-flags) ./run-hy4-flash: --kv int8: …`; a removed flag,
 `EXTRA_ARGS=--slot-full-context` → `FAIL(pack-flags) …: unknown argument: --slot-full-context` for all
 four (step 5 passes it: two messages in the v0.6.0 binary still spell it).
 
 ```bash
 img=$(bash -c 'source lib/common.sh; load_pins; image_for_pin')
 if [[ -z $img ]]; then echo 'FAIL(pack-flags) no image for BASALT_SHA — run ./build'; else
-for l in './run' './run --single' './run-hy4' './run-ink' './run-qwen4' './run-deepseek' './run-m5' './run-muse'; do
+for l in './run-qwen3.8-flash-next' './run-qwen3.8-flash-next --single' './run-hy4-flash' './run-inkling2-mini' './run-qwen4-35b-a3b' './run-deepseek-v4.1-flash' './run-mistral5-nano' './run-muse-glimmer1.5-30b'; do
   read -r -a cmd <<<"$l"
   out=$(DRY_RUN=1 "${cmd[@]}" 2>/dev/null)
   pack=$(sed -n 's/^== pack:  \(.*\) ([0-9]* bytes, .*/\1/p' <<<"$out")
@@ -850,11 +850,11 @@ parses its flags (Hy4-flash's `--kv int8`), per pack; a value checked only at lo
 past the pack's maximum, which `--gpu-plan` accepts — still shows only at boot.
 
 **Build actually loaded.** Behavior is verified on a boot the owner runs (SERIES *Standing
-Constraints*): the boot log must name the Basalt commit and the pack `./run` was asked for —
-`./run` prints the image tag and pack path before it starts, and the record in the tracker quotes
+Constraints*): the boot log must name the Basalt commit and the pack `./run-qwen3.8-flash-next` was asked for —
+`./run-qwen3.8-flash-next` prints the image tag and pack path before it starts, and the record in the tracker quotes
 both. A boot of the wrong image or pack passes every check above.
 
-**Look at it.** `./run` output, the boot log and one real `/v1/chat/completions` reply on `:8700`
+**Look at it.** `./run-qwen3.8-flash-next` output, the boot log and one real `/v1/chat/completions` reply on `:8700`
 are read, not inferred, before a launcher task is `done`.
 
 **Prerequisites:** `bash`, `git`, `python3` (with `jinja2` importable, for step 2c: 3.1.6 under
@@ -899,7 +899,7 @@ finished.
    number, short area tag. Outside a plan: `basalt: <summary>`. Plan bookkeeping replaces the task
    tag: `[basalt][P<n>][plan] add <title>`, `[basalt][P<n>][revise] …`,
    `[basalt][P<n>][close] <title>: <outcome>`.
-   - `[basalt][P1][T3][run] add ./run launcher for Flash-Next on :8700`
+   - `[basalt][P1][T3][run] add ./run-qwen3.8-flash-next launcher for Flash-Next on :8700`
    - `[basalt][P1][T5][boot] record the owner boot of the DQ6_K pack`
 4. **Tracker row in the same commit.** The row update — and any `context/` update the task
    produced — lands with the work. Stage explicit paths: `git add <paths>`, never `git add -A`.
