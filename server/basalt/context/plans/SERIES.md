@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `33`.** <!-- hp:next-free -->
+**Next free plan number: `34`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -138,6 +138,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   T2: `./run`, `./run-hy4`, `./run-ink`, `./run-deepseek` point a `mistral5` pack at it; gate 1–6 pass on the `e013a79` image).
   T3 done: the owner's boot of 2026-12-18 holds 512 of 512 experts a layer on the card; four hours, 172 requests `end=stop`, tool calls
   parse; `EFFORT=max` kept. Next T4, harvest and close.
+- **Plan 33** — Muse Glimmer 1.5 launcher `./run-muse`: in progress, 0/4 tasks done. `run-muse` written and dry-run, 5b passes by hand
+  on the `ae6bfba` image; the owner booted it 2026-12-19 16:50 UTC (T3 reading). Next T1's gate edits and README, then T2.
 
 ## Plans <!-- hp:plans -->
 
@@ -176,6 +178,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
 | 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | in-progress | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. T5 (revision): → `main` `ae6bfba` (v0.10.0 and 2), 178 more, patches unchanged. Owner builds and boots. |
+| 33 | Muse Glimmer 1.5 launcher: `./run-muse` | 31 (T5, the `ae6bfba` image), 32 | in-progress | Owner request. Seventh launcher, `museglimmer` only: `--kv int8`, 6 × 1048576, effort xhigh, the pack's sampling (`top_k 64`), DFlash 2 drafter. 19.3 GB pack on NFS. |
 | 32 | Mistral 5 Nano Preview launcher: `./run-m5` | 31 (T1, the `e013a79` image), 30 | in-progress | Owner request. Sixth launcher, `mistral5` only: `--kv fp8`, 6 × 1048576, effort max, Mistral's sampling (`top_k 0`). 59.2 GB pack on NFS; experts should all fit the card. One owner boot. |
 
 ## Dependency Chain <!-- hp:chain -->
@@ -250,6 +253,9 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **33 — Muse Glimmer 1.5 launcher** (owner request, 2026-12-19: "make a ./run-muse", with the pack's model card). Basalt serves
+  `museglimmer` from 0.10.0 (Plan 31 T5). Dense, KV fp16/fp8/int8/nvfp4, effort low/medium/high/xhigh, no `--ple-io`: none of the
+  other launchers' flags, so a launcher of its own, shaped after `./run-m5`.
 - **32 — Mistral 5 Nano launcher** (owner request, 2026-12-18: "Make a ./run-m5 that will run this model optimally"). Basalt serves
   `mistral5` from 0.9.0 (Plan 31). Its flags are none of the other launchers' (no `--ple-io`, `--kv` fp8/int8, effort low/high/max),
   so it is a launcher of its own, shaped after `./run-deepseek`. A new launcher profile is a plan by `RULES.md`'s first table.
