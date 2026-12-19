@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Serve Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710 from one RTX PRO 6000: ./run-two
+#
+#   ./run-two             both servers, 400000 tokens each, their KV held from start; Ctrl-C stops both
+#   DRY_RUN=1 ./run-two   both launchers' checks and docker commands; starts and creates nothing
+#
+# It runs ./run-muse-glimmer1.5-30b, waits until that server's /health says it is loaded, then runs
+# ./run-qwen4-35b-a3b, each through the launchers' own knobs (PORT, NAME, ALIAS, MAX_CONTEXT,
+# EXTRA_ARGS); neither launcher changes. Their output is prefixed [muse] and [qwen4]. When either
+# server exits, or on Ctrl-C, both containers this script started are stopped.
+#
+# Why --kv-pool full on both: each engine grows its KV into the card's free VRAM by default, and two
+# growing pools on one card race for it. full holds every slot's whole context from start
+# (--max-running x --max-context), so each server's VRAM is fixed once it is up. By the recorded
+# starts (Plan 35): Muse about 34 GiB, Qwen4 about 47 GiB, of 96.
+# Why Muse first: it refuses a KV floor that does not fit; Qwen4 places its expert cache in what is
+# left and, if short, gives its last expert slots to the KV. So the rigid one starts on the empty card.
+#
+# Knobs (env)        default                      what it sets
+#   MAX_CONTEXT      400000                       MAX_CONTEXT of both (each launcher checks its own range)
+#   KV_POOL          full                         --kv-pool of both: full | on | a token count (a floor). on lets
+#                                                 the pools grow into each other's VRAM again
+#   MUSE_PORT        8700                         Muse's PORT
+#   QWEN4_PORT       8710                         Qwen4's PORT
+#   MUSE_NAME        basalt                       Muse's container; the usual name, so a single launcher still
+#                                                 refuses while it runs
+#   QWEN4_NAME       basalt-qwen4                 Qwen4's container
+#   MUSE_ALIAS       cosmo-6000                   Muse's --alias (Opencode's model name on :8700)
+#   QWEN4_ALIAS      cosmo-6000-qwen4             Qwen4's --alias
+#   MUSE_EXTRA_ARGS  empty                        Muse's EXTRA_ARGS, after --kv-pool
+#   QWEN4_EXTRA_ARGS empty                        Qwen4's EXTRA_ARGS, after --kv-pool
+#   READY_TIMEOUT    900                          seconds to wait for each server's /health
+#   shared           BUFFERED_IO, LOAD_ORDER, LOAD_THREADS, ALLOWED_HOSTS, API_KEY, CACHE_DIR, IMAGE_OVERRIDE
+#                    reach both launchers as they are
+#
+# One model's knobs must not reach the other, so PACK, PORT, NAME, ALIAS, KV, EFFORT, PARALLEL,
+# VISION, DRAFTER and EXTRA_ARGS are cleared before either launcher runs: use the *_EXTRA_ARGS.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+docker_str=${DOCKER:-docker}                       # the launchers take DOCKER as a string; lib/common.sh makes it an array here
+# shellcheck source-path=SCRIPTDIR source=lib/common.sh
+source "$HERE/lib/common.sh"
+
+usage() { sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}"; exit 0; }
+for a in "$@"; do
+  case $a in
+    -h|--help) usage ;;
+    *) die "./run-two takes no arguments, got '$a' (./run-two --help)." ;;
+  esac
+done
+
+DRY_RUN=${DRY_RUN:-0}
+MAX_CONTEXT=${MAX_CONTEXT:-400000}
+KV_POOL=${KV_POOL:-full}
+MUSE_PORT=${MUSE_PORT:-8700}
+QWEN4_PORT=${QWEN4_PORT:-8710}
+MUSE_NAME=${MUSE_NAME:-basalt}
+QWEN4_NAME=${QWEN4_NAME:-basalt-qwen4}
+MUSE_ALIAS=${MUSE_ALIAS:-cosmo-6000}
+QWEN4_ALIAS=${QWEN4_ALIAS:-cosmo-6000-qwen4}
+MUSE_EXTRA_ARGS=${MUSE_EXTRA_ARGS:-}
+QWEN4_EXTRA_ARGS=${QWEN4_EXTRA_ARGS:-}
+READY_TIMEOUT=${READY_TIMEOUT:-900}
+
+if ! [[ $KV_POOL == full || $KV_POOL == on || $KV_POOL =~ ^[1-9][0-9]*[kM]?$ ]]; then
+  die "KV_POOL must be full, on or a token count (300000, 300k, 1M), got '$KV_POOL'."
+fi
+for p in "$MUSE_PORT" "$QWEN4_PORT"; do
+  if ! [[ $p =~ ^[1-9][0-9]*$ ]] || (( p > 65535 )); then die "ports must be 1..65535, got '$p'."; fi
+done
+[[ $MUSE_PORT != "$QWEN4_PORT" ]] || die "MUSE_PORT and QWEN4_PORT are both $MUSE_PORT: two servers need two ports."
+[[ -n $MUSE_NAME && -n $QWEN4_NAME && $MUSE_NAME != "$QWEN4_NAME" ]] \
+  || die "MUSE_NAME and QWEN4_NAME must be two different names, got '$MUSE_NAME' and '$QWEN4_NAME'."
+[[ -n $MUSE_ALIAS && -n $QWEN4_ALIAS ]] || die "MUSE_ALIAS and QWEN4_ALIAS must not be empty."
+[[ $READY_TIMEOUT =~ ^[1-9][0-9]*$ ]] || die "READY_TIMEOUT must be a number of seconds, got '$READY_TIMEOUT'."
+
+unset PACK PORT NAME ALIAS KV EFFORT PARALLEL VISION DRAFTER EXTRA_ARGS
+export MAX_CONTEXT
+
+muse=(env DOCKER="$docker_str" PORT="$MUSE_PORT" NAME="$MUSE_NAME" ALIAS="$MUSE_ALIAS" EXTRA_ARGS="--kv-pool $KV_POOL $MUSE_EXTRA_ARGS"
+      "$HERE/run-muse-glimmer1.5-30b")
+qwen4=(env DOCKER="$docker_str" PORT="$QWEN4_PORT" NAME="$QWEN4_NAME" ALIAS="$QWEN4_ALIAS" EXTRA_ARGS="--kv-pool $KV_POOL $QWEN4_EXTRA_ARGS"
+       "$HERE/run-qwen4-35b-a3b")
+
+echo "== run-two: muse :$MUSE_PORT ($MUSE_NAME, '$MUSE_ALIAS') then qwen4 :$QWEN4_PORT ($QWEN4_NAME, '$QWEN4_ALIAS');" \
+     "max-context $MAX_CONTEXT, kv-pool $KV_POOL"
+
+if [[ $DRY_RUN == 1 ]]; then
+  rc=0
+  DRY_RUN=1 "${muse[@]}" 2>&1 | sed 's/^/[muse] /' || rc=1
+  DRY_RUN=1 "${qwen4[@]}" 2>&1 | sed 's/^/[qwen4] /' || rc=1
+  (( rc == 0 )) || die "a launcher's dry run failed (above)."
+  echo "== (DRY_RUN) nothing started"
+  exit 0
+fi
+
+# Each launcher checks only its own port and name, so check both, and every name, before starting either.
+for p in "$MUSE_PORT" "$QWEN4_PORT"; do refuse_busy "$p" vllm ninfer ignis basalt "$MUSE_NAME" "$QWEN4_NAME"; done
+
+started=()
+# shellcheck disable=SC2329  # called from the traps below
+stop_all() {
+  trap - INT TERM EXIT
+  local n
+  for n in "${started[@]}"; do
+    if [[ -n $("${DOCKER[@]}" ps -q --filter "name=^${n}\$") ]]; then
+      echo "== run-two: stopping $n"
+      "${DOCKER[@]}" stop "$n" >/dev/null || true
+    fi
+  done
+  wait 2>/dev/null || true
+}
+trap 'stop_all; exit 130' INT TERM
+trap stop_all EXIT
+
+# wait_ready <port> <name> <pid>: until /health says "loaded": true (it answers 200 while the weights still load, and
+# only a loaded server has taken its VRAM); fails if the launcher exits or the time runs out
+wait_ready() {
+  local port=$1 name=$2 pid=$3 t=0
+  until curl -fsS --max-time 2 "http://127.0.0.1:$port/health" 2>/dev/null | grep -q '"loaded": *true'; do
+    kill -0 "$pid" 2>/dev/null || die "$name exited before it answered /health on :$port (its log is above)."
+    (( t < READY_TIMEOUT )) || die "$name did not answer /health on :$port within ${READY_TIMEOUT}s."
+    sleep 2; t=$(( t + 2 ))
+  done
+  echo "== run-two: $name loaded on :$port after ${t}s"
+}
+
+"${muse[@]}" > >(sed -u 's/^/[muse] /') 2>&1 &
+muse_pid=$!
+started+=("$MUSE_NAME")
+wait_ready "$MUSE_PORT" "$MUSE_NAME" "$muse_pid"
+
+"${qwen4[@]}" > >(sed -u 's/^/[qwen4] /') 2>&1 &
+qwen4_pid=$!
+started+=("$QWEN4_NAME")
+wait_ready "$QWEN4_PORT" "$QWEN4_NAME" "$qwen4_pid"
+
+echo "== run-two: both up: http://0.0.0.0:$MUSE_PORT/v1 as '$MUSE_ALIAS', http://0.0.0.0:$QWEN4_PORT/v1 as '$QWEN4_ALIAS'; Ctrl-C stops both"
+rc=0
+wait -n "$muse_pid" "$qwen4_pid" || rc=$?
+echo "== run-two: a server exited (rc $rc); stopping the other"
+exit "$rc"

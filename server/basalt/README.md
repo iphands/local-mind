@@ -5,7 +5,8 @@
 (sm_120), and launchers that serve a `.basalt` pack on `:8700` with an OpenAI- and
 Anthropic-compatible API: `./run-qwen3.8-flash-next` for Flash-Next, `./run-hy4-flash` for Tencent's **Hy4-flash**,
 `./run-inkling2-mini` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek-v4.1-flash` for **DeepSeek-V4.1-Flash**,
-`./run-mistral5-nano` for **Mistral 5 Nano Preview**, `./run-muse-glimmer1.5-30b` for Meta's **Muse Glimmer 1.5**.
+`./run-mistral5-nano` for **Mistral 5 Nano Preview**, `./run-muse-glimmer1.5-30b` for Meta's **Muse Glimmer 1.5**, and
+`./run-two` for Muse and Qwen4-35B-A3B side by side on one card.
 
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
@@ -417,3 +418,34 @@ head and Meta's DFlash 2 drafter) and a 1.6 GiB vision tower in page-locked RAM.
 engine's default with this pack): `EXTRA_ARGS='--spec 0'` turns it off. On this card the first boot (2026-12-19) left
 77,942 MiB of VRAM free with a 74.94 GiB KV pool, read a 26,845-token prompt at 11,619 tok/s and parsed every tool call of an
 agent's first 26 requests. These defaults are starting values (Plan 33), not tuned.
+
+### Two servers on one card: `./run-two`
+
+```bash
+./run-two                 # Muse Glimmer 1.5 on :8700, then Qwen4-35B-A3B on :8710, 400000 tokens each; Ctrl-C stops both
+DRY_RUN=1 ./run-two       # both launchers' checks and docker commands, start nothing
+./run-two --help          # the knob table
+```
+
+It runs `./run-muse-glimmer1.5-30b`, waits until that server's `/health` says `"loaded": true`, then runs
+`./run-qwen4-35b-a3b`, through the launchers' own knobs (`PORT`, `NAME`, `ALIAS`, `MAX_CONTEXT`, `EXTRA_ARGS`). Their output
+is prefixed `[muse]` and `[qwen4]`; when either server exits, or on Ctrl-C, both containers are stopped.
+
+Both get `--kv-pool full`: each holds every slot's whole context from start, so neither grows its KV into the other's VRAM
+(by default both pools grow into free VRAM, and two on one card race for it). By the recorded starts that is about 34 GiB
+for Muse and 47 GiB for Qwen4, of 96. Muse starts first because it refuses a KV floor that does not fit; Qwen4 places its
+expert cache in what is left.
+
+| Knob (env) | Default | What it sets |
+|---|---|---|
+| `MAX_CONTEXT` | `400000` | both servers' `MAX_CONTEXT` |
+| `KV_POOL` | `full` | both servers' `--kv-pool` (`full`, `on`, or a token count as a floor) |
+| `MUSE_PORT` / `QWEN4_PORT` | `8700` / `8710` | each server's `PORT` |
+| `MUSE_NAME` / `QWEN4_NAME` | `basalt` / `basalt-qwen4` | the containers; Muse keeps the usual name, so a single launcher still refuses while it runs |
+| `MUSE_ALIAS` / `QWEN4_ALIAS` | `cosmo-6000` / `cosmo-6000-qwen4` | each server's `--alias` |
+| `MUSE_EXTRA_ARGS` / `QWEN4_EXTRA_ARGS` | empty | each server's extra flags, after `--kv-pool` |
+| `READY_TIMEOUT` | `900` | seconds to wait for each server to load |
+
+`BUFFERED_IO`, `LOAD_ORDER`, `LOAD_THREADS`, `ALLOWED_HOSTS`, `API_KEY`, `CACHE_DIR` and `IMAGE_OVERRIDE` reach both. A single
+launcher's own knobs (`PACK`, `PORT`, `NAME`, `ALIAS`, `KV`, `EFFORT`, `PARALLEL`, `VISION`, `DRAFTER`, `EXTRA_ARGS`) are cleared
+so one server's value cannot reach the other. Each server decodes slower while the other works: the card is shared.
