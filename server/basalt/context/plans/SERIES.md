@@ -134,10 +134,6 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   done (no flag removed, both patches unchanged, the owner's image `cu1343-sm120-ae6bfba`, gate 1–6 with 2c and 5b pass). T2 in
   progress: `./run-m5` on T4's image recorded (220 requests, 188 tool calls parsed); next **the owner's** `scripts/loader-test` on
   the card, on T5's image. Then T3.
-- **Plan 32** — Mistral 5 Nano launcher `./run-m5`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b, README;
-  T2: `./run`, `./run-hy4`, `./run-ink`, `./run-deepseek` point a `mistral5` pack at it; gate 1–6 pass on the `e013a79` image).
-  T3 done: the owner's boot of 2026-12-18 holds 512 of 512 experts a layer on the card; four hours, 172 requests `end=stop`, tool calls
-  parse; `EFFORT=max` kept. Next T4, harvest and close.
 - **Plan 33** — Muse Glimmer 1.5 launcher `./run-muse`: in progress, 3/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b,
   README; T2: the five other launchers point a `museglimmer` pack at it; T3: the owner's boot of 2026-12-19, 67 requests `end=stop`,
   64 tool calls parsed, 77,942 MiB VRAM free). Next T4, harvest and close.
@@ -184,7 +180,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 35 | `./run-two`: Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710, one card | 33, 34, 31 (T5) | in-progress | Owner request. Both through the launchers' env knobs; `--kv-pool full` on both so neither grows into the other's VRAM; Muse first. About 81 of 96 GiB by the recorded starts. |
 | 34 | Rename the launchers to the models' full names | 33 (T2) | done | Seven `git mv`s (`./run` → `./run-qwen3.8-flash-next`, … `distilled.md` has the map), the live references and the gate; 41 dry-run captures equal before and after with the names mapped back. Earlier plans keep the old names. |
 | 33 | Muse Glimmer 1.5 launcher: `./run-muse` | 31 (T5, the `ae6bfba` image), 32 | in-progress | Owner request. Seventh launcher, `museglimmer` only: `--kv int8`, 6 × 1048576, effort xhigh, the pack's sampling (`top_k 64`), DFlash 2 drafter. 19.3 GB pack on NFS. |
-| 32 | Mistral 5 Nano Preview launcher: `./run-m5` | 31 (T1, the `e013a79` image), 30 | in-progress | Owner request. Sixth launcher, `mistral5` only: `--kv fp8`, 6 × 1048576, effort max, Mistral's sampling (`top_k 0`). 59.2 GB pack on NFS; experts should all fit the card. One owner boot. |
+| 32 | Mistral 5 Nano Preview launcher: `./run-m5` | 31 (T1, the `e013a79` image), 30 | done | Owner request. Sixth launcher, `mistral5` only: `--kv fp8`, 6 × 1048576, effort max, Mistral's sampling (`top_k 0`). 59.2 GB pack on NFS; experts should all fit the card. One owner boot. Closed 2026-12-19: every expert on the card at 1M × 6, tool calls parse, effort max kept. |
 
 ## Dependency Chain <!-- hp:chain -->
 

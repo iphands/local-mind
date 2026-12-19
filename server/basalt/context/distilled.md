@@ -407,6 +407,41 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
 - Dated records keep the old names (history is append-only); read an old name through this table. Gate step-4 FAIL labels
   (`dry:m5`, `dry:muse`, …) stayed short: they are labels, not file names.
 
+## Mistral 5 Nano on this card: all 512 experts a layer on the card at 1,048,576 × 6, fp8, and their RAM homes kept too [LIVE 2026-12-18][SOURCE]
+
+- `./run-m5` (now `./run-mistral5-nano`) defaults on v0.9.0 (Plan 32 T3, engine log `storage/cache/basalt/1d60ae4189ee0485/engine.log`):
+  `weights: 4.28 GiB on the card, experts (MXFP4) 46.22 GiB on the cards (512 of 512 a layer), 46.31 GiB in RAM, embedding 1.50 GiB
+  in RAM; context 1048576, fp8 KV, MTP drafts 3`; `6 slots: KV pool 7771 MiB`; image encoder 3.11 GiB page-locked; `loaded 52.0GiB
+  32.7s` in file order. Card 57,035 MiB used, host 60 GiB available.
+- Every expert keeps a page-locked RAM home even when the card holds them all (`expert homes of 512 per layer: … RAM 512`): the shared
+  `core::ExpertTier` (`src/models/mistral5/model.cpp`, `open_tier`). Decode never reads them (`hit=100.0% pcie=0.0%` on every request).
+- Rates: alone 274–331 tok/s; over four hours of agent use (172 requests) a median of 228.2 tok/s for replies of ≥200 tokens, drafts
+  accepted median 51 %; the same launcher on `0a44663` 323.3 tok/s over another day's mix (Plan 31 T2). Not a benchmark.
+
+## Basalt's sampling: a request's value, then a server flag, then the pack's `general.sampling.*`, then the engine's own (`top-k` 20, `top-p` 0.95) [DOC][SOURCE][LIVE 2026-12-18]
+
+- The pack's `general.sampling.temp`, `top_p`, `top_k`, `min_p`, `penalty_repeat`, `penalty_last_n` "are the defaults of the matching
+  fields" (`vendor/basalt/docs/configuration/sampling.md` § *The model file's defaults*, at `ae6bfba`); the engine's `top-k` default is
+  20 (`data/flags.toml:142`). A key the pack leaves out falls to the engine: Mistral's pack names no `top_k`, so without a flag it
+  would sample at 20 where Mistral's card means off. Hence the launchers pass the whole preset (`./run-mistral5-nano`: `--top-k 0`).
+- The start line prints the effective values (`temp=1.0 top_p=1.0 min_p=0.005`; Muse's pack: `top_p=0.95 top_k=64`).
+
+## A tool call logs as `end=stop`: the `done` line prints the engine's finish, and the API names it `tool_calls` after [SOURCE][LIVE 2026-12-18]
+
+- `serve/service_core.py:146` writes `end=` from the engine's finish; `serve/api/openai.py:150` turns a whole call's `stop` into
+  `finish_reason: "tool_calls"` for the client (at `ae6bfba`). So the server log cannot count tool calls.
+- Read them from the request monitor: `GET /api/monitor` lists the kept requests (up to 100) without `tools` and `tool_calls`;
+  `GET /api/monitor?id=<id>` gives each one's `tools` offered and `tool_calls` parsed, and `output` holds any call left as text.
+  Plan 32 T3: 98 calls in 100 requests; Plan 33 T3: 64 in 68; 0 left as text in either.
+
+## One long prompt read slows every other slot's decode; a slot's printed rate is its mean since its first token [LIVE 2026-12-18]
+
+- Mistral 5 at six slots (Plan 32, answered from `docker logs -t basalt`): while one slot read a 247,261-token prompt (31.5 s) another
+  decoded at 60–90 tok/s, against 283–299 alone. v0.9.0 gives other slots turns between prompt chunks (before, they waited for the whole
+  read); the prompt-scheduling flags (`--no-prompt-split` and the like) are Qwen4-only (`data/flags.toml`), so there is no Mistral knob.
+- The `live` and `done` rates average from a reply's first token: a reply that started in a slow stretch keeps a low number after it
+  speeds up (one ended at 131 tok/s having run about 300 alone at the end).
+
 ## Open Questions
 
 - ~~Does an NVFP4 Flash-Next pack fit entirely in 96 GiB VRAM, or which share lands in RAM, and

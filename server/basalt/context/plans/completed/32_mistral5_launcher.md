@@ -1,6 +1,6 @@
 # Plan 32 — Mistral 5 Nano Preview launcher: `./run-m5`
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-12-18
 > **Depends on**: Plan 31 T1 (the v0.9.0 image `cu1343-sm120-e013a79`, the first engine with `mistral5`); Plan 30 (the launcher it is shaped after)
 > **Goal**: `./run-m5` serves the owner's `Mistral-5-Nano-Preview-MXFP4.basalt` on `:8700` with Mistral 5 Nano's own flags and Mistral's sampling, and every other launcher points a `mistral5` pack at it.
@@ -198,6 +198,6 @@ then Rule C.
 - [x] T1: `DRY_RUN=1 ./run-m5` prints `--max-context 1048576 --kv fp8 --max-running 6 --vision dynamic --reasoning-effort max` and the sampling preset; gate 1–6 pass with `PRODUCT_B=11` and a `pack flags ok (./run-m5: …)` line; both controls fire
 - [x] T2: `DRY_RUN=1 ./run <the Mistral pack>` exits 1 and prints `./run-m5 instead`; same for `./run-hy4`, `./run-ink`, `./run-deepseek`
 - [x] T3: the owner's boot log names `e013a79` and the pack; the `weights:` line quoted; requests `end=stop`; tool calls arrive as `tool_calls` (tracker Evidence, 22:01 UTC)
-- [ ] All: the project gate (Rule A) passes on the final commit
-- [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
-- [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
+- [x] All: the project gate (Rule A) passes on the final commit
+- [x] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
+- [x] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

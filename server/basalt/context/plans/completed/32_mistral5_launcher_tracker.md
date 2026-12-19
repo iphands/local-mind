@@ -2,9 +2,9 @@
 
 ## Overview
 
-- Status: 75% complete (3/4 tasks)
+- Status: 100% complete (4/4 tasks)
 - Start date: 2026-12-18
-- Plan: `context/plans/32_mistral5_launcher.md`
+- Plan: `context/plans/completed/32_mistral5_launcher.md`
 - Evidence: this tracker's Evidence table; gate output in `captures/` (gitignored). Gate run by the agent on this host
   (docker reachable), image `iphands/basalt-blackwell:cu1343-sm120` = `cu1343-sm120-e013a79` (v0.9.0)
 
@@ -23,7 +23,7 @@
 | 1 | T1: `./run-m5`, gate checks, README | `run-m5`, `RULES.md`, `README.md` | done | Gate 1–6 with 2c and 5b pass with `PRODUCT_B=11` and a seventh `pack flags ok` line; both controls fire (Evidence, 2026-12-18) |
 | 2 | T2: other launchers point at `./run-m5` | `run`, `run-hy4`, `run-ink`, `run-deepseek` | done | A `mistral5` arm in each; gate step 4 checks all four on the synthetic and the real pack; README's three refusal lines. Gate 1–6 with 2c and 5b pass (Evidence) |
 | 3 | T3: the owner's boot | tracker | done | Start (Evidence, 2026-12-18 18:04 UTC): 512 of 512 experts a layer on the card. Four hours of agent use: 172 requests `end=stop`, 98 tool calls parsed in the monitor's last 100 requests, none left raw in `content` (Evidence, 22:01 UTC). The owner keeps `EFFORT=max` (plan Open Question 3) |
-| 4 | T4: harvest and close | `context/`, SERIES | pending | |
+| 4 | T4: harvest and close | `context/`, SERIES | done | `distilled.md`: § *Mistral 5 Nano on this card…*, § *Basalt's sampling…*, § *A tool call logs as `end=stop`…*, § *One long prompt read slows every other slot's decode…*; `pitfalls.md`: § *`end=stop` on every request of an agent session read as "no tool calls yet"* and its index row. Re-read after writing. Moved to `completed/` |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
 the last three always carry a reason in the row's Notes cell.

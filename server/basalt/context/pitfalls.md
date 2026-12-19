@@ -69,6 +69,7 @@ reports green because the thing it checks was never reached, or was looking some
 | *A census that drops wide-only hits cannot see a hard-coded URL* | wide hit, never promoted |
 | *A client shows raw `<tool_call>` text and runs nothing: the server sent the calls as the answer's text* | a fence miscounted in the thinking, carried into the answer |
 | *`sed -i` on `CLAUDE.md` replaced the symlink with a file* | `CLAUDE.md -> AGENTS.md`; edit the target |
+| *`end=stop` on every request of an agent session read as "no tool calls yet"* | the log prints the engine's finish, not the API's |
 
 ## Item numbering, and what is frozen <!-- hp:pitfalls-numbering -->
 
@@ -1256,3 +1257,13 @@ after moving the text to the target. Nearest rule R2: name what was compared (th
 `ls -la` on one file did not).
 **Grep:** `T CLAUDE.md` · `120000` · `sed -i CLAUDE.md`
 **Src:** `context/plans/34_launcher_full_names_tracker.md` § *Notes / Deviations*.
+
+## `end=stop` on every request of an agent session read as "no tool calls yet"
+**Trap.** [OBSERVED 2026-12-18, Plan 32 T3] After four hours of agent traffic on `./run-m5`, `docker logs` showed 172 `done` lines, all
+`end=stop`, and a grep for `tool_calls` found nothing. The first reading was "no tool call seen", which kept the task open. The server
+log prints the engine's finish (`serve/service_core.py:146`); the API turns `stop` into `tool_calls` after (`serve/api/openai.py:150`).
+The monitor held 98 parsed calls in its last 100 requests.
+**Guard.** To count tool calls, read `GET /api/monitor?id=<id>` per request (`tools`, `tool_calls`, `output`); never infer from `end=`.
+R1: the absence of a word in a log is not a count.
+**Grep:** `end=stop` · `tool_calls` · `/api/monitor`
+**Src:** `context/plans/completed/32_mistral5_launcher_tracker.md`, Evidence (T3, 22:01 UTC).
