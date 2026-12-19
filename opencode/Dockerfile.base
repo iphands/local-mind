@@ -12,6 +12,31 @@ ARG FEDORA_RELEASE=45
 ARG ARCH_SUFFIX=
 FROM iphands/pkgcache-fedora:${FEDORA_RELEASE}${ARCH_SUFFIX} AS builder
 
+# RBDOOM-3-BFG uses DXC for SPIR-V shader compilation. Fedora does not package
+# dxc, so build a pinned release from source. This revision supports Fedora
+# 45's CMake. Keep this before .dnf-deps: dependency-list changes must not
+# invalidate the DXC build layer.
+ARG DXC_COMMIT=b106a961d09221b3c5bdb37be45b679257da08b8
+RUN dnf install -y git cmake ninja-build gcc-c++ python3 && \
+    git init /tmp/dxc-src && \
+    git -C /tmp/dxc-src remote add origin https://github.com/microsoft/DirectXShaderCompiler.git && \
+    git -C /tmp/dxc-src fetch --depth 1 origin "${DXC_COMMIT}" && \
+    git -C /tmp/dxc-src checkout --detach FETCH_HEAD && \
+    git -C /tmp/dxc-src submodule update --init --recursive && \
+    cmake -S /tmp/dxc-src -B /tmp/dxc-build \
+      -C /tmp/dxc-src/cmake/caches/PredefinedParams.cmake \
+      -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=/usr/local \
+      -DLLVM_INCLUDE_TESTS=OFF \
+      -DHLSL_INCLUDE_TESTS=OFF \
+      -DSPIRV_BUILD_TESTS=OFF \
+      -DSPIRV_WERROR=OFF \
+      -DHLSL_DISABLE_SOURCE_GENERATION=ON && \
+    cmake --build /tmp/dxc-build --target install-distribution --parallel "$(nproc)" && \
+    /usr/local/bin/dxc --version && \
+    rm -rf /tmp/dxc-src /tmp/dxc-build
+
 RUN echo "bump_018"
 
 RUN dnf group install -y development-tools
