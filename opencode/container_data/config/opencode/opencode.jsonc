@@ -44,6 +44,8 @@
         // "high" variant: reviewers (neckbeard/hoodie) pin #high for high effort; no variant sends no reasoning_effort, so basalt's server default (xhigh) applies.
         // Declared on every basalt-backed model so model-switcher carries the pin across switches; cosmo-4060 (:8701) is not basalt and declares none
         "cosmo-proxy": { "name": "cosmo-proxy", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] },
+        // cosmo-alt: neckbeard/hoodie's model. The llama-proxy config decides its backend: Qwen4 on :8710 under `just run-two`, :8700 under `just runstream`
+        "cosmo-alt": { "name": "cosmo-alt", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] },
         "cosmo-heavy": { "name": "cosmo-heavy", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] },
         "cosmo-light": { "name": "cosmo-light", "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] }, "limit": { "context": 400000, "input": 368000, "output": 262144 }, "variants": [ { "id": "high", "settings": { "reasoningEffort": "high" } } ] }
       }
