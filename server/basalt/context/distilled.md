@@ -476,6 +476,20 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
 - `refuse_busy` (`lib/common.sh`) checks only the port and names it is given: a launcher with another `PORT` and `NAME` starts beside a
   running server without noticing. `./run-two` checks both ports and all its names before either start.
 
+## Basalt v0.9.0 to v0.10.0 here: what each of the three repins needed [REPO][SOURCE][LIVE 2026-12-19]
+
+- **v0.9.0 (`e013a79`, Plan 31 T1)**: `patches/0001` and `0003` each broke on one line under `--fuzz=0`: upstream's `src/platform/file.cpp`
+  now includes `<cstdlib>` itself, and `tests/core/loader_test.cpp` calls a new `preallocated_staging(f)` before `cards_first(f)`. Re-fitted on
+  a `git archive` export and regenerated with `diff -u`. The start line says `verify-window=` where it said `spec=`. 418 commits, no flag removed.
+- **`main` at `0a44663` (T4)**: v0.9.0 and 45 commits, mostly Mistral 5; nothing of ours moved. An untagged commit's `basalt --version`
+  prints the last tag's version (`v0.9.0`).
+- **`main` at `ae6bfba` (T5)**: the v0.10.0 tag (`a4cfc94f`) and two commits. No flag removed, `--conversation-cache-park-mode` added (153
+  engine flags, 89 serve modules); `pyproject.toml` and `uv.lock` cap Python below 3.15 (the image's venv is 3.12.3); `museglimmer` joins
+  the built-in models, so `-DBASALT_MODELS=all` builds it (one more nvcc remark). `patches/0001` applies at line offsets 1 and 34 in
+  `file.cpp`: `--fuzz=0` refuses fuzz, not offsets, so the preflight passes and the patch, and its label, stay unchanged.
+- `/v1/models` names a model's top effort tier as the template does (`xhigh`, `high`) where 0.9.0 said `max`; a request or
+  `--reasoning-effort max` still runs at the top tier (`docs/changelog/0.10.0.md` § *Upgrading*).
+
 ## Open Questions
 
 - ~~Does an NVFP4 Flash-Next pack fit entirely in 96 GiB VRAM, or which share lands in RAM, and

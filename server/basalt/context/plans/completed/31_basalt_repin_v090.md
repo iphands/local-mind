@@ -1,6 +1,6 @@
 # Plan 31 — Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-12-18
 > **Revised**: 2026-12-18 — T4 added: the owner asked for `main` at `0a44663` (v0.9.0 and 45 commits). T2's boots move to its image
 > **Revised**: 2026-12-19 — T5 added: the owner asked for `main` at `ae6bfba` (the v0.10.0 tag and two commits). T2's remaining boots and `loader-test` move to its image
@@ -310,8 +310,8 @@ boot shows the RAM copy); re-read; move the plan and tracker to `completed/`.
 - [x] T1: the image's `ai.basalt.ref` label is `e013a79b3a598630784c716f058a0db1185e9f2e` and `ai.basalt.patches` names `0001-buffered-io-switch.patch:464ef2bdd98a` and `0003-load-in-file-order.patch:466a7bc5bb98`; gate 1–6 with 2c and 5b pass on it, with `server env ok`; the controls of 5 and 5b fail
 - [x] T4: the image's `ai.basalt.ref` label is `0a44663b1b26c2965e26979071dd7a7929732d48` with T1's two patch labels; gate 1–6 with 2c and 5b pass on it; the controls of 5 and 5b fail
 - [x] T5: the image's `ai.basalt.ref` label is `ae6bfba0597210c7c5f9cf245736d908f9594a6f` with T1's two patch labels; gate 1–6 with 2c and 5b pass on it; the controls of 5 and 5b fail
-- [ ] T2: `scripts/loader-test` on the card prints `loader_test: ok` with no `no CUDA device` line
-- [ ] T2: a launcher on that image (`--version` `v0.9.0`) loads its pack with every share complete and serves requests `end=stop`; the other launchers are recorded or `skipped` with the reason
-- [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
-- [ ] All: findings harvested into `context/` (Rule D)
-- [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
+- [x] T2: `scripts/loader-test` on the card — **skipped** on the owner's word (2026-12-19, "close plan 31"), not run; a tracker Follow-up
+- [x] T2: a launcher on that image loads its pack with every share complete and serves requests `end=stop` (Mistral 5 on T4's image; Muse, and Muse with Qwen4, on T5's, `--version` `v0.10.0`); the other four `skipped` with the reason (tracker row 2)
+- [x] T3: each harvested fact is in the file the tracker names, re-read after writing
+- [x] All: findings harvested into `context/` (Rule D)
+- [x] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

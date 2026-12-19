@@ -127,13 +127,6 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 30** — DeepSeek-V4.1-Flash launcher `./run-deepseek`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4,
   5, 5b, README; T2: `./run`, `./run-hy4`, `./run-ink` point a `deepseek41` pack at it; gate 1–6 pass on the `bb70ebe` image).
   Next **T3**, **the owner's** boot of `./run-deepseek` with a reply and a 10k+ token prompt. Then T4.
-- **Plan 31** — Repin Basalt to v0.9.0: in progress, 1/4 tasks done (T1: pin `e013a79`, `patches/0001` and `0003` re-fitted, the owner's
-  image `cu1343-sm120-e013a79` built 2026-12-18, gate 1–6 with 2c and 5b pass on it). Revised 2026-12-18: **T4** moves the pin to `main`
-  `0a44663` (v0.9.0 and 45 commits, mostly Mistral 5 fixes), done: both patches unchanged, the owner's image `cu1343-sm120-0a44663`,
-  gate 1–6 with 2c and 5b pass on it. Revised 2026-12-19: **T5** moves the pin to `main` `ae6bfba` (the v0.10.0 tag and two commits);
-  done (no flag removed, both patches unchanged, the owner's image `cu1343-sm120-ae6bfba`, gate 1–6 with 2c and 5b pass). T2 in
-  progress: `./run-m5` on T4's image recorded (220 requests, 188 tool calls parsed); next **the owner's** `scripts/loader-test` on
-  the card, on T5's image. Then T3.
 
 ## Plans <!-- hp:plans -->
 
@@ -171,7 +164,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 28 | Repin Basalt to v0.7.3 (`fc721de`), re-fit `patches/0003`, and rebuild the image | 26 (T1), 12 (T1), 25 (T2, T4) | in-progress | `7f065b4` → `fc721de`, 653 commits and two releases on. No flag removed; `--max-running` now defaults to 1 (the launchers pass it). 0.7.2's loader labels broke `0003`: re-fitted. Owner builds and boots. |
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
-| 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | in-progress | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. T5 (revision): → `main` `ae6bfba` (v0.10.0 and 2), 178 more, patches unchanged. Owner builds and boots. |
+| 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | done | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. T5 (revision): → `main` `ae6bfba` (v0.10.0 and 2), 178 more, patches unchanged. Owner builds and boots. Closed 2026-12-19 on `ae6bfba` (v0.10.0); `loader-test`'s card cases skipped on the owner's word (Follow-up). |
 | 35 | `./run-two`: Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710, one card | 33, 34, 31 (T5) | done | Owner request. Both through the launchers' env knobs; `--kv-pool full` on both so neither grows into the other's VRAM; Muse first. About 81 of 96 GiB by the recorded starts. Closed 2026-12-19: 83.7 of 95.6 GiB, flat under both at once; tool calls on both. |
 | 34 | Rename the launchers to the models' full names | 33 (T2) | done | Seven `git mv`s (`./run` → `./run-qwen3.8-flash-next`, … `distilled.md` has the map), the live references and the gate; 41 dry-run captures equal before and after with the names mapped back. Earlier plans keep the old names. |
 | 33 | Muse Glimmer 1.5 launcher: `./run-muse` | 31 (T5, the `ae6bfba` image), 32 | done | Owner request. Seventh launcher, `museglimmer` only: `--kv int8`, 6 × 1048576, effort xhigh, the pack's sampling (`top_k 64`), DFlash 2 drafter. 19.3 GB pack on NFS. Closed 2026-12-19: 16.3 GiB on the card, tool calls parse. |
