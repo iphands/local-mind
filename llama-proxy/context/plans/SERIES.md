@@ -26,7 +26,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   committed, **not yet closed** — Rule C Verification Checklist and the `completed/` move are a human
   call. T7's one deferred item is the dead-notes-reference row below (human decision by its own cell)
   (rewrite `format_compact` against the red contract, then un-`#[ignore]` it).
-- **Plan 05** — `just run-two`, one proxy with two backends: in progress; task state is in its tracker.
+- **Plan 05** — `just run-two`, one proxy with two backends: in progress, 5/5 tasks done; closes after the owner runs one real review through it.
 
 ## Plans <!-- hp:plans -->
 
