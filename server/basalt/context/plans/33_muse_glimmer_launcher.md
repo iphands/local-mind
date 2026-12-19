@@ -184,7 +184,7 @@ through `GET /api/monitor?id=`.
 
 ## Verification Checklist
 
-- [ ] T1: `DRY_RUN=1 ./run-muse` prints `--max-context 1048576 --kv int8 --max-running 6 --vision dynamic --reasoning-effort xhigh` and the sampling preset; gate 1–6 pass with `PRODUCT_B=12` and a `pack flags ok (./run-muse: …)` line; both controls fire
+- [x] T1: `DRY_RUN=1 ./run-muse` prints `--max-context 1048576 --kv int8 --max-running 6 --vision dynamic --reasoning-effort xhigh` and the sampling preset; gate 1–6 pass with `PRODUCT_B=12` and a `pack flags ok (./run-muse: …)` line; both controls fire
 - [ ] T2: `DRY_RUN=1 ./run <the Muse pack>` exits 1 and prints `./run-muse instead`; same for `./run-hy4`, `./run-ink`, `./run-deepseek`, `./run-m5`
 - [ ] T3: the owner's boot log names `ae6bfba`'s image and the pack; the start lines quoted; requests `end=stop`; tool calls arrive as `tool_calls`
 - [ ] All: the project gate (Rule A) passes on the final commit

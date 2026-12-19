@@ -1,0 +1,243 @@
+#!/usr/bin/env bash
+# Serve the Muse Glimmer 1.5 30B Basalt pack on :8700: ./run-muse [--single] [PACK.basalt]
+#
+#   ./run-muse             6 slots, each up to 1048576 tokens (one shared KV pool), effort xhigh, the pack's sampling
+#   ./run-muse --single    one slot
+#   DRY_RUN=1 ./run-muse … every check, then print the docker command; starts and creates nothing
+#
+# Muse Glimmer 1.5 30B (architecture museglimmer: Meta's dense 30B, 52 layers, every fourth attending every
+# position and the rest a window of 2,048; Meta's DFlash 2 drafter; a 50-layer vision tower for images and
+# video) is none of the other launchers' models: its KV formats are fp16, fp8, int8 and nvfp4, it has no
+# experts and no Engram table (no --ple-io), and its reasoning effort is low, medium, high or xhigh. The NVFP4
+# pack is one 19.3 GB file: weights 14.6 GiB on the card, the drafter 1.74 GiB, the vision tower in page-locked
+# RAM (it streams to the card two layers at a time while pictures are read, and holds no VRAM between requests).
+# Upstream guide: vendor/basalt/docs/models/museglimmer.md. Other packs: ./run, ./run-hy4, ./run-ink,
+# ./run-deepseek, ./run-m5. Needs an image of Basalt v0.10.0 or later (the first with the model).
+#
+# Knobs (env)        default                                    Basalt setting
+#   PACK / $1        /mnt/noir/…/vllm/jesdga/Muse-Glimmer-1.5-30B-NVFP4.basalt   serve <pack> (its dir mounted :ro at /models)
+#   MAX_CONTEXT      1048576                                    --max-context (1024..1048576, the pack's context_length). Cheap
+#                    here: only the 13 global layers grow with it, 6.9 KiB a position at int8, so the whole context is 6.9 GiB
+#   KV               int8                                       --kv (fp16 | fp8 | int8 | nvfp4). int8 is the format every
+#                    quality and speed figure upstream gives was measured with (mean KLD 0.0493 against Meta's BF16; nvfp4,
+#                    Meta's own recipe for the global layers, 0.0538); fp16 is the engine's default, at twice int8's memory
+#   PARALLEL         6; 1 with --single                         --max-running (1..64). The slots share one KV pool and each can
+#                    reach MAX_CONTEXT; upstream's batch table rises to 64 (236 tok/s for one request, 635 for eight)
+#   EFFORT           xhigh                                      --reasoning-effort (low | medium | high | xhigh): the default for
+#                    requests that name none; the template's strengths 8, 32, 256 and 512 (max is xhigh). A request's
+#                    reasoning_effort wins
+#   sampling         temperature 1.0, top-p 0.95, top-k 64, min-p 0, presence 0, repetition 1.0: the pack's own
+#                    general.sampling (temp 1.0, top_p 0.95, top_k 64), passed so the start line shows them, and the rest
+#                    off. What a request sends wins
+#   VISION           dynamic                                    --vision (off | dynamic); dynamic is the model's one mode, for
+#                    pictures and video (2 frames a second, at most 600)
+#   BUFFERED_IO      1                                          -e BASALT_BUFFERED_IO: 1 = the engine reads files through the
+#                    page cache (our patch 0001, Plan 12); 0 = upstream's O_DIRECT reads
+#   LOAD_ORDER       file                                       -e BASALT_LOAD_ORDER: file = the engine's start reads the
+#                    pack once, front to back (our patch 0003, Plan 25); plan = upstream's order (random reads, slow from NFS)
+#   LOAD_THREADS     empty (the engine's 8)                     -e BASALT_LOAD_THREADS: the start's readers, 1..64
+#   PORT             8700                                       --port, and -p 0.0.0.0:$PORT:$PORT
+#   ALIAS            cosmo-6000                                 --alias   (the one name requests must use)
+#   ALLOWED_HOSTS    "cosmo.lan <hostname>"                     --allowed-host, one per name (Host-header check)
+#   API_KEY          empty (none; Basalt warns)                 --api-key   (printed as REDACTED)
+#   NAME             basalt                                     docker --name
+#   CACHE_DIR        storage/cache                              mounted at ~/.cache (Basalt's ~/.cache/basalt/)
+#   EXTRA_ARGS       empty                                      appended LAST to the serve flags (last wins)
+#   IMAGE_OVERRIDE   empty = the newest image built for BASALT_SHA
+#
+# Drafting (the pack's DFlash 2 drafter: blocks of 16 drafted in one pass, --spec 16) is on by default and has
+# no knob here: EXTRA_ARGS='--spec 0' turns it off. Upstream on one RTX 5090 (--kv int8): 292 / 999 / 199 tok/s
+# (conversation / structured / prose) with it, 91 / 89 / 90 without. One card: the model splits its layers over
+# several cards but has no peer mode, and the whole model fits this one.
+#
+# Defaults (Plan 33, 2026-12-19): upstream's measured KV format, the pack's sampling and context, the template's
+# top effort, ./run-m5's six slots. Not measured here yet.
+#
+# The docker half of this file repeats ./run-m5's on purpose (Plan 11 § Why a second launcher): change the
+# container shape in one and change it in the others.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source-path=SCRIPTDIR source=lib/common.sh
+source "$HERE/lib/common.sh"
+load_pins
+
+usage() { sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}"; exit 0; }
+
+# ------------------------------------------------------------- arguments
+
+pack_arg=
+single=0
+for a in "$@"; do
+  case $a in
+    -h|--help) usage ;;
+    --single) single=1 ;;
+    -*) die "unknown option '$a' (./run-muse --help)." ;;
+    *) [[ -z $pack_arg ]] || die "one pack only, got '$pack_arg' and '$a'."
+       pack_arg=$a ;;
+  esac
+done
+
+DRY_RUN=${DRY_RUN:-0}
+PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Muse-Glimmer-1.5-30B-NVFP4.basalt}}
+MAX_CONTEXT=${MAX_CONTEXT:-1048576}
+KV=${KV:-int8}
+if (( single )); then PARALLEL=1; else PARALLEL=${PARALLEL:-6}; fi
+EFFORT=${EFFORT:-xhigh}
+VISION=${VISION:-dynamic}
+BUFFERED_IO=${BUFFERED_IO:-1}
+PORT=${PORT:-8700}
+ALIAS=${ALIAS:-cosmo-6000}
+ALLOWED_HOSTS=${ALLOWED_HOSTS-"cosmo.lan $(hostname)"}
+API_KEY=${API_KEY:-}
+NAME=${NAME:-basalt}
+CACHE_DIR=${CACHE_DIR:-$HERE/storage/cache}
+EXTRA_ARGS=${EXTRA_ARGS:-}
+
+# The model's range is 1,024 up to the pack's context_length, 1,048,576 (src/models/museglimmer/model.cpp
+# refuses a --max-context outside it).
+if ! [[ $MAX_CONTEXT =~ ^[1-9][0-9]*$ ]] || (( MAX_CONTEXT < 1024 || MAX_CONTEXT > 1048576 )); then
+  die "MAX_CONTEXT must be 1024..1048576 for Muse Glimmer 1.5, got '$MAX_CONTEXT'."
+fi
+# src/models/museglimmer/adapter.cpp: kv_formats() is fp16, fp8, int8 and nvfp4
+[[ $KV == fp16 || $KV == fp8 || $KV == int8 || $KV == nvfp4 ]] \
+  || die "KV must be fp16, fp8, int8 or nvfp4 for Muse Glimmer 1.5, got '$KV'." "  k8v4 and k8v5 are other models' formats."
+# max_slots() is kMaxSlots, 64 (src/models/museglimmer/adapter.cpp)
+if ! [[ $PARALLEL =~ ^[1-9][0-9]?$ ]] || (( PARALLEL > 64 )); then die "PARALLEL must be 1..64, got '$PARALLEL'."; fi
+# serve/models/museglimmer.py: EFFORTS are low, medium, high and xhigh (the server folds max to xhigh)
+[[ $EFFORT == low || $EFFORT == medium || $EFFORT == high || $EFFORT == xhigh ]] \
+  || die "EFFORT must be low, medium, high or xhigh for Muse Glimmer 1.5, got '$EFFORT'." "  max is xhigh."
+[[ $VISION == off || $VISION == dynamic ]] || die "VISION must be off or dynamic for Muse Glimmer 1.5, got '$VISION'." \
+                                                  "  the model reads pictures in the engine only (no --vision cpu or GPU number)."
+if ! [[ $PORT =~ ^[1-9][0-9]*$ ]] || (( PORT > 65535 )); then die "PORT must be 1..65535, got '$PORT'."; fi
+[[ -n $ALIAS ]] || die "ALIAS is empty: every request must name the served model."
+[[ $BUFFERED_IO =~ ^[01]$ ]] || die "BUFFERED_IO must be 0 or 1, got '$BUFFERED_IO'."
+check_load_knobs                                   # LOAD_ORDER, LOAD_THREADS (lib/common.sh)
+
+# ------------------------------------------------------------------ the pack
+
+case $PACK in
+  *.ninfer) die "$PACK is a NInfer artifact; Basalt loads only .basalt packs." \
+                "  serve it from ../ninfer instead." ;;
+  *.gguf|*.safetensors) die "$PACK is not a .basalt pack." \
+                            "  vendor/basalt/docs/models/museglimmer.md § Pack says how to convert Meta's release." ;;
+esac
+[[ -f $PACK ]] || die "pack not found: $PACK" \
+                       "  the default is the NFS copy (is /mnt/noir mounted? has the download finished?);" \
+                       "  or name another: PACK=<path> ./run-muse"
+[[ -r $PACK ]] || die "pack not readable: $PACK"
+magic=$(LC_ALL=C head -c 8 -- "$PACK" | tr -d '\0')
+[[ $magic == BASALTMF ]] || die "$PACK is not a .basalt pack (first bytes '$magic', want 'BASALTMF')."
+# A pack's header gives the length of the whole file. A shorter file is a download in progress or a
+# copy that was cut short, and its last section (meta, which names the model) is not there yet.
+declared=$(pack_declared_bytes "$PACK")
+have=$(stat -c '%s' -- "$PACK")
+if [[ -n $declared ]] && (( have < declared )); then
+  die "$PACK is incomplete: $have of $declared bytes ($(( have * 100 / declared ))%)." \
+      "  still downloading, or a copy that was cut short? Its header gives the whole file's length."
+fi
+# Engine flags are per model: refuse another model's pack here, by name, not at the engine.
+arch=$(pack_arch "$PACK")
+case $arch in
+  museglimmer) ;;
+  qwen4exp) die "$PACK is a Flash-Next pack (architecture qwen4exp)." \
+                "  serve it with ./run instead." ;;
+  hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack (architecture $arch)." \
+                            "  serve it with ./run-hy4 instead." ;;
+  inkling2) die "$PACK is an Inkling 2 Mini pack (architecture inkling2)." \
+                "  serve it with ./run-ink instead." ;;
+  deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
+                  "  serve it with ./run-deepseek instead." ;;
+  mistral5) die "$PACK is a Mistral 5 Nano pack (architecture mistral5)." \
+                "  serve it with ./run-m5 instead." ;;
+  *) die "$PACK is not a Muse Glimmer 1.5 pack (architecture '${arch:-unreadable}', want museglimmer)." \
+         "  ./run-muse passes Muse Glimmer 1.5's flags only." ;;
+esac
+pack_real=$(realpath -e -- "$PACK")
+pack_dir=$(dirname -- "$pack_real")
+pack_file=$(basename -- "$pack_real")
+pack_bytes=$(stat -c '%s' -- "$pack_real")
+
+# --------------------------------------------------------------- host checks
+
+if [[ $DRY_RUN == 1 ]]; then
+  # report, don't refuse: the dry run is a gate step, and another server on :8700 is the daily driver
+  ( refuse_busy "$PORT" vllm ninfer ignis "$NAME" ) || echo "== (DRY_RUN) a real run would refuse: :$PORT or the GPU is busy"
+else
+  refuse_busy "$PORT" vllm ninfer ignis "$NAME"
+fi
+
+RUN_IMAGE=${IMAGE_OVERRIDE:-$(image_for_pin)}
+[[ -n $RUN_IMAGE ]] || die "no $IMAGE image is labelled ai.basalt.ref=$BASALT_SHA; run ./build first."
+slot_flag=$(slots_flag "$RUN_IMAGE")               # --max-running on every image that has this model
+
+ensure_dir "$CACHE_DIR"
+
+# ------------------------------------------------------------- the command
+
+serve_args=(
+  serve "/models/$pack_file"
+  --host 0.0.0.0 --port "$PORT"
+  --alias "$ALIAS"
+)
+read -r -a hosts <<<"$ALLOWED_HOSTS"
+for h in "${hosts[@]}"; do serve_args+=(--allowed-host "$h"); done
+serve_args+=(
+  --gpu 0
+  --max-context "$MAX_CONTEXT"
+  --kv "$KV"
+  "$slot_flag" "$PARALLEL"
+)
+slots="1 slot × $MAX_CONTEXT"
+if (( PARALLEL > 1 )); then
+  slots="$PARALLEL slots × up to $MAX_CONTEXT (one KV pool)"
+fi
+serve_args+=(--vision "$VISION")
+serve_args+=(--reasoning-effort "$EFFORT")
+serve_args+=(--temperature 1.0 --top-p 0.95 --top-k 64 --min-p 0 --presence-penalty 0 --repetition-penalty 1.0)
+[[ -n $API_KEY ]] && serve_args+=(--api-key "$API_KEY")
+read -r -a extra <<<"$EXTRA_ARGS"
+serve_args+=("${extra[@]}")
+
+docker_args=(
+  run --rm --name "$NAME"
+  --user "$RUN_UID:$RUN_GID"
+  -e HOME=/home/ubuntu
+  -e "BASALT_BUFFERED_IO=$BUFFERED_IO"             # 1: read through the page cache (patches/0001)
+  "${load_env[@]}"                                # the start's read order and readers (patches/0003)
+  --gpus device=0                                  # the RTX PRO 6000 only, never the 4060
+  -p "0.0.0.0:$PORT:$PORT"
+  --ulimit memlock=-1                              # the vision tower's weights are page-locked
+  -v "$pack_dir:/models:ro"
+  -v "$CACHE_DIR:/home/ubuntu/.cache:rw"
+  "$RUN_IMAGE"
+)
+
+# the printed copy hides the api key
+shown=()
+mask=0
+for w in "${DOCKER[@]}" "${docker_args[@]}" "${serve_args[@]}"; do
+  if (( mask )); then shown+=(REDACTED); mask=0; continue; fi
+  [[ $w == --api-key ]] && mask=1
+  shown+=("$w")
+done
+
+if [[ $BUFFERED_IO == 1 ]]; then io=buffered; else io=direct; fi
+if [[ $BUFFERED_IO == 1 && $(image_patches "$RUN_IMAGE") != *buffered-io* ]]; then
+  echo "== note:  $RUN_IMAGE was built without the buffered-io patch (label ai.basalt.patches):"
+  echo "==        BUFFERED_IO=1 changes nothing in it, its reads stay O_DIRECT. Rebuild with ./build."
+  io="buffered asked, image reads direct"
+fi
+load_patch_note "$RUN_IMAGE"
+echo "== image: $RUN_IMAGE"
+echo "== pack:  $pack_real ($pack_bytes bytes, $(( pack_bytes / 1073741824 )) GiB)"
+echo "== mode:  $slots, kv=$KV, effort=$EFFORT, vision=$VISION, io=$io, $load_mode, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
+echo "== cache: $CACHE_DIR"
+printf '%q ' "${shown[@]}"
+echo
+
+if [[ $DRY_RUN == 1 ]]; then
+  echo "== (DRY_RUN) nothing started"
+  exit 0
+fi
+exec "${DOCKER[@]}" "${docker_args[@]}" "${serve_args[@]}"

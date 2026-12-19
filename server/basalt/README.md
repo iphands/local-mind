@@ -5,7 +5,7 @@
 (sm_120), and launchers that serve a `.basalt` pack on `:8700` with an OpenAI- and
 Anthropic-compatible API: `./run` for Flash-Next, `./run-hy4` for Tencent's **Hy4-flash**,
 `./run-ink` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek` for **DeepSeek-V4.1-Flash**,
-`./run-m5` for **Mistral 5 Nano Preview**.
+`./run-m5` for **Mistral 5 Nano Preview**, `./run-muse` for Meta's **Muse Glimmer 1.5**.
 
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
@@ -387,3 +387,33 @@ tower. Upstream sizes it for a 32 GB card that holds about 270 of 512 experts a 
 for all of them (the start's `weights:` line says how many it holds; not yet seen on a boot). The MTP drafter is on (`--spec 4`, the engine's default): `EXTRA_ARGS='--spec 0'` turns it off. One card only: a
 layer split is refused for this model, and the RTX 4060 could be a peer only in an image built with `-DPEER_ADA=ON`.
 These defaults are starting values (Plan 32), not measured here; no boot is recorded yet.
+
+### Muse Glimmer 1.5: `./run-muse`
+
+```bash
+./run-muse                # 6 slots, each up to 1048576 tokens (one KV pool), int8 KV, effort xhigh, the NVFP4 pack
+./run-muse --single       # one slot
+DRY_RUN=1 ./run-muse      # every check, print the docker command, start nothing
+./run-muse --help         # the knob table
+```
+
+Same container, port, alias, cache directory and refusals as `./run-m5`; the engine flags are Muse Glimmer 1.5's own
+(architecture `museglimmer`, Basalt's guide: `vendor/basalt/docs/models/museglimmer.md`). Needs an image of Basalt v0.10.0
+or later. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`, `CACHE_DIR`, `EXTRA_ARGS`, `IMAGE_OVERRIDE`, `BUFFERED_IO`,
+`LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:
+
+| Knob (env) | Default | Basalt setting |
+|---|---|---|
+| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Muse-Glimmer-1.5-30B-NVFP4.basalt` | `serve <pack>`; must be a whole Muse Glimmer 1.5 pack (`general.architecture` `museglimmer`) — another model's pack is refused with a pointer to its launcher, an incomplete file with both byte counts |
+| `MAX_CONTEXT` | `1048576` | `--max-context`, 1024 to 1048576 (the pack's `context_length`). Only the 13 global layers grow with it, 6.9 KiB a position at int8, so the whole context is 6.9 GiB |
+| `KV` | `int8` | `--kv` (`fp16`, `fp8`, `int8`, `nvfp4`): `int8` is what upstream's quality and speed figures used; `nvfp4` is Meta's recipe for the global layers (a little lower quality, half of int8's memory); `fp16` the engine's default |
+| `PARALLEL` | `6`; `1` with `--single` | `--max-running` (1..64). The slots share one KV pool and each can reach `MAX_CONTEXT` |
+| `EFFORT` | `xhigh` | `--reasoning-effort` (`low`, `medium`, `high`, `xhigh`) for requests that name none: the template's strengths 8, 32, 256, 512; `max` means `xhigh` |
+| `VISION` | `dynamic` | `--vision` (`off`, `dynamic`): pictures and video, read by the vision tower, whose weights wait in page-locked RAM |
+
+Sampling is the pack's own (`temperature 1.0`, `top_p 0.95`, `top_k 64`) with `min_p 0` and no penalties, passed so the
+start line shows them; a request's values win. The pack is 19.3 GB: 16.3 GiB on the card (the dense model, embedding,
+head and Meta's DFlash 2 drafter) and a 1.6 GiB vision tower in page-locked RAM. The drafter is on (`--spec 16`, the
+engine's default with this pack): `EXTRA_ARGS='--spec 0'` turns it off. On this card the first boot (2026-12-19) left
+77,942 MiB of VRAM free with a 74.94 GiB KV pool, read a 26,845-token prompt at 11,619 tok/s and parsed every tool call of an
+agent's first 26 requests. These defaults are starting values (Plan 33), not tuned.
