@@ -14,6 +14,7 @@ dejavu-sans-fonts
 docker
 emacs-nox
 flatpak
+ffmpeg-free-devel
 gcc
 gcc-g++
 gdb
@@ -25,6 +26,7 @@ glslc
 google-noto-sans-fonts
 gtk3-devel
 gtk4-devel
+ispc
 java-25-openjdk
 java-25-openjdk-devel
 jq
@@ -38,8 +40,10 @@ lm_sensors-devel
 make
 maven-openjdk25
 nasm
+ncurses-devel
 ninja-build
 npm
+openal-soft-devel
 openssl
 openssl-devel
 openssl3-libs
@@ -55,9 +59,11 @@ ripgrep
 rust-analyzer
 rustfmt
 rustup
+SDL2-devel
 sqlite-devel
 strace
 tree
+vulkan-devel
 vulkan-tools
 which
 xxd file
