@@ -1,6 +1,6 @@
 # Plan 34 — Rename the launchers to the models' full names
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-12-19
 > **Depends on**: Plan 33 T2 (the seventh launcher and the last pointer arms); every launcher plan before it (01, 11, 14, 21, 30, 32, 33)
 > **Goal**: each `./run*` launcher carries its model's full name, every live reference (the launchers' own pointers and help, the gate, README, the agent files) uses the new names, and every launcher's dry run prints the same docker command as before.
@@ -126,5 +126,5 @@ no old name left in an in-scope file (`grep`). Refuted by any other difference i
 ## Verification Checklist
 
 - [x] T1: the before/after dry runs differ only in launcher names; gate 1–6 with 2c and 5b pass on the new names; no old name in an in-scope file
-- [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
-- [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
+- [x] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
+- [x] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

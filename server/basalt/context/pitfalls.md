@@ -68,6 +68,7 @@ reports green because the thing it checks was never reached, or was looking some
 | *A checker's self-test re-ran the checker unguarded — a fork bomb, and the checker had never once run* | code after an unconditional `sys.exit` |
 | *A census that drops wide-only hits cannot see a hard-coded URL* | wide hit, never promoted |
 | *A client shows raw `<tool_call>` text and runs nothing: the server sent the calls as the answer's text* | a fence miscounted in the thinking, carried into the answer |
+| *`sed -i` on `CLAUDE.md` replaced the symlink with a file* | `CLAUDE.md -> AGENTS.md`; edit the target |
 
 ## Item numbering, and what is frozen <!-- hp:pitfalls-numbering -->
 
@@ -1243,3 +1244,15 @@ Follow-ups).
 **Src:** `context/plans/23_tool_call_fence_patch.md` § *Context*, § *Pre-Identified Bug/Issue*; its tracker,
 Evidence rows 1–3. Opencode's store: `opencode/container_data/local/share/opencode/opencode.db`, tables
 `session_message` and `session_part` (`type`, `data`), opened read-only.
+
+## `sed -i` on `CLAUDE.md` replaced the symlink with a file
+**Trap.** [OBSERVED 2026-12-19, Plan 34 T1] `CLAUDE.md` is a symlink to `AGENTS.md` (`git ls-files -s CLAUDE.md` → `120000`).
+A Python `open(…, 'w')` on it wrote through to `AGENTS.md`; a later `sed -i` on `CLAUDE.md` wrote a new regular file in its
+place, so the two diverged by one line and `git status --short` showed `T CLAUDE.md` (a type change). `ls -la AGENTS.md`
+had been read as "the link", backwards: it is the target.
+**Guard.** Edit `AGENTS.md`, never `CLAUDE.md`, with an in-place tool (`sed -i`, `perl -pi`, editors that write a temp file and
+rename). Before a commit, a `T` in `git status --short` is a link turned into a file: restore it with `ln -s AGENTS.md CLAUDE.md`
+after moving the text to the target. Nearest rule R2: name what was compared (the index's `120000` entry names the link;
+`ls -la` on one file did not).
+**Grep:** `T CLAUDE.md` · `120000` · `sed -i CLAUDE.md`
+**Src:** `context/plans/34_launcher_full_names_tracker.md` § *Notes / Deviations*.

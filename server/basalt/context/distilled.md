@@ -390,6 +390,23 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
   The host's `python3` 3.14.10 lacks `regex`, `numpy` and `psutil`, so test modules that need
   `regex` do not load there; the image's venv has them and ships `serve/tests`.
 
+## The launchers carry the models' full names from Plan 34; earlier records use the old ones [REPO 2026-12-19]
+
+- Renamed on 2026-12-19 (Plan 34 T1, `ef18e44`), behaviour unchanged (each launcher's dry-run docker command byte for byte the same):
+
+  | Old name (plans 01–33, `distilled.md`, `pitfalls.md`, `audit/`) | Name from Plan 34 | Model |
+  |---|---|---|
+  | `./run` | `./run-qwen3.8-flash-next` | Qwen3.8-Flash-Next (`qwen4exp`) |
+  | `./run-qwen4` | `./run-qwen4-35b-a3b` | Qwen4-35B-A3B (`qwen4exp`), a preset that execs the one above |
+  | `./run-hy4` | `./run-hy4-flash` | Hy4-flash (`hy4flash`) |
+  | `./run-ink` | `./run-inkling2-mini` | Inkling 2 Mini (`inkling2`) |
+  | `./run-deepseek` | `./run-deepseek-v4.1-flash` | DeepSeek-V4.1-Flash (`deepseek41`) |
+  | `./run-m5` | `./run-mistral5-nano` | Mistral 5 Nano Preview (`mistral5`) |
+  | `./run-muse` | `./run-muse-glimmer1.5-30b` | Muse Glimmer 1.5 30B (`museglimmer`) |
+
+- Dated records keep the old names (history is append-only); read an old name through this table. Gate step-4 FAIL labels
+  (`dry:m5`, `dry:muse`, …) stayed short: they are labels, not file names.
+
 ## Open Questions
 
 - ~~Does an NVFP4 Flash-Next pack fit entirely in 96 GiB VRAM, or which share lands in RAM, and

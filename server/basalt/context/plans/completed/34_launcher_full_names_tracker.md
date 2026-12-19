@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 50% complete (1/2 tasks)
+- Status: 100% complete (2/2 tasks)
 - Start date: 2026-12-19
 - Plan: `context/plans/34_launcher_full_names.md`
 - Evidence: this tracker; the before/after captures and gate output in the agent's scratch and `captures/` (gitignored)
@@ -19,7 +19,7 @@
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
 | 1 | T1: rename, rewrite the live references, gate | launchers, `RULES.md`, README, agent files | done | Seven `git mv`s; 41 before/after captures equal with the names mapped back, the 15 docker commands byte for byte; no old name in an in-scope file; gate 1–6 with 2c and 5b pass; both controls fire (Evidence) |
-| 2 | T2: harvest and close | `context/`, SERIES | pending | |
+| 2 | T2: harvest and close | `context/`, SERIES | done | `distilled.md`: the name map (§ *The launchers carry the models' full names from Plan 34*); `pitfalls.md`: the `CLAUDE.md` symlink entry and its index row; `high_level.md`: the defaults line dated. Re-read after writing. Plan and tracker moved to `completed/` |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
 the last three always carry a reason in the row's Notes cell.

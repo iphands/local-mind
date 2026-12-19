@@ -50,11 +50,12 @@ build runs in `/opt/basalt` and the runtime image ships `bin/ serve/ tools/ data
 ## Launcher — command-line flags, not a generated `basalt_config.json`
 
 Every setting can be given on the command line and `--api-key` must be; Basalt prints what it
-received (`[server] engine … (from cli)`). One place holds the defaults: `./run`.
+received (`[server] engine … (from cli)`). One place holds the defaults: `./run` (since Plan 34, 2026-12-19, each model's own
+`./run-<model>` launcher; `./run` is `./run-qwen3.8-flash-next`, `distilled.md` has the map).
 
 | Option | Pros | Cons | Verdict |
 |---|---|---|---|
-| **flags built by `./run`** | one source of defaults, printed before start, checked by gate step 5 | long command line | **Chosen** |
+| **flags built by `./run`** (now the `./run-<model>` launchers) | one source of defaults, printed before start, checked by gate step 5 | long command line | **Chosen** |
 | a checked-in config file | readable | a second copy of the defaults; another mount | Rejected |
 
 **Revisit if:** the settings outgrow env knobs.
