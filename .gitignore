@@ -1,4 +1,5 @@
 /llama-proxy/config.yaml
+/llama-proxy/config.run-two.yaml
 /llama-proxy/debug
 /llama-proxy/e2e/target
 /llama-proxy/target

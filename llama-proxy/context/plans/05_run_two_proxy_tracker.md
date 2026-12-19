@@ -3,8 +3,8 @@
 
 ## Overview
 
-- Status: 0% complete (0/5 tasks)
-- Start date: — (set when T1 starts)
+- Status: 20% complete (1/5 tasks)
+- Start date: 2026-12-19
 - Plan: `context/plans/05_run_two_proxy.md`
 - Evidence: the table below; live servers are basalt's `./run-two` on `cosmo.lan`
 
@@ -19,7 +19,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: The two-backend config | `config.run-two.yaml.default`, `.gitignore` | pending | |
+| 1 | T1: The two-backend config | `config.run-two.yaml.default`, `.gitignore` | done | `check-config` valid and `test-backend` 4/4 probes on the template and the live file. Live file made from `config.yaml` (backend section only), mode 600, ignored before it was created. The old commented-out backends were not copied into it; they are still in `config.yaml`. |
 | 2 | T2: The recipe | `justfile`, `README.md` | pending | |
 | 3 | T3: The `cosmo-alt` model | `opencode.jsonc` | pending | |
 | 4 | T4: Pin the reviewers | `neckbeard.md`, `hoodie.md`, root `README.md` | pending | |

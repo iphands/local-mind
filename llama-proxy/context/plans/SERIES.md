@@ -26,6 +26,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   committed, **not yet closed** — Rule C Verification Checklist and the `completed/` move are a human
   call. T7's one deferred item is the dead-notes-reference row below (human decision by its own cell)
   (rewrite `format_compact` against the red contract, then un-`#[ignore]` it).
+- **Plan 05** — `just run-two`, one proxy with two backends: in progress; task state is in its tracker.
 
 ## Plans <!-- hp:plans -->
 
@@ -37,7 +38,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 02 | vllm-first docs + read-only vendor discovery | N/A | done | vLLM-first docs landed; `/vendor` read-only discovery + P3 rule; stale `PLAN.md` OBSOLETE-stamped |
 | 03 | columnar compact stats + honest vLLM prefill | Plan 1 | in-progress | Plan 01's columnar claim and prefill fix are both false on the live vLLM backend |
 | 04 | bug-hunt wave: panic guards, fix-layer fidelity, stats semantics | N/A | done | all 11 fixes committed + pinned; harvest in `completed/04_bug_hunt_wave_tracker.md`; one follow-up row owed (passthrough hop-by-hop) |
-| 05 | `just run-two`: one proxy, two backends | N/A | pending | Owner request. Muse `:8700` by default, Qwen4 `:8710` for neckbeard, hoodie and light, through the `cosmo-alt` alias; `runstream` unchanged. |
+| 05 | `just run-two`: one proxy, two backends | N/A | in-progress | Owner request. Muse `:8700` by default, Qwen4 `:8710` for neckbeard, hoodie and light, through the `cosmo-alt` alias; `runstream` unchanged. |
 
 ## Abandoned / Superseded <!-- hp:abandoned -->
 

@@ -1,0 +1,38 @@
+# llama-proxy configuration for two backends on one card: just run-two
+# Copy to config.run-two.yaml (gitignored) and add your stats/exporters sections from config.yaml.
+# Every key is explained in config.yaml.default.
+#
+# The servers are server/basalt/run-two's: Muse Glimmer 1.5 on :8700, Qwen4-35B-A3B on :8710.
+# The requested model name picks the group; the node's `model` is the name the server itself answers to.
+# `just runstream` (config.yaml, one backend) sends these same names to :8700, so clients and
+# agents ask for cosmo-alt either way and never need editing.
+# Neither group sets a temperature, and reasoning_effort is forwarded as the client sent it.
+
+server:
+  # The same port as config.yaml: run one or the other
+  port: 8799
+  host: "0.0.0.0"
+
+backends:
+  # Muse: everything the group below does not name
+  main:
+    mappings: []
+    strategy: priority_free
+    nodes:
+      - url: "http://cosmo.lan:8700"
+        timeout_seconds: 1200
+        model: "cosmo-6000"
+
+  # Qwen4: the neckbeard and hoodie reviewers (cosmo-alt) and light work.
+  # One node on purpose: with Muse as a second one, priority_free would send a reviewer there
+  # whenever Qwen4 is busy. If Qwen4 is down these requests fail.
+  alt:
+    mappings: ["cosmo-alt", "cosmo-light", "cosmo-6000-qwen4", "haiku", "haiku-4-5-20251001", "claude-haiku-4-5-20251001"]
+    strategy: priority_free
+    nodes:
+      - url: "http://cosmo.lan:8710"
+        timeout_seconds: 1200
+        model: "cosmo-6000-qwen4"
+
+stats:
+  format: "compact"

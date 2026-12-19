@@ -1,7 +1,7 @@
 <!-- hands-plan:v1 2026-10-16 -->
 # Plan 05 — `just run-two`: one proxy, two backends
 
-> **Status**: pending
+> **Status**: in-progress
 > **Created**: 2026-12-19
 > **Depends on**: N/A (backends: `server/basalt/run-two`, basalt Plan 35)
 > **Goal**: `just run-two` serves Muse (`:8700`) by default and Qwen4 (`:8710`) for neckbeard, hoodie and light, while `just runstream` keeps sending everything to `:8700` with no agent edits.
