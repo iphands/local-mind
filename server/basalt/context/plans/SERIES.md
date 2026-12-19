@@ -138,8 +138,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   T2: `./run`, `./run-hy4`, `./run-ink`, `./run-deepseek` point a `mistral5` pack at it; gate 1–6 pass on the `e013a79` image).
   T3 done: the owner's boot of 2026-12-18 holds 512 of 512 experts a layer on the card; four hours, 172 requests `end=stop`, tool calls
   parse; `EFFORT=max` kept. Next T4, harvest and close.
-- **Plan 33** — Muse Glimmer 1.5 launcher `./run-muse`: in progress, 0/4 tasks done. `run-muse` written and dry-run, 5b passes by hand
-  on the `ae6bfba` image; the owner booted it 2026-12-19 16:50 UTC (T3 reading). Next T1's gate edits and README, then T2.
+- **Plan 33** — Muse Glimmer 1.5 launcher `./run-muse`: in progress, 3/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b,
+  README; T2: the five other launchers point a `museglimmer` pack at it; T3: the owner's boot of 2026-12-19, 67 requests `end=stop`,
+  64 tool calls parsed, 77,942 MiB VRAM free). Next T4, harvest and close.
 
 ## Plans <!-- hp:plans -->
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 50% complete (2/4 tasks)
+- Status: 75% complete (3/4 tasks)
 - Start date: 2026-12-19
 - Plan: `context/plans/33_muse_glimmer_launcher.md`
 - Evidence: this tracker's Evidence table; gate output in `captures/` (gitignored). Gate run by the agent on this host
@@ -22,7 +22,7 @@
 |---|------|---------------|--------|-------|
 | 1 | T1: `./run-muse`, gate checks, README | `run-muse`, `RULES.md`, `README.md` | done | `run-muse` as booted (sha256 `6203305e763a`, unchanged). Gate 1–6 with 2c and 5b pass with `PRODUCT_B=12` and an eighth `pack flags ok` line; both controls fire (Evidence). README intro and § *Muse Glimmer 1.5* |
 | 2 | T2: other launchers point at `./run-muse` | `run`, `run-hy4`, `run-ink`, `run-deepseek`, `run-m5` | done | A `museglimmer` arm in each; gate step 4 checks all five on the synthetic and the real pack; README's three refusal lines. Gate 1–6 with 2c and 5b pass (Evidence) |
-| 3 | T3: the owner's boot | tracker | in-progress | Started 16:50:22 UTC on the T5 image with the file T1 commits; first reads in Evidence |
+| 3 | T3: the owner's boot | tracker | done | Started 16:50:22 UTC on the T5 image with the file T1 committed. Every confirm criterion met: the start line as expected, file-order load, DFlash 2 on (`verify-window=16`), 67 requests `end=stop`, 64 tool calls parsed with no `<atem:` in `content` (Evidence, 16:59 UTC) |
 | 4 | T4: harvest and close | `context/`, SERIES | pending | |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
@@ -40,6 +40,7 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-19 | Controls: step 4's block with `EFFORT=high` exported; step 5b's with `EXTRA_ARGS='--kv k8v5'` | step 4: `FAIL(dry:muse) missing: --reasoning-effort xhigh`, `FAIL(dry:muse-default) missing: --reasoning-effort xhigh` (and `m5`, `m5-default`, `qwen4`, which read the same variable). 5b: `FAIL(pack-flags) ./run-muse: --kv k8v5: invalid value; accepted: fp16 (default), fp8, int8, nvfp4`, and `./run-hy4`, `./run-ink`, `./run-deepseek`, `./run-m5` each with its own accepted list | 1 each | |
 | 2026-12-19 | T2, the Pre-Identified commands after the edit: `DRY_RUN=1 ./<l> <the Muse pack>` for `run`, `run-hy4`, `run-ink`, `run-deepseek`, `run-m5`, `run-qwen4` | each rc 1, last line `##   serve it with ./run-muse instead.` (`./run` and `./run-qwen4`: `… is a Muse Glimmer 1.5 pack; it refuses the Flash-Next flags ./run passes (--ple-io).`); `shellcheck -x` clean on the five | 1 | before T2: `./run` printed a docker command, the others `not a … pack (architecture 'museglimmer', …)` (plan § Pre-Identified) |
 | 2026-12-19 | Gate 0–6 with 2c and 5b after T2 (`captures/gate_2026-12-19_p33-t2.txt`) | `PRODUCT_B=12`, `dry-run ok (image: iphands/basalt-blackwell:cu1343-sm120)` (no `FAIL(dry:muse-pointer)`), `flags ok (4 engine, 15 server: 153 engine flags known)`, eight `pack flags ok`, `imports ok (89 serve modules)`, `server env ok`; no `FAIL`, exit 0 | 1 | no separate control for the pointer loop: the pre-T2 output is the case it would catch |
+| 2026-12-19 | T3, the same container read-only at 16:59:52 UTC (nine minutes in): `docker logs -t basalt`, `nvidia-smi`, `free -g`, `GET /api/monitor` and `?id=` for its 68 kept requests | 67 done, all `end=stop`, no error or traceback line, no warning but `no api key`. Replies of ≥200 tokens: 30, decode median 318.5 tok/s (163.8–824.3), drafts accepted median 30 %; longest prompt 75,085 tokens (most reuse the previous turn's cache; one read of ≥8K new tokens, 26,845 at 11,619 tok/s). Monitor: 68 requests, all offered tools, 64 tool calls parsed (`shell` 22, `write` 12, `edit` 11, `read` 9, `todowrite` 8, `grep` 1, `glob` 1), 0 with `<atem:` in the content. GPU 0 20141 MiB used; host 105 GiB available | 1 boot | upstream's 5090 conversation figure is 292 tok/s at `--kv int8`; another card and other prompts, so within noise by T3's terms |
 
 ## Notes / Deviations
 
