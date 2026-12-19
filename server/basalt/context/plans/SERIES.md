@@ -141,7 +141,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 33** — Muse Glimmer 1.5 launcher `./run-muse`: in progress, 3/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b,
   README; T2: the five other launchers point a `museglimmer` pack at it; T3: the owner's boot of 2026-12-19, 67 requests `end=stop`,
   64 tool calls parsed, 77,942 MiB VRAM free). Next T4, harvest and close.
-- **Plan 35** — `./run-two`: Muse on :8700 and Qwen4 on :8710 from one card, 400K each, KV held from start: in progress, 0/3.
+- **Plan 35** — `./run-two`: Muse on :8700 and Qwen4 on :8710 from one card, 400K each, KV held from start: in progress, 2/3
+  (T1 the script, gate, README; T2 the owner's boot: 83.7 GiB of 95.6, flat under both at once, tool calls on both). Next T3.
 
 ## Plans <!-- hp:plans -->
 

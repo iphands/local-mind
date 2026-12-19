@@ -135,5 +135,5 @@ expert cache slots, VRAM free), `nvidia-smi`, a request on each, and both at onc
 ## Verification Checklist
 
 - [x] T1: the dry run prints both commands as above; gate 1–6 with 2c and 5b pass with `PRODUCT_B=13`; controls fire
-- [ ] T2: both serve on their ports from one card; VRAM flat under load
+- [x] T2: both serve on their ports from one card; VRAM flat under load
 - [ ] All: the one-server rule reworded; findings harvested (Rule D); plan + tracker in `completed/`, SERIES done (Rule C)
