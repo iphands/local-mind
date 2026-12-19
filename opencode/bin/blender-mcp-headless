@@ -1,0 +1,93 @@
+#!/bin/bash
+# ~/bin/blender-mcp-headless inside the ocli container: the stdio MCP server OpenCode launches
+# as `blender` (mcp.servers in opencode.jsonc). Runs a headless Blender with the Blender Lab MCP
+# add-on listening on a private localhost port, and blender-mcp (stdio) talking to it.
+#
+# OpenCode starts one of these per project directory, so every instance picks its own port:
+# two projects never share a scene. stdout is the MCP protocol -- nothing else may write to it.
+# If either process dies the other is stopped, so a dead Blender shows up as a disconnected
+# server (reconnect from /mcps) instead of as tools that all fail.
+set -u
+
+ROOT=/opt/blender-mcp
+LOG_DIR=/tmp/blender-mcp
+READY_SECS=45   # below mcp.servers.blender.timeout.startup
+
+# The add-on lives in Blender's "system" extension repo: <this dir>/system/mcp
+export BLENDER_SYSTEM_EXTENSIONS=$ROOT/extensions
+# Read by the *_for_cli tools, which start their own short-lived Blender
+export BLENDER_PATH=/usr/bin/blender
+# No CUDA/OptiX devices: the model servers own the GPUs' memory. Cycles renders on the CPU
+export CUDA_VISIBLE_DEVICES=
+
+export BLENDER_MCP_HOST=127.0.0.1
+BLENDER_MCP_PORT=$("$ROOT/venv/bin/python" -c '
+import socket
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1])') || { echo "blender-mcp-headless: no free port" >&2; exit 1; }
+export BLENDER_MCP_PORT
+
+mkdir -p "$LOG_DIR"
+LOG=$LOG_DIR/$BLENDER_MCP_PORT.log
+
+blender_pid='' mcp_pid=''
+# shellcheck disable=SC2329  # called by the EXIT trap
+cleanup() {
+  trap - EXIT
+  # shellcheck disable=SC2206  # unquoted on purpose: an unset pid adds no element
+  local pids=($mcp_pid $blender_pid)
+  [ ${#pids[@]} -eq 0 ] && return
+  kill "${pids[@]}" 2>/dev/null
+  for _ in $(seq 20); do
+    kill -0 "${pids[@]}" 2>/dev/null || break
+    sleep 0.1
+  done
+  kill -9 "${pids[@]}" 2>/dev/null
+  wait 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 143' TERM HUP
+trap 'exit 130' INT
+
+# --online-mode: the add-on refuses to open even a localhost socket without it.
+# --factory-startup: same Blender every time, whatever ~/.config/blender holds.
+# --command must come last: it consumes the remaining arguments.
+# pdeathsig: Blender must not outlive this script even if OpenCode SIGKILLs it.
+setpriv --pdeathsig KILL "$BLENDER_PATH" \
+  --background --factory-startup --online-mode --python-exit-code 1 \
+  --python-expr 'import addon_utils; addon_utils.enable("bl_ext.system.mcp", default_set=True)' \
+  --command blender_mcp --host "$BLENDER_MCP_HOST" --port "$BLENDER_MCP_PORT" \
+  </dev/null >"$LOG" 2>&1 &
+blender_pid=$!
+
+ready=''
+deadline=$((SECONDS + READY_SECS))
+while [ $SECONDS -lt $deadline ]; do
+  kill -0 "$blender_pid" 2>/dev/null || break
+  if (exec 3<>"/dev/tcp/$BLENDER_MCP_HOST/$BLENDER_MCP_PORT") 2>/dev/null; then
+    ready=1
+    break
+  fi
+  sleep 0.2
+done
+if [ -z "$ready" ]; then
+  echo "blender-mcp-headless: Blender is not listening on port $BLENDER_MCP_PORT; last lines of $LOG:" >&2
+  tail -20 "$LOG" >&2
+  exit 1
+fi
+
+# In the background with an explicit stdin, so the traps above run at once on a signal
+exec 4<&0
+"$ROOT/venv/bin/blender-mcp" <&4 &
+mcp_pid=$!
+exec 4<&-
+
+wait -n "$blender_pid" "$mcp_pid"
+status=$?
+if ! kill -0 "$blender_pid" 2>/dev/null; then
+  echo "blender-mcp-headless: Blender exited; last lines of $LOG:" >&2
+  tail -20 "$LOG" >&2
+  [ "$status" -eq 0 ] && status=1
+fi
+exit "$status"
