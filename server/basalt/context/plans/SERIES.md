@@ -131,8 +131,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   image `cu1343-sm120-e013a79` built 2026-12-18, gate 1–6 with 2c and 5b pass on it). Revised 2026-12-18: **T4** moves the pin to `main`
   `0a44663` (v0.9.0 and 45 commits, mostly Mistral 5 fixes), done: both patches unchanged, the owner's image `cu1343-sm120-0a44663`,
   gate 1–6 with 2c and 5b pass on it. Revised 2026-12-19: **T5** moves the pin to `main` `ae6bfba` (the v0.10.0 tag and two commits);
-  agent half done (no flag removed, both patches unchanged). Next **the owner's** `./build`. T2 in progress: `./run-m5` on T4's image
-  recorded (220 requests, 188 tool calls parsed); `scripts/loader-test` on the card waits for T5's image. Then T3.
+  done (no flag removed, both patches unchanged, the owner's image `cu1343-sm120-ae6bfba`, gate 1–6 with 2c and 5b pass). T2 in
+  progress: `./run-m5` on T4's image recorded (220 requests, 188 tool calls parsed); next **the owner's** `scripts/loader-test` on
+  the card, on T5's image. Then T3.
 - **Plan 32** — Mistral 5 Nano launcher `./run-m5`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4, 5, 5b, README;
   T2: `./run`, `./run-hy4`, `./run-ink`, `./run-deepseek` point a `mistral5` pack at it; gate 1–6 pass on the `e013a79` image).
   T3 done: the owner's boot of 2026-12-18 holds 512 of 512 experts a layer on the card; four hours, 172 requests `end=stop`, tool calls
