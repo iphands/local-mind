@@ -197,6 +197,28 @@ cargo run -- run --config config.yaml --streaming-mode fake
 cargo run -- run --config config.yaml --dump ./debug-dumps
 ```
 
+#### Two backends: `just run-two`
+
+`just runstream` runs `config.yaml` with passthrough streaming. `just run-two` does the same with
+`config.run-two.yaml`, for the two servers `server/basalt/run-two` starts. Create that file once:
+
+```bash
+cp config.run-two.yaml.default config.run-two.yaml   # then add your stats/exporters from config.yaml
+```
+
+| Requested model | `just run-two` | `just runstream` |
+|---|---|---|
+| `cosmo-alt` (neckbeard, hoodie), `cosmo-light`, `cosmo-6000-qwen4`, the haiku names | Qwen4, `:8710` | `:8700` |
+| anything else, or none | Muse, `:8700` | `:8700` |
+
+The `runstream` column holds when `config.yaml` has a single `backend:` with a `model:`, which rewrites every
+requested name. So agents keep asking for `cosmo-alt` and never need editing; the running config decides where
+it goes. Reasoning is untouched: `reasoning_effort` is forwarded as the client sent it.
+
+- Both recipes listen on `:8799`, so stop one before starting the other.
+- `alt` has one node. If Qwen4 is down, its requests fail instead of moving to Muse.
+- Requests with no model, such as `GET /v1/models`, go to Muse, so that list does not show Qwen4.
+
 ### Usage with Clients
 
 Point your AI coding tool at the proxy instead of the backend directly:

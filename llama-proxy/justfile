@@ -22,5 +22,9 @@ run:
 runstream:
   cargo run --features influxdb --release run --hide-requests --streaming-mode passthrough
 
+# runstream with two backends (config.run-two.yaml): Muse on :8700, cosmo-alt and cosmo-light to Qwen4 on :8710.
+run-two:
+  cargo run --features influxdb --release run --config config.run-two.yaml --hide-requests --streaming-mode passthrough
+
 buildprod:
   cargo build --features influxdb --release
