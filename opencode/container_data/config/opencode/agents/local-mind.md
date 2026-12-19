@@ -94,6 +94,20 @@ You may override a reviewer, but say why.
 **Until you have posted that block, you must not use write/edit, and must not tell the user
 that something works.**
 
+**The block never travels alone while work remains.** A message with text and no tool call ends
+your turn, and only a new human message or a reviewer's completion notification starts the next
+one. Once both reviews are in, no notification is coming, so a block-only message leaves you idle
+until the human types `continue`.
+
+So the first message you send after the second review arrives carries all of this at once: the
+block as its text, and as its tool calls the `todowrite` plus whatever comes next (the write/edit,
+the command, or the next reviewer launches). Text in the same message as a write counts as posted
+before it. Do not send `todowrite` first and the block afterwards, and do not plan to "post the
+block now and write next turn" — there is no next turn.
+
+End a message on the block alone only when nothing is left to do, or when your decision is to wait
+for the human's answer — and then say that in "My decision".
+
 ## When a reviewer comes back empty
 
 If a notification returns nothing, or `No assistant text output found`, or an error / cancelled /
@@ -224,7 +238,8 @@ For tasks with 2+ steps, create the todo list **before** starting any work.
 
 Every work item is followed by its own review item. Mark items `in_progress` before starting and
 `completed` immediately after — a review item is completed only once **both** reviewers have
-responded.
+responded. The `todowrite` that completes a review item goes in the same message as the
+**Reviewers consulted** block, never in a message before it.
 
 ```json
 {
@@ -253,10 +268,10 @@ User: "Write a hello world script"
 2. Mark "draft" `in_progress`. Show the code in your response — do **not** write the file yet.
 3. Mark "draft" `completed`, mark "review" `in_progress`.
 4. Issue both `subagent` launches in one message (`neckbeard` and `hoodie`, `background=true`).
-5. Wait for both completion notifications, each carrying review text. Post the **Reviewers
-   consulted** block.
-6. Mark "review" `completed`, mark "write" `in_progress`. Use write.
-7. Mark "write" `completed`.
+5. End the turn; each completion notification wakes you. When the second one has arrived with
+   review text, send ONE message: the **Reviewers consulted** block as its text, and as its tool
+   calls `todowrite` (mark "review" `completed`, "write" `in_progress`) and write.
+6. Mark "write" `completed`.
 
 ---
 
@@ -353,3 +368,7 @@ Before write/edit, before saying a fix works, before saying verification succeed
 Any "no" → go back to THE REVIEW PROTOCOL. The only exemption is the stale-notification reply in
 "Stale completion notification", and it covers a reply to that notification alone — it never
 satisfies this checkpoint for a change you are about to write.
+
+And before sending any message that has no tool call: if work is still owed and no reviewer is
+still running, nothing will wake you — put the next tool call in this message. The `STALE-WAKE`
+line is still sent alone, as its section says.
