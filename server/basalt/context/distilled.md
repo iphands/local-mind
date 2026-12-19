@@ -442,6 +442,17 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
 - The `live` and `done` rates average from a reply's first token: a reply that started in a slow stretch keeps a low number after it
   speeds up (one ended at 131 tok/s having run about 300 alone at the end).
 
+## Muse Glimmer 1.5 on this card: 16.3 GiB of weights with the drafter; its `KV pool` start line is a ceiling, not VRAM taken [LIVE 2026-12-19]
+
+- `./run-muse` (now `./run-muse-glimmer1.5-30b`) defaults on `ae6bfba` (Plan 33 T3, `storage/cache/basalt/fce2ba4b3a6d801c/engine.log`):
+  `weights: 16.33 GiB of NVFP4 on the card` (the DFlash 2 drafter's 1.74 GiB included), `image encoder: 1.62 GiB staged in page-locked
+  RAM`, `VRAM reserve: 1024 MiB`, `loaded 16.3GiB 4.3s` from cache; `77942 MiB of VRAM free with everything loaded`.
+- `KV pool: 74.94 GiB … 11377436 positions in all (6.9 KiB each)` at the default `--kv-pool on`, while `nvidia-smi` showed 19,872 MiB in
+  use: the line states what the pool may grow to; cells are taken as slots fill them. With `--kv-pool full` the start adds
+  `--kv-pool full: 16.62 GiB of KV held from start, never trimmed` (400,000 × 6, Plan 35 T2).
+- First 67 requests of an agent session: all `end=stop`, 64 tool calls parsed, decode median 318.5 tok/s (replies ≥200 tokens), drafts
+  accepted median 30 %; short tool turns 540–918 tok/s. Upstream's 5090 conversation figure is 292 tok/s.
+
 ## Open Questions
 
 - ~~Does an NVFP4 Flash-Next pack fit entirely in 96 GiB VRAM, or which share lands in RAM, and

@@ -2,9 +2,9 @@
 
 ## Overview
 
-- Status: 75% complete (3/4 tasks)
+- Status: 100% complete (4/4 tasks)
 - Start date: 2026-12-19
-- Plan: `context/plans/33_muse_glimmer_launcher.md`
+- Plan: `context/plans/completed/33_muse_glimmer_launcher.md`
 - Evidence: this tracker's Evidence table; gate output in `captures/` (gitignored). Gate run by the agent on this host
   (docker reachable), image `iphands/basalt-blackwell:cu1343-sm120` = `cu1343-sm120-ae6bfba` (v0.10.0)
 
@@ -23,7 +23,7 @@
 | 1 | T1: `./run-muse`, gate checks, README | `run-muse`, `RULES.md`, `README.md` | done | `run-muse` as booted (sha256 `6203305e763a`, unchanged). Gate 1–6 with 2c and 5b pass with `PRODUCT_B=12` and an eighth `pack flags ok` line; both controls fire (Evidence). README intro and § *Muse Glimmer 1.5* |
 | 2 | T2: other launchers point at `./run-muse` | `run`, `run-hy4`, `run-ink`, `run-deepseek`, `run-m5` | done | A `museglimmer` arm in each; gate step 4 checks all five on the synthetic and the real pack; README's three refusal lines. Gate 1–6 with 2c and 5b pass (Evidence) |
 | 3 | T3: the owner's boot | tracker | done | Started 16:50:22 UTC on the T5 image with the file T1 committed. Every confirm criterion met: the start line as expected, file-order load, DFlash 2 on (`verify-window=16`), 67 requests `end=stop`, 64 tool calls parsed with no `<atem:` in `content` (Evidence, 16:59 UTC) |
-| 4 | T4: harvest and close | `context/`, SERIES | pending | |
+| 4 | T4: harvest and close | `context/`, SERIES | done | `distilled.md`: § *Muse Glimmer 1.5 on this card…*; the tool-call finding shared with Plan 32 (§ *A tool call logs as `end=stop`…*). Open Questions 1 (`int8` against `nvfp4`) and 2 (`EFFORT=xhigh`) stay as written: nothing measured, and the owner kept the default through Plan 35. Moved to `completed/` |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
 the last three always carry a reason in the row's Notes cell.
