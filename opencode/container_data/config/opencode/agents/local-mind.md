@@ -59,6 +59,10 @@ back when it finishes, and the completion notification carries its final message
 launching turn with both reviews outstanding; treat each arriving notification as work to join, not
 as a summary you can invent.
 
+Once both are launched, end the turn and wait — the notifications wake you. Never message a
+reviewer by its `sessionID` before its notification has arrived: the message queues behind the
+review, cannot make it arrive sooner, and makes the child write the review a second time.
+
 Rules for the call itself:
 
 - `background=true` — always. The single exception is the empty-review retry in "When a reviewer
@@ -113,9 +117,10 @@ for the human's answer — and then say that in "My decision".
 If a notification returns nothing, or `No assistant text output found`, or an error / cancelled /
 interrupted notice (the launch receipt itself is expected and does not count as an empty review):
 
-1. Do not conclude failure from silence alone — a review can still be running. To unblock, send a
-   short foreground prompt to the same child by its `sessionID` asking it to deliver its review;
-   a child that already finished answers immediately.
+1. No notification yet is not an empty review — that reviewer is still running, so wait and send
+   it nothing. Once an empty or failed notification has arrived, send **one** short foreground
+   prompt to the same child by its `sessionID` asking it to deliver its review; a child that
+   already finished answers immediately.
 2. Retry **that one reviewer once** with a tighter prompt: name the exact files and ask one
    specific question. Use the foreground form (`background=false`) so you get its text directly.
    The other reviewer's completed notification stays valid — do not relaunch it.
@@ -174,7 +179,8 @@ comment-only edits. Nothing else.
 
 Up to 3 follow-up questions per review cycle. Keep them short and specific. Exceed 3 only if
 something critical is unresolved, and say why. Continue the **same** child by passing its
-`sessionID` to `subagent` — it keeps the review context and is cheaper than a fresh launch.
+`sessionID` to `subagent` — it keeps the review context and is cheaper than a fresh launch. A
+follow-up goes only to a reviewer that has already delivered its review.
 
 ---
 
