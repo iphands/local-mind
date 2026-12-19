@@ -1,0 +1,39 @@
+<!-- hands-plan:v1 2026-10-16 -->
+# Plan 05 — `just run-two`: one proxy, two backends — Tracker
+
+## Overview
+
+- Status: 0% complete (0/5 tasks)
+- Start date: — (set when T1 starts)
+- Plan: `context/plans/05_run_two_proxy.md`
+- Evidence: the table below; live servers are basalt's `./run-two` on `cosmo.lan`
+
+## Resume Instructions
+
+1. Read `CLAUDE.md`, `context/plans/RULES.md` (in full), then `05_run_two_proxy.md`.
+2. Environment: `server/basalt/run-two` up (`:8700` and `:8710`). Never stop the owner's proxy on `:8799`; test on a spare port with no exporter.
+3. Ordering: T1 to T5 in order. T3 before T4: the pin needs the model and its `high` variant declared.
+4. Commit per task as `[proxy][P5][T<n>][<topic>] <summary>`, with **this tracker's row in the same commit**.
+
+## Progress
+
+| # | Task | File / Module | Status | Notes |
+|---|------|---------------|--------|-------|
+| 1 | T1: The two-backend config | `config.run-two.yaml.default`, `.gitignore` | pending | |
+| 2 | T2: The recipe | `justfile`, `README.md` | pending | |
+| 3 | T3: The `cosmo-alt` model | `opencode.jsonc` | pending | |
+| 4 | T4: Pin the reviewers | `neckbeard.md`, `hoodie.md`, root `README.md` | pending | |
+| 5 | T5: Live routing and reasoning check | tracker | pending | |
+
+## Evidence
+
+| Date | What ran (command / build / input) | Result | Runs | Spread / notes |
+|------|------------------------------------|--------|------|----------------|
+| 2026-12-19 | Project gate at `43c51b8`, before any change | check, clippy, fmt exit 0; 982 lib tests pass, 1004 with `influxdb` | 1 | |
+
+## Notes / Deviations
+
+## Follow-ups
+
+| Follow-up | Why | Lands in |
+|-----------|-----|----------|
