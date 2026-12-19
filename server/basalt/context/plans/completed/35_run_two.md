@@ -1,6 +1,6 @@
 # Plan 35 — `./run-two`: Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710, one card
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-12-19
 > **Depends on**: Plan 33 (`./run-muse-glimmer1.5-30b`), Plan 21/27 (`./run-qwen4-35b-a3b`), Plan 34 (the names), Plan 31 T5 (the `ae6bfba` image)
 > **Goal**: `./run-two` starts both servers on the RTX PRO 6000, each at 400,000 tokens with its KV held from start, Muse on :8700 and Qwen4 on :8710, through the two launchers' own env knobs, and stops both together.
@@ -136,4 +136,4 @@ expert cache slots, VRAM free), `nvidia-smi`, a request on each, and both at onc
 
 - [x] T1: the dry run prints both commands as above; gate 1–6 with 2c and 5b pass with `PRODUCT_B=13`; controls fire
 - [x] T2: both serve on their ports from one card; VRAM flat under load
-- [ ] All: the one-server rule reworded; findings harvested (Rule D); plan + tracker in `completed/`, SERIES done (Rule C)
+- [x] All: the one-server rule reworded; findings harvested (Rule D); plan + tracker in `completed/`, SERIES done (Rule C)

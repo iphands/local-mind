@@ -134,8 +134,6 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   done (no flag removed, both patches unchanged, the owner's image `cu1343-sm120-ae6bfba`, gate 1–6 with 2c and 5b pass). T2 in
   progress: `./run-m5` on T4's image recorded (220 requests, 188 tool calls parsed); next **the owner's** `scripts/loader-test` on
   the card, on T5's image. Then T3.
-- **Plan 35** — `./run-two`: Muse on :8700 and Qwen4 on :8710 from one card, 400K each, KV held from start: in progress, 2/3
-  (T1 the script, gate, README; T2 the owner's boot: 83.7 GiB of 95.6, flat under both at once, tool calls on both). Next T3.
 
 ## Plans <!-- hp:plans -->
 
@@ -174,7 +172,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
 | 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | in-progress | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. T5 (revision): → `main` `ae6bfba` (v0.10.0 and 2), 178 more, patches unchanged. Owner builds and boots. |
-| 35 | `./run-two`: Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710, one card | 33, 34, 31 (T5) | in-progress | Owner request. Both through the launchers' env knobs; `--kv-pool full` on both so neither grows into the other's VRAM; Muse first. About 81 of 96 GiB by the recorded starts. |
+| 35 | `./run-two`: Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710, one card | 33, 34, 31 (T5) | done | Owner request. Both through the launchers' env knobs; `--kv-pool full` on both so neither grows into the other's VRAM; Muse first. About 81 of 96 GiB by the recorded starts. Closed 2026-12-19: 83.7 of 95.6 GiB, flat under both at once; tool calls on both. |
 | 34 | Rename the launchers to the models' full names | 33 (T2) | done | Seven `git mv`s (`./run` → `./run-qwen3.8-flash-next`, … `distilled.md` has the map), the live references and the gate; 41 dry-run captures equal before and after with the names mapped back. Earlier plans keep the old names. |
 | 33 | Muse Glimmer 1.5 launcher: `./run-muse` | 31 (T5, the `ae6bfba` image), 32 | done | Owner request. Seventh launcher, `museglimmer` only: `--kv int8`, 6 × 1048576, effort xhigh, the pack's sampling (`top_k 64`), DFlash 2 drafter. 19.3 GB pack on NFS. Closed 2026-12-19: 16.3 GiB on the card, tool calls parse. |
 | 32 | Mistral 5 Nano Preview launcher: `./run-m5` | 31 (T1, the `e013a79` image), 30 | done | Owner request. Sixth launcher, `mistral5` only: `--kv fp8`, 6 × 1048576, effort max, Mistral's sampling (`top_k 0`). 59.2 GB pack on NFS; experts should all fit the card. One owner boot. Closed 2026-12-19: every expert on the card at 1M × 6, tool calls parse, effort max kept. |
@@ -352,7 +350,8 @@ doesn't know it failed.)*
   uid/gid `1000:1000`. Never wrap a script in anything that scrubs the environment (`env -i`, a
   login shell). Same contract as `../vllmcustom` (its `context/distilled.md`).
 - **One server on `:8700` at a time.** `../vllmcustom` (container `vllm`), `../ninfer` and
-  `../ignis` all serve there; stop the running one before booting Basalt.
+  `../ignis` all serve there; stop the running one before booting Basalt. The one sanctioned pair on the
+  card is `./run-two` (Plan 35, 2026-12-19): Muse on `:8700`, Qwen4 on `:8710`, both `--kv-pool full`.
 - **One Blackwell card.** GPU 0 is the RTX PRO 6000 (sm_120, 96 GiB); GPU 1 is an RTX 4060
   (sm_89) that Basalt cannot use — the container sees GPU 0 only. Host RAM is 125 GiB, the tier
   for experts that do not fit in VRAM (`nvidia-smi`, `free -g`, 2026-11-04).

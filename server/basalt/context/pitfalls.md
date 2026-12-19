@@ -70,6 +70,7 @@ reports green because the thing it checks was never reached, or was looking some
 | *A client shows raw `<tool_call>` text and runs nothing: the server sent the calls as the answer's text* | a fence miscounted in the thinking, carried into the answer |
 | *`sed -i` on `CLAUDE.md` replaced the symlink with a file* | `CLAUDE.md -> AGENTS.md`; edit the target |
 | *`end=stop` on every request of an agent session read as "no tool calls yet"* | the log prints the engine's finish, not the API's |
+| *Editing a script while the owner ran it killed the run with a syntax error* | bash reads a script as it goes |
 
 ## Item numbering, and what is frozen <!-- hp:pitfalls-numbering -->
 
@@ -1267,3 +1268,12 @@ The monitor held 98 parsed calls in its last 100 requests.
 R1: the absence of a word in a log is not a count.
 **Grep:** `end=stop` · `tool_calls` · `/api/monitor`
 **Src:** `context/plans/completed/32_mistral5_launcher_tracker.md`, Evidence (T3, 22:01 UTC).
+
+## Editing a script while the owner ran it killed the run with a syntax error
+**Trap.** [OBSERVED 2026-12-19, Plan 35 T1] The owner started `./run-two`; the agent then rewrote it (the `"loaded": true` wait). The
+running copy failed with `./run-two: line 145: syntax error near unexpected token `('`: bash reads a script from the file as it runs, so
+the bytes under its read position had moved. The file on disk parsed (`bash -n`, `shellcheck -x`). Its EXIT trap stopped both containers.
+**Guard.** Once the owner says they are running a script, do not write to it until it has exited (`docker ps`, `pgrep -af <script>`);
+stage the fix and tell them to restart. R1 does not cover it; the nearest is P1 (a shared worktree): the owner's process reads our files too.
+**Grep:** `syntax error near unexpected token` · `line [0-9]+:` in a script that `bash -n` passes
+**Src:** `context/plans/completed/35_run_two_tracker.md`, Evidence (the owner's first `./run-two`) and § *Notes / Deviations*.

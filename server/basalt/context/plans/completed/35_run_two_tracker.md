@@ -2,9 +2,9 @@
 
 ## Overview
 
-- Status: 67% complete (2/3 tasks)
+- Status: 100% complete (3/3 tasks)
 - Start date: 2026-12-19
-- Plan: `context/plans/35_run_two.md`
+- Plan: `context/plans/completed/35_run_two.md`
 - Evidence: this tracker; gate output in `captures/` (gitignored)
 
 ## Resume Instructions
@@ -20,7 +20,7 @@
 |---|------|---------------|--------|-------|
 | 1 | T1: `./run-two`, gate, README | `run-two`, `RULES.md`, `README.md` | done | `shellcheck -x` clean; waits for `"loaded": true` (a fix after the owner's first try, Evidence); gate 1–6 with 2c and 5b pass with `PRODUCT_B=13` and ten `pack flags ok`; both controls fire. README § *Two servers on one card* |
 | 2 | T2: the owner's boot | tracker | done | The owner's second `./run-two` (17:34 UTC, image `5b966e424051`): Muse loaded before Qwen4's container started; both KV floors held from start; Qwen4 kept all 10,240 expert slots; 83.7 GiB of 95.6 in use and flat under both at once; a short answer, a tool call and a 1,000-token reply on each, all as expected (Evidence) |
-| 3 | T3: the rule, harvest, close | `AGENTS.md`, `context/`, SERIES | pending | |
+| 3 | T3: the rule, harvest, close | `AGENTS.md`, `context/`, SERIES | done | `AGENTS.md` and SERIES § *Standing Constraints*: `./run-two` is the one sanctioned pair. `distilled.md`: § *`/health` answers 200 while the weights still load…*, § *Two servers on one card…*, a dated note on § *This host: one sm_120 card, and one Basalt server per card*. `pitfalls.md`: § *Editing a script while the owner ran it…* and its index row. Re-read after writing. Moved to `completed/` |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
 the last three always carry a reason in the row's Notes cell.

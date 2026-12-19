@@ -154,6 +154,9 @@ section**, which always stays last. Keep it dense.
   card held three `--batch 4` boots logged that morning (*UTC morning = 2026-11-04 evening PST; the
   "daily-driver" was Plan 01's T6 test boot 3 — host agent session, 2026-11-04*), none `--single`. They corroborate Plan 01's
   boot 3; they are not a substitute for T6's directed boots, and `--single`'s geometry is still unknown.
+- *Superseded in part, 2026-12-19 (Plan 35):* "not possible" was true of Flash-Next's expert cache at that size. Smaller packs share
+  the card: `./run-two` serves Muse and Qwen4 together, each with `--kv-pool full` (§ *Two servers on one card…*). A mode comparison of
+  one model is still sequential.
 
 ## This host: one sm_120 card, 125 GiB RAM [LIVE 2026-11-04]
 
@@ -452,6 +455,26 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
   `--kv-pool full: 16.62 GiB of KV held from start, never trimmed` (400,000 × 6, Plan 35 T2).
 - First 67 requests of an agent session: all `end=stop`, 64 tool calls parsed, decode median 318.5 tok/s (replies ≥200 tokens), drafts
   accepted median 30 %; short tool turns 540–918 tok/s. Upstream's 5090 conversation figure is 292 tok/s.
+
+## `/health` answers 200 while the weights still load; a server is ready at `"loaded": true` [SOURCE][LIVE 2026-12-19]
+
+- `serve/handler.py:497` (at `ae6bfba`): 503 only before the service registers; from then on 200 with `"loading"`, `"loaded"` and a load
+  `percent`, unless the server runs with `--health-loading 503` (line 508). The owner's first `./run-two` took Muse's 200 at 4 s, during
+  `planning weight allocation`, and started Qwen4 before Muse had taken its VRAM. `./run-two` waits for `"loaded": true`.
+
+## Two servers on one card: `--kv-pool full` on both fixes each one's VRAM; Muse and Qwen4 at 400,000 × 6 take 83.7 of 95.6 GiB [LIVE 2026-12-19][DOC]
+
+- By default each engine grows its KV into free VRAM (`--kv-pool on`; Qwen4's elastic ceiling follows "other allocations",
+  `vendor/basalt/docs/running.md` § KV pool). `--kv-pool full` holds `--max-running` × `--max-context` from start, "the process's
+  VRAM stays flat" (same doc).
+- `./run-two` (Plan 35 T2): Muse first, `--kv-pool full: 16.62 GiB of KV held from start`; then Qwen4, `expert cache auto: 56.13 GiB
+  free … -> 10240 slots`, `the KV floor's 27902 MiB fit the room beside the expert cache: the placement is as without it`, `27.25 GiB of
+  KV held from start`, `11612 MiB of VRAM free with everything loaded`. `nvidia-smi` 85,696 MiB of 97,887; 31 MiB of movement while both
+  decoded at once (Muse 134 tok/s, Qwen4 243 tok/s on one prose reply each).
+- Start order: Muse refuses a floor that does not fit; Qwen4 places its expert cache in what is left and gives its last expert slots
+  to a floor that does not fit beside it. So the rigid one goes first.
+- `refuse_busy` (`lib/common.sh`) checks only the port and names it is given: a launcher with another `PORT` and `NAME` starts beside a
+  running server without noticing. `./run-two` checks both ports and all its names before either start.
 
 ## Open Questions
 

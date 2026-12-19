@@ -16,7 +16,9 @@ exists); this file is the working contract.
 - **Run everything as yourself — no `sudo`**, plain `docker`, containers as uid/gid `1000:1000`.
   Never wrap a script in anything that scrubs the environment (`env -i`, a login shell).
 - **One server on `:8700` at a time.** `../vllmcustom`, `../ninfer` and `../ignis` serve there
-  too; stop the running one before booting Basalt.
+  too; stop the running one before booting Basalt. One GPU workload at a time, with one exception
+  (Plan 35, 2026-12-19): `./run-two` runs Muse on `:8700` and Qwen4 on `:8710` together, each with its
+  KV held from start; don't start a second server beside another any other way.
 
 <!-- hands-plan:begin v1 -->
 ## Plans & Context
