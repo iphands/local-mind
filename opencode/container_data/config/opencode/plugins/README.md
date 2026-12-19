@@ -827,3 +827,43 @@ The token file is gitignored (`.gitignore` entry
 `/opencode/container_data/config/opencode/plugins/subagent-timing.token`). Tag values
 are sanitized against line-protocol injection with llama-proxy's policy (control
 characters and `,` `=` ` ` → `_`, sample kept).
+
+## Other plugins: review auto-continue (`review-continue.ts`)
+
+A separate plugin, not part of jev, that stops `local-mind` sitting idle after it posts the
+**Reviewers consulted** block.
+
+**Why.** A reply with text and no tool call ends the agent's turn, and once both reviews are in
+nothing starts the next one but the human. `local-mind` answered the second review with a
+`todowrite`, then posted the block alone in the next step and stopped, with the work it had just
+announced still to do, until someone typed `continue` (six times in two sessions, 2026-12-18/19).
+`agents/local-mind.md` forbids this, but a long session that already holds a few of its own stalls
+repeats them anyway.
+
+**What it does.**
+
+1. **Reminder.** `execute.after` on `todowrite`, for `local-mind` only and only while todos are
+   still open: one line is added to the tool result saying a reply with no tool call ends the turn
+   and the block must travel with the next tool call. It is the newest text the model reads before
+   it writes the block.
+2. **Auto-continue.** On `session.execution.succeeded` the plugin reads the session's last messages
+   (read-only, from `opencode.db`) and sends one synthetic message telling the agent to carry on,
+   but only when all of this holds:
+   - the last message is `local-mind`'s, with `finish: stop` and no tool call
+   - its text ends on the block: nothing follows the "My decision" paragraph
+   - the step before it, in the same turn, was a `todowrite` that left todos open
+   - no background job of that session is still running (it would wake the session anyway)
+   - the turn was not itself started by this plugin's message
+
+   The last rule caps it at one nudge per human message or reviewer notification, so it cannot
+   loop. A turn that ends on the block plus an answer, or on a question to you, is left alone. The
+   nudge shows in the TUI as `◈ auto-continue: the turn ended on the Reviewers consulted block`, and
+   tells the agent to say what it is waiting for and stop if its decision was to wait for you.
+
+**Checked against history.** Replayed over all 1,768 finished turns in `opencode.db` on
+2026-12-19, the rule fires on exactly the six stalls above and on nothing else.
+
+**Config.** `REVIEW_CONTINUE=off` disables the plugin, `REVIEW_CONTINUE=remind` keeps only the
+reminder. `REVIEW_CONTINUE_AGENTS` is a comma-separated list of agents to watch (default
+`local-mind`). `REVIEW_CONTINUE_DB` overrides the database path. It loads when `opencode serve`
+starts and logs `[review-continue] loaded: …`; each nudge logs `[review-continue] nudged ses_…`.
