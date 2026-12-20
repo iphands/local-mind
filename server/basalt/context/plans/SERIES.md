@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `36`.** <!-- hp:next-free -->
+**Next free plan number: `37`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -127,6 +127,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 30** — DeepSeek-V4.1-Flash launcher `./run-deepseek`: in progress, 2/4 tasks done (T1: the launcher, gate steps 1b, 2, 4,
   5, 5b, README; T2: `./run`, `./run-hy4`, `./run-ink` point a `deepseek41` pack at it; gate 1–6 pass on the `bb70ebe` image).
   Next **T3**, **the owner's** boot of `./run-deepseek` with a reply and a 10k+ token prompt. Then T4.
+- **Plan 36** — Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits): in progress, 0/3 tasks done; **T1 is blocked on the
+  owner's `./build`**: the pin, both patches re-fitted for context (`c5b322e36862`, `52c59f2526ea`) and `README.md` sit uncommitted;
+  preflight, host `loader-test` and gate 0–4 pass on them. Then T2 (a boot), T3.
 
 ## Plans <!-- hp:plans -->
 
@@ -165,6 +168,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
 | 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | done | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. T5 (revision): → `main` `ae6bfba` (v0.10.0 and 2), 178 more, patches unchanged. Owner builds and boots. Closed 2026-12-19 on `ae6bfba` (v0.10.0); `loader-test`'s card cases skipped on the owner's word (Follow-up). |
+| 36 | Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits), re-fit both patches, and rebuild the image | 31 (T5), 12 (T1), 25 (T4) | in-progress | `ae6bfba` → `313e289`. No flag removed; upstream moved the POSIX `DirectFile` into its own file, so both patches re-fitted for context alone. |
 | 35 | `./run-two`: Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710, one card | 33, 34, 31 (T5) | done | Owner request. Both through the launchers' env knobs; `--kv-pool full` on both so neither grows into the other's VRAM; Muse first. About 81 of 96 GiB by the recorded starts. Closed 2026-12-19: 83.7 of 95.6 GiB, flat under both at once; tool calls on both. |
 | 34 | Rename the launchers to the models' full names | 33 (T2) | done | Seven `git mv`s (`./run` → `./run-qwen3.8-flash-next`, … `distilled.md` has the map), the live references and the gate; 41 dry-run captures equal before and after with the names mapped back. Earlier plans keep the old names. |
 | 33 | Muse Glimmer 1.5 launcher: `./run-muse` | 31 (T5, the `ae6bfba` image), 32 | done | Owner request. Seventh launcher, `museglimmer` only: `--kv int8`, 6 × 1048576, effort xhigh, the pack's sampling (`top_k 64`), DFlash 2 drafter. 19.3 GB pack on NFS. Closed 2026-12-19: 16.3 GiB on the card, tool calls parse. |
@@ -242,6 +246,8 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
   say no flag or config key was removed or renamed. The first repin with a carried patch: the three files
   `patches/0001` touches are the same blobs at both pins. Proven as Plans 08 and 10 were: gate steps 5, 5b
   and 6 on the new image and an owner boot per launcher. Plans 08, 10, 11 and 12 stay open beneath it.
+- **36 — Repin to `main` `313e289`** (owner request, 2026-12-20: "repin to latest 313e289…"). Plan 31 closed, so a new plan;
+  it follows Plan 31 T1 (pin and re-fit in one commit, the owner builds, gate 1–6 on the image).
 - **35 — Two servers on one card** (owner request, 2026-12-19: "Lets make a ./run-two script that launches muse and qwen4 at 400k
   tokens"). The ports were never the problem (`PORT`, `NAME`, `ALIAS`); two KV pools growing into one card's free VRAM are.
 - **34 — Launcher names** (owner request, 2026-12-19: "I like these new names... do it"). `./run` was Flash-Next's but read as the

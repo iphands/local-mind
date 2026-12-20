@@ -1,0 +1,61 @@
+# Plan 36 — Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits), re-fit both patches, and rebuild the image — Tracker
+
+## Overview
+
+- Status: 0% complete (0/3 tasks)
+- Start date: 2026-12-20
+- Plan: `context/plans/36_basalt_repin_main_313e289.md`
+- Evidence: the table below; the build log in `captures/` (gitignored). Test environment: host `cosmo` (Gentoo, CUDA 13.4 at
+  `/opt/cuda`), RTX PRO 6000 (GPU 0).
+
+## Resume Instructions
+
+1. Read `server/basalt/CLAUDE.md`, `context/plans/RULES.md` (in full), then `36_basalt_repin_main_313e289.md`.
+2. Environment: docker as yourself (the agent's session is in the `docker` group); `shellcheck`; `python3` with `jinja2`;
+   the gate's `/tmp/opencode` scratch path pointed at a directory that exists.
+3. Ordering: T1 → T2 → T3. **T1's edits (`versions.env`, both patches, `README.md`) stay uncommitted until the owner's
+   `./build` has made the image.** First thing on resume: `git status --short .`, `docker images iphands/basalt-blackwell | grep 313e289`,
+   `ls captures/ | grep 313e289`, `docker ps`, `pgrep -af 'docker build'` — the owner builds and boots without saying so.
+4. **The owner's commands** (from the project root):
+   ```bash
+   ./build                    # ~10 min; its log: captures/build_<date>_313e289.log
+   ./publish                  # if wanted
+   docker stop basalt basalt-qwen4
+   ./run-two                  # or the launcher wanted
+   ```
+5. Commit per task as `[basalt][P36][T<n>][<topic>] <summary>`, with **this tracker's row in the same commit**. Never push.
+6. Rule P1: other writers are live here. Stage explicit paths; re-read `SERIES.md` before editing it.
+
+## Open Unknowns
+
+- None blocking. Plan Open Question 2 (buffered-io beside upstream's page-cache policy) is for T3.
+
+## Progress
+
+| # | Task | File / Module | Status | Notes |
+|---|------|---------------|--------|-------|
+| 1 | T1: repin to `313e289`, re-fit both patches, owner build, gate on the new image | `versions.env`, `patches/0001-buffered-io-switch.patch`, `patches/0003-load-in-file-order.patch`, `README.md` | in-progress | Agent half done and uncommitted (Evidence rows 1–4); **blocked on the owner's `./build`** |
+| 2 | T2: owner boot on the new image | tracker Evidence | pending | |
+| 3 | T3: harvest and close | `context/`, `SERIES.md` | pending | |
+
+**Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
+the last three always carry a reason in the row's Notes cell.
+
+## Evidence
+
+| Date | What ran (command / build / input) | Result | Runs | Spread / notes |
+|------|------------------------------------|--------|------|----------------|
+| 2026-12-20 | Before anything: `git status --short`, `docker images iphands/basalt-blackwell`, `docker ps`, `ls captures/`, `pgrep -af 'docker build'`; `git fetch origin` in `vendor/basalt`; `git log --oneline ae6bfba..313e289`, `git describe --tags`, `git branch -r --contains`; `git diff` of `CMakeLists.txt`, `pyproject.toml`, `serve/config.py`, `data/flags.toml`, `src/models/qwen4exp/flags.cpp`; `--stat` of `uv.lock`, `src/program/cli/arguments.cpp` | tree clean at `52b3b10`; `cu1343-sm120-ae6bfba` built (Plan 31 T5) and `./run-two` running on it (`basalt`, `basalt-qwen4`; recorded in Plan 35); no build running. 278 commits, `v0.10.0-278-g313e28943`, on `origin/main`. Flags: none removed, `kv-disk` and `diag-tensor-link` added; `arguments.cpp` unchanged; pillow 13.0.0 | 1 | the plan's Key Facts |
+| 2026-12-20 | Both patches dry-run (`--fuzz=0`) on a `git archive` export of `313e289`; the re-fit: both applied to a second export, the three rejected hunks fitted by hand (the `DirectFile` open now in `direct_file_posix.cpp`; `<cstdlib>`/`<tuple>`/`<sys/stat.h>` around upstream's new `<utility>`; the test body after upstream's `page_cache_policy()`), `diff -u --label` against the clean export under the old headers (re-worded); the results applied to a third export | dry run: `direct_file.cpp` hunk 1 `FAILED at 718`; `loader.cpp` hunk 1 `FAILED at 14`; `loader_test.cpp` hunk 1 `FAILED at 609`; the rest fit with offsets. After: `git apply --check: both fit`, `patch --fuzz=0: both clean`, `diff -r` against the hand fit empty. `+`/`-` lines equal the old patches' except order (`0001`: the `-` open line now follows upstream's `writable` line; `0003`: the blank line in the include block) | 1 | `0001` `c5b322e36862`, 3 files; `0003` `52c59f2526ea`, 2 files |
+| 2026-12-20 | With the pin and patches in the tree: `PREFLIGHT_ONLY=1 ./build`; `GPU=none scripts/loader-test` | `Check complete, no warnings found.`, tag `cu1343-sm120-313e289`, `BASALT_PATCHES=0001-buffered-io-switch.patch:c5b322e36862 0003-load-in-file-order.patch:52c59f2526ea`, `preflight ok`. `BASALT_LOAD_THREADS=1: every load reads with 1 threads`, `BASALT_LOAD_ORDER=file: each load reads its files once, in file order`, `loader_test: no CUDA device, the device cases are not run`, `loader_test: ok`, `== exit:   0` | 1 | the two no-card pinned-staging warnings as at Plan 31 |
+| 2026-12-20 | Gate 0–6 with 2c and 5b on the tree with T1's edits (bash blocks of RULES.md § *Project gate* extracted, `/tmp/opencode` pointed at the session scratch) | `INTERPRETER bash=5.3.20(1)-release python=3.14.10 at=/usr/bin/python3`; `PRODUCT_B=13 AUDIT_B=5 TOTAL_B=18`; `env ok`; `shellcheck ok (product)`, `shellcheck ok (audit)`; 2c: pinned and patched `calls=['write'] tag_in_content=False`, `parser ok (HEAD, 2 patches: pinned call, patched call, fence tests OK)`; `preflight ok`; `dry-run ok (image: stub:none)`; 5, 5b, 6: `FAIL(…) no image for BASALT_SHA — run ./build` | 1 | 5/5b/6 fail for want of the owner's image, as expected |
+
+## Notes / Deviations
+
+- New plan rather than a T6 of Plan 31: Plan 31 is closed.
+
+## Follow-ups
+
+| Follow-up | Why | Lands in |
+|-----------|-----|----------|
+| `scripts/loader-test`'s card cases | not run on the card since Plan 29's image; `0003`'s device path is proven host-only | the owner's run with the GPU free |
