@@ -85,7 +85,7 @@ enum Commands {
         #[arg(long)]
         hide_requests: bool,
         /// Log the full augmented request text at INFO level after augmentation injection
-        #[arg(long)]
+        #[arg(long, visible_alias = "aug")]
         log_augmented_request_text: bool,
         /// Dump request/response pairs to directory for debugging
         #[arg(long)]

@@ -215,6 +215,8 @@ The `runstream` column holds when `config.yaml` has a single `backend:` with a `
 requested name. So agents keep asking for `cosmo-alt` and never need editing; the running config decides where
 it goes. Reasoning is untouched: `reasoning_effort` is forwarded as the client sent it.
 
+- `just run-two --aug` adds `--aug` (an alias of `--log-augmented-request-text`), which logs each augmented
+  request's full text at INFO.
 - Both recipes listen on `:8799`, so stop one before starting the other.
 - `alt` has one node. If Qwen4 is down, its requests fail instead of moving to Muse.
 - Requests with no model, such as `GET /v1/models`, go to Muse, so that list does not show Qwen4.
