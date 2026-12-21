@@ -129,7 +129,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   Next **T3**, **the owner's** boot of `./run-deepseek` with a reply and a 10k+ token prompt. Then T4.
 - **Plan 36** — Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits): in progress, 1/3 tasks done (T1: pin `313e289`, both
   patches re-fitted for context (`c5b322e36862`, `52c59f2526ea`), the owner's image `cu1343-sm120-313e289` built 2026-12-20, gate 1–6
-  with 2c and 5b pass on it). Next **T2**, the owner's `./run-two` boot on it, then T3.
+  with 2c and 5b pass on it). **T2** is half recorded: `./run-two` loads both packs on it with both patches active; still needed, requests served `end=stop`. Then T3.
 
 ## Plans <!-- hp:plans -->
 
