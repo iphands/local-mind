@@ -159,7 +159,7 @@ upstream's page-cache policy beside `BASALT_BUFFERED_IO`. Then `git mv` to `comp
 
 ## Verification Checklist
 
-- [ ] T1: the image's `ai.basalt.ref` label is `313e289439f9bcc60fe0eb03a5d9c71581c76e8c` and `ai.basalt.patches` names `0001-buffered-io-switch.patch:c5b322e36862` and `0003-load-in-file-order.patch:52c59f2526ea`; gate 1–6 with 2c and 5b pass on it, with `server env ok`; the controls of 5 and 5b fail
+- [x] T1: the image's `ai.basalt.ref` label is `313e289439f9bcc60fe0eb03a5d9c71581c76e8c` and `ai.basalt.patches` names `0001-buffered-io-switch.patch:c5b322e36862` and `0003-load-in-file-order.patch:52c59f2526ea`; gate 1–6 with 2c and 5b pass on it, with `server env ok`; the controls of 5 and 5b fail
 - [ ] T2: a launcher on that image loads its pack with every share complete and serves requests `end=stop`
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

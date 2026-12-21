@@ -1,12 +1,13 @@
-Local patch for iphands/local-mind server/basalt (Plan 12; re-fitted in Plans 16 and 31) — not upstream.
+Local patch for iphands/local-mind server/basalt (Plan 12; re-fitted in Plans 16, 31 and 36) — not upstream.
 
 BASALT_BUFFERED_IO=1 in the environment makes every file read go through the OS cache:
 open_unbuffered() answers -1, so each caller takes the cached path it already has for a
 file system that refuses O_DIRECT, and DirectFile (POSIX) opens without the flag — by
 setting upstream's own no_buffering field, which its read loop and bypasses_cache() follow.
 Unset, empty or anything but "1": upstream's behaviour, byte for byte. Fits jesdga95/basalt
-at e013a79b (v0.9.0); ./build checks the fit before building. Re-fitted at Plan 31 for one
-include: 0.9.0's file.cpp includes <cstdlib> itself.
+at 313e2894 (main, v0.10.0 + 278); ./build checks the fit before building. Re-fitted at Plan 31
+for one include: 0.9.0's file.cpp includes <cstdlib> itself. At Plan 36 for the DirectFile hunk
+alone: upstream moved the POSIX backend from direct_file.cpp into direct_file_posix.cpp.
 
 diff -u -r a/include/basalt/platform/file.hpp b/include/basalt/platform/file.hpp
 --- a/include/basalt/platform/file.hpp
@@ -24,16 +25,17 @@ diff -u -r a/include/basalt/platform/file.hpp b/include/basalt/platform/file.hpp
  /// Creates or truncates `path` for writing, binary, readable and writable by its owner only where the platform has
  /// file modes (a new Windows file takes its folder's inherited access list). A descriptor for `pwrite_all`; -1 on
  /// failure.
-diff -u -r a/src/platform/direct_file.cpp b/src/platform/direct_file.cpp
---- a/src/platform/direct_file.cpp
-+++ b/src/platform/direct_file.cpp
-@@ -718,8 +718,8 @@
+diff -u -r a/src/platform/direct_file_posix.cpp b/src/platform/direct_file_posix.cpp
+--- a/src/platform/direct_file_posix.cpp
++++ b/src/platform/direct_file_posix.cpp
+@@ -374,9 +374,9 @@
      close();
      if (!valid_workers(workers, err)) return false;
      (void) mapped_elsewhere;   // a mapping of the file does not hold up O_DIRECT reads of it here
 -    impl_->no_buffering = true;
--    impl_->fd = ::open(path.c_str(), O_RDONLY | O_DIRECT | O_CLOEXEC);
 +    impl_->no_buffering = !buffered_io();   // local patch (patches/0001): BASALT_BUFFERED_IO=1 opens without the flag
+     impl_->writable = false;
+-    impl_->fd = ::open(path.c_str(), O_RDONLY | O_DIRECT | O_CLOEXEC);
 +    impl_->fd = ::open(path.c_str(), O_RDONLY | (impl_->no_buffering ? O_DIRECT : 0) | O_CLOEXEC);
      if (impl_->fd < 0 && errno == EINVAL) {
          // File systems without O_DIRECT (such as tmpfs, FUSE, or some ZFS/overlayfs mounts) return EINVAL: fall back
@@ -51,7 +53,7 @@ diff -u -r a/src/platform/file.cpp b/src/platform/file.cpp
  #include <filesystem>
  #include <string>
  #include <system_error>
-@@ -29,6 +31,21 @@
+@@ -30,6 +32,21 @@
  
  namespace basalt::platform {
  
@@ -73,7 +75,7 @@ diff -u -r a/src/platform/file.cpp b/src/platform/file.cpp
  #if defined(_WIN32)
  // --------------------------------------------------------------------------------------------- Windows
  
-@@ -387,7 +404,7 @@
+@@ -421,7 +438,7 @@
  }
  
  int open_unbuffered(int fd) {
@@ -82,7 +84,7 @@ diff -u -r a/src/platform/file.cpp b/src/platform/file.cpp
      // The descriptor's own path, reopened: /proc/self/fd names the file a descriptor stands for, so this is a second
      // handle on it with the unbuffered flag, and the first keeps its mapping and its cached reads.
      const std::string self = "/proc/self/fd/" + std::to_string(fd);
-@@ -397,6 +414,7 @@
+@@ -431,6 +448,7 @@
  int open_unbuffered(const std::string& path) {
      // The same flag taken from the path directly. A file system that refuses it answers -1, and the caller reads the
      // bytes cached, which is the copy the flag exists to avoid.

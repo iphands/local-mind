@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 0% complete (0/3 tasks)
+- Status: 33% complete (1/3 tasks)
 - Start date: 2026-12-20
 - Plan: `context/plans/36_basalt_repin_main_313e289.md`
 - Evidence: the table below; the build log in `captures/` (gitignored). Test environment: host `cosmo` (Gentoo, CUDA 13.4 at
@@ -34,7 +34,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: repin to `313e289`, re-fit both patches, owner build, gate on the new image | `versions.env`, `patches/0001-buffered-io-switch.patch`, `patches/0003-load-in-file-order.patch`, `README.md` | in-progress | Agent half done and uncommitted (Evidence rows 1–4); **blocked on the owner's `./build`** |
+| 1 | T1: repin to `313e289`, re-fit both patches, owner build, gate on the new image | `versions.env`, `patches/0001-buffered-io-switch.patch`, `patches/0003-load-in-file-order.patch`, `README.md` | done | The owner's `./build` of 2026-12-20 made `cu1343-sm120-313e289` (image `b8fd3798d24b`). Labels, log, `--version` `v0.10.0` and gate 1–6 with 2c and 5b as expected; both controls fail (Evidence, last row). `README.md` § *Status* and *Pins* say `313e289` |
 | 2 | T2: owner boot on the new image | tracker Evidence | pending | |
 | 3 | T3: harvest and close | `context/`, `SERIES.md` | pending | |
 
@@ -49,6 +49,7 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-20 | Both patches dry-run (`--fuzz=0`) on a `git archive` export of `313e289`; the re-fit: both applied to a second export, the three rejected hunks fitted by hand (the `DirectFile` open now in `direct_file_posix.cpp`; `<cstdlib>`/`<tuple>`/`<sys/stat.h>` around upstream's new `<utility>`; the test body after upstream's `page_cache_policy()`), `diff -u --label` against the clean export under the old headers (re-worded); the results applied to a third export | dry run: `direct_file.cpp` hunk 1 `FAILED at 718`; `loader.cpp` hunk 1 `FAILED at 14`; `loader_test.cpp` hunk 1 `FAILED at 609`; the rest fit with offsets. After: `git apply --check: both fit`, `patch --fuzz=0: both clean`, `diff -r` against the hand fit empty. `+`/`-` lines equal the old patches' except order (`0001`: the `-` open line now follows upstream's `writable` line; `0003`: the blank line in the include block) | 1 | `0001` `c5b322e36862`, 3 files; `0003` `52c59f2526ea`, 2 files |
 | 2026-12-20 | With the pin and patches in the tree: `PREFLIGHT_ONLY=1 ./build`; `GPU=none scripts/loader-test` | `Check complete, no warnings found.`, tag `cu1343-sm120-313e289`, `BASALT_PATCHES=0001-buffered-io-switch.patch:c5b322e36862 0003-load-in-file-order.patch:52c59f2526ea`, `preflight ok`. `BASALT_LOAD_THREADS=1: every load reads with 1 threads`, `BASALT_LOAD_ORDER=file: each load reads its files once, in file order`, `loader_test: no CUDA device, the device cases are not run`, `loader_test: ok`, `== exit:   0` | 1 | the two no-card pinned-staging warnings as at Plan 31 |
 | 2026-12-20 | Gate 0–6 with 2c and 5b on the tree with T1's edits (bash blocks of RULES.md § *Project gate* extracted, `/tmp/opencode` pointed at the session scratch) | `INTERPRETER bash=5.3.20(1)-release python=3.14.10 at=/usr/bin/python3`; `PRODUCT_B=13 AUDIT_B=5 TOTAL_B=18`; `env ok`; `shellcheck ok (product)`, `shellcheck ok (audit)`; 2c: pinned and patched `calls=['write'] tag_in_content=False`, `parser ok (HEAD, 2 patches: pinned call, patched call, fence tests OK)`; `preflight ok`; `dry-run ok (image: stub:none)`; 5, 5b, 6: `FAIL(…) no image for BASALT_SHA — run ./build` | 1 | 5/5b/6 fail for want of the owner's image, as expected |
+| 2026-12-20 | T1 after the owner's `./build` (log `captures/build_2026-12-20_313e289.log`, image created 15:27:51 -08:00): `docker image inspect` labels; the log's patch and venv lines; `basalt --version` in the image; the full gate 1–6 with 2c and 5b (output: `captures/gate_2026-12-20_p36-t1.txt`); step 5 with `EXTRA_ARGS=--no-such-flag`, 5b with `EXTRA_ARGS='--ple-io disk'` | image `b8fd3798d24b`, `ai.basalt.ref` `313e289439f9bcc60fe0eb03a5d9c71581c76e8c`, `ai.basalt.patches` `0001-buffered-io-switch.patch:c5b322e36862 0003-load-in-file-order.patch:52c59f2526ea`; the log patches `file.hpp`, `direct_file_posix.cpp`, `file.cpp`, `loader.cpp`, `loader_test.cpp` with no offset or fuzz line, `== .venv holds what uv.lock pins`; `--version` → `v0.10.0` (untagged `main`). Gate: `env ok`, `shellcheck ok` ×2, `parser ok (HEAD, 2 patches: …)`, `preflight ok`, `dry-run ok`, `flags ok (4 engine, 16 server: 155 engine flags known)`, `pack flags ok` ×10 (every launcher and both halves of `./run-two`), `imports ok (90 serve modules)`, `server env ok (the versions uv.lock pins)`. Controls: `FAIL(flags) --no-such-flag`; `FAIL(pack-flags) ./run-hy4-flash: --ple-io disk: direct (the default) or ram` | 1 | the containers `basalt` and `basalt-qwen4` (`./run-two`) were already on `b8fd3798d24b` from 00:21 UTC 2026-12-21: T2 |
 
 ## Notes / Deviations
 
