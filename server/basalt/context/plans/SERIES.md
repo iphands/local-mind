@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `37`.** <!-- hp:next-free -->
+**Next free plan number: `38`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-11-04):** serve Qwen3.8-Flash-Next through
 > [Basalt](https://github.com/jesdga95/basalt), source-built from a pinned commit in our own
@@ -130,6 +130,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 36** — Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits): in progress, 2/3 tasks done (T1: pin `313e289`, both
   patches re-fitted for context (`c5b322e36862`, `52c59f2526ea`), the owner's image `cu1343-sm120-313e289` built 2026-12-20, gate 1–6
   with 2c and 5b pass on it). T2: the owner's `./run-two` served 160 requests on each server, 319 of 320 `end=stop`. Next **T3**, harvest and close.
+- **Plan 37** — Repin Basalt to v0.11.0 (`14a54d7`): in progress, 0/3 tasks done. T1's agent half is done and uncommitted (the pin,
+  README; both patches apply unchanged; gate 0–4 with 2c pass); **blocked on the owner's `./build`**. Then T2, a boot, and T3.
 
 ## Plans <!-- hp:plans -->
 
@@ -168,6 +170,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
 | 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | done | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. T5 (revision): → `main` `ae6bfba` (v0.10.0 and 2), 178 more, patches unchanged. Owner builds and boots. Closed 2026-12-19 on `ae6bfba` (v0.10.0); `loader-test`'s card cases skipped on the owner's word (Follow-up). |
+| 37 | Repin Basalt to v0.11.0 (`14a54d7`) and rebuild the image | 36 (T1), 12 (T1), 25 (T4) | in-progress | `313e289` → `14a54d7`, 402 commits on. No flag removed; both patches apply unchanged. No launcher default moves. Owner builds and boots. |
 | 36 | Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits), re-fit both patches, and rebuild the image | 31 (T5), 12 (T1), 25 (T4) | in-progress | `ae6bfba` → `313e289`. No flag removed; upstream moved the POSIX `DirectFile` into its own file, so both patches re-fitted for context alone. |
 | 35 | `./run-two`: Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710, one card | 33, 34, 31 (T5) | done | Owner request. Both through the launchers' env knobs; `--kv-pool full` on both so neither grows into the other's VRAM; Muse first. About 81 of 96 GiB by the recorded starts. Closed 2026-12-19: 83.7 of 95.6 GiB, flat under both at once; tool calls on both. |
 | 34 | Rename the launchers to the models' full names | 33 (T2) | done | Seven `git mv`s (`./run` → `./run-qwen3.8-flash-next`, … `distilled.md` has the map), the live references and the gate; 41 dry-run captures equal before and after with the names mapped back. Earlier plans keep the old names. |
