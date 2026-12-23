@@ -4,7 +4,7 @@
 
 - Status: 100% complete (5/5 tasks)
 - Start date: 2026-12-23
-- Plan: `context/plans/06_augmenter_repair.md`
+- Plan: `context/plans/completed/06_augmenter_repair.md`
 - Evidence: the table below; local fake backends only, no live server
 
 ## Resume Instructions
