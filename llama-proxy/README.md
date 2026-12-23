@@ -51,7 +51,8 @@ vLLM is the primary supported backend; llama.cpp and any OpenAI-compatible serve
 
 - **Request Augmentation** (experimental): Enrich requests before forwarding
   - Calls a fast LLM backend to generate additional context
-  - Injects context into user messages transparently
+  - Injects context into user messages transparently, once per message
+  - Never fails a request: if the side model is down, the request goes on without it
 
 - **Reprompt Engine** (optional): Silently recover from premature stops
   - Configurable prompt file with dynamic reload from disk
@@ -175,7 +176,23 @@ exporters:
 #   model: "fast-model"
 #   prompt_file: "./augmenter/backend_prompt.md"
 #   request_prompt_file: "./augmenter/request_prompt.md"
+#   timeout_secs: 15   # the first request of each user message waits up to this long
 ```
+
+#### How augmentation behaves
+
+- **One side call per user message.** The request that carries a new user message waits for the side model. The agent's
+  tool-call steps after it make no call.
+- **Earlier messages never change.** The client does not see the added text, so it sends old messages back without it. The
+  proxy remembers what it added (the last 2,048 user messages) and puts the same bytes back, which keeps the backend's
+  prefix cache valid.
+- **It fails open.** If the side model errors, times out or says nothing, that user message stays without added text, and
+  the proxy does not ask about it again.
+- **The augmenter touches nothing else.** It edits the raw JSON, so fields such as `reasoning_content` survive.
+- **A proxy restart forgets the added text.** Running conversations continue without it, and the backend re-reads each once.
+
+`/proxy/metrics` shows it working, counted since the last restart: `llama_proxy_augment_calls_total`,
+`llama_proxy_augment_failures_total` and `llama_proxy_augment_reused_total` (requests that needed no side call).
 
 ### Running the Proxy
 
@@ -215,8 +232,8 @@ The `runstream` column holds when `config.yaml` has a single `backend:` with a `
 requested name. So agents keep asking for `cosmo-alt` and never need editing; the running config decides where
 it goes. Reasoning is untouched: `reasoning_effort` is forwarded as the client sent it.
 
-- `just run-two --aug` adds `--aug` (an alias of `--log-augmented-request-text`), which logs each augmented
-  request's full text at INFO.
+- `just run-two --aug` adds `--aug` (an alias of `--log-augmented-request-text`), which logs the full augmented text
+  at INFO, once per user message.
 - Both recipes listen on `:8799`, so stop one before starting the other.
 - `alt` has one node. If Qwen4 is down, its requests fail instead of moving to Muse.
 - Requests with no model, such as `GET /v1/models`, go to Muse, so that list does not show Qwen4.

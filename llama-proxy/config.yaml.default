@@ -78,12 +78,14 @@ backend:
 # === OPTIONAL SECTIONS (defaults shown) ===
 
 # Augment backend (experimental) - enriches user requests with additional context
+# Asked once per user message; if it fails, the request goes on without the extra context.
 # augment-backend:
 #   enabled: true
 #   url: "http://cosmo.lan:8701"
 #   model: "cosmo-6000"
 #   prompt_file: "./augmenter/backend_prompt.md"
 #   request_prompt_file: "./augmenter/request_prompt.md"
+#   timeout_secs: 15   # the first request of each user message waits up to this long
 
 # Reprompt engine (optional) — silently re-prompts when backend stops prematurely mid-task.
 # When finish_reason="stop" with no tool_calls, injects a follow-up user message and retries.

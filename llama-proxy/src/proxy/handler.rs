@@ -999,6 +999,9 @@ impl ProxyHandler {
 
                 use crate::proxy::streaming as stream_stats;
                 let l = |c: &std::sync::atomic::AtomicU64| c.load(Ordering::Relaxed);
+                let augment = |pick: fn(&crate::augment::AugmentCounters) -> &std::sync::atomic::AtomicU64| {
+                    self.state.augment_backend.as_ref().map_or(0, |a| l(pick(&a.counters)))
+                };
                 let body = format!(
                     "# HELP llama_proxy_backend_streaming_fallback_total Times the backend streamed although the proxy requested stream:false. The expected path in passthrough mode is NOT counted here.\n\
                      # TYPE llama_proxy_backend_streaming_fallback_total counter\n\
@@ -1077,7 +1080,16 @@ impl ProxyHandler {
                         llama_proxy_tg_clamped_total {}\n\
                         # HELP llama_proxy_pp_clamped_total Compact-format samples whose prefill rate was too large for the compact line's pp cell, so it printed 99.99k (99,990 tok/s) instead of the raw figure. Same contract as llama_proxy_tg_clamped_total: exact counter, sampled WARN, raw value preserved in json/pretty/exporters, no in-line marker on the clamped line, and a zero that is not evidence of health (it also stays at zero when stats.format is not compact). EXPECT IT ON FULL-CACHE-HIT TRAFFIC, WHICH IS HEALTHY TRAFFIC - but size it against CORRECTED traffic, not against archived logs: the 880,447.55 (verbatim tps=880447.55, plans/completed/01_stats_columnar_prefill.md:42) and 579,685.47 (verbatim tps=579685.47, plans/03_columnar_stats_honest_prefill.md:71) prefill figures are RAW and cache-inflated (164,096 of 164,663 prompt tokens cached; 182,400 of 186,417) and the collector corrects both at the source now, while warm CORRECTED turns on this deployment run 12,770-13,066 (mean 12,858 across four warm repeats of the identical 9074-token request; the single T4 live warm run measured 14,257.54; engine compute 14,765 is a different quantity). What does pass the ceiling legitimately is a FULL prefix-cache hit (cached == prompt_tokens), which collector.rs:595-611 deliberately leaves uncorrected - that class is unbounded and has no recorded maximum, because no capture in this repo is a full hit. Such a turn displays pp at the ceiling by design: the operator traded range for one cell of line length. Read it as a display-space meter, not a fault meter. The two prefill counters are rungs of one ladder: llama_proxy_stats_prefill_implausible_total fires at the stats.max_plausible_prefill_tps knob (default 50000, which is BELOW this cell) and this one fires at the cell, so a clamped pp normally counts there too. Counted when the rendering would not have fit, NOT at the 99,990 range edge: a prefill inside the rounding band already displays as 99.99k under ordinary formatting and is not counted, so a pp=99.99k on a line is not by itself proof this counter grew. A sample the exporter skips for reporting no token count and no rate (llama_proxy_metrics_export_skipped_total) is never logged, so it never reaches this counter either. Resets on restart; never exported.\n\
                         # TYPE llama_proxy_pp_clamped_total counter\n\
-                        llama_proxy_pp_clamped_total {}\n",
+                        llama_proxy_pp_clamped_total {}\n\
+                        # HELP llama_proxy_augment_calls_total Calls to the augment-backend side model, one per user message. Climbing with every agent step instead means the client rewrites its user messages between requests. Resets on restart.\n\
+                        # TYPE llama_proxy_augment_calls_total counter\n\
+                        llama_proxy_augment_calls_total {}\n\
+                        # HELP llama_proxy_augment_failures_total Side-model calls that failed or timed out. The request was forwarded without the extra context. A subset of augment_calls_total.\n\
+                        # TYPE llama_proxy_augment_failures_total counter\n\
+                        llama_proxy_augment_failures_total {}\n\
+                        # HELP llama_proxy_augment_reused_total Requests whose added context came entirely from memory, with no side-model call of their own.\n\
+                        # TYPE llama_proxy_augment_reused_total counter\n\
+                        llama_proxy_augment_reused_total {}\n",
                      fallback_hits,
                      concurrent,
                      rejected,
@@ -1104,6 +1116,9 @@ impl ProxyHandler {
                        l(&crate::exporters::PREFILL_IMPLAUSIBLE_TOTAL),
                        l(&crate::exporters::TG_CLAMPED_TOTAL),
                        l(&crate::exporters::PP_CLAMPED_TOTAL),
+                       augment(|c| &c.calls),
+                       augment(|c| &c.failures),
+                       augment(|c| &c.reused),
                   );
 
                 RouteDecision::Handled(
@@ -2194,6 +2209,7 @@ mod tests {
             request_prompt_file: "nonexistent-request-prompt.md".to_string(),
             http_client: reqwest::Client::new(),
             memory: Default::default(),
+            counters: Default::default(),
         };
         let (port, rx) = recording_backend(completion_response_bytes()).await;
         let balancer = Arc::new(RoundRobinBalancer::new(vec![node_at_port(port)]).unwrap());
@@ -2250,6 +2266,7 @@ mod tests {
             request_prompt_file: "p6-no-such-request-prompt.md".to_string(),
             http_client: reqwest::Client::new(),
             memory: Default::default(),
+            counters: Default::default(),
         };
         (backend, calls)
     }
@@ -2360,7 +2377,7 @@ mod tests {
                 assert_eq!(calls.load(Ordering::SeqCst), calls_so_far, "{path}: side calls");
             }
 
-            let bodies = bodies.lock().unwrap();
+            let bodies = bodies.lock().unwrap().clone();
             for pair in bodies.windows(2) {
                 let (before, after) = (
                     pair[0]["messages"].as_array().unwrap(),
@@ -2368,6 +2385,10 @@ mod tests {
                 );
                 assert_eq!(before[..], after[..before.len()], "{path}: an earlier message changed");
             }
+            let metrics = scrape_proxy_metrics(&handler).await;
+            assert_eq!(prometheus_counter(&metrics, "llama_proxy_augment_calls_total"), 2);
+            assert_eq!(prometheus_counter(&metrics, "llama_proxy_augment_failures_total"), 0);
+            assert_eq!(prometheus_counter(&metrics, "llama_proxy_augment_reused_total"), 3);
             let last = bodies[4]["messages"].to_string();
             assert!(
                 last.contains("AUG-1") && last.contains("AUG-2"),
@@ -2403,6 +2424,25 @@ mod tests {
         assert_eq!(accepts.load(Ordering::SeqCst), asked, "the failure is remembered");
         for sent in bodies.lock().unwrap().iter() {
             assert_eq!(sent["messages"], body["messages"]);
+        }
+    }
+
+    #[tokio::test]
+    async fn augment_counters_render_with_their_own_values() {
+        let (augment, _) = numbered_augment_backend().await;
+        augment.counters.calls.store(3, Ordering::Relaxed);
+        augment.counters.failures.store(1, Ordering::Relaxed);
+        augment.counters.reused.store(7, Ordering::Relaxed);
+        let balancer = Arc::new(RoundRobinBalancer::new(vec![node_at_port(1)]).unwrap());
+        let handler = handler_with_balancer(balancer, Some(Arc::new(augment)), StreamingMode::default());
+        let metrics = scrape_proxy_metrics(&handler).await;
+        for (name, value) in [("calls", 3), ("failures", 1), ("reused", 7)] {
+            let name = format!("llama_proxy_augment_{name}_total");
+            assert_eq!(prometheus_counter(&metrics, &name), value, "{name}");
+            assert!(
+                metrics.lines().any(|l| l == format!("# TYPE {name} counter")),
+                "{name} has a TYPE line"
+            );
         }
     }
 

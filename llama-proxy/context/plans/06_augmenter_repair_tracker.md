@@ -2,7 +2,7 @@
 
 ## Overview
 
-- Status: 60% complete (3/5 tasks)
+- Status: 80% complete (4/5 tasks)
 - Start date: 2026-12-23
 - Plan: `context/plans/06_augmenter_repair.md`
 - Evidence: the table below; local fake backends only, no live server
@@ -21,7 +21,7 @@
 | 1 | T1: Fail open | `src/proxy/handler.rs` | done | A dead side model now gives a WARN and the main backend's 200; the old test asserted the 502 and was replaced. |
 | 2 | T2: Raw-JSON injection | `src/augment.rs`, `src/proxy/handler.rs` | done | One path for both APIs. Removed the typed shim, `inject_into_anthropic`, the string-`stop` rewrite and their tests; a body the typed parse refused (numeric `model`, string Anthropic `content`) is now augmented instead of paying for a discarded answer. |
 | 3 | T3: Once per user message | `src/augment.rs`, `src/proxy/handler.rs` | done | Handler tests on both APIs: five requests over two turns make two side calls and no earlier message changes. A failure is remembered too, so a turn never gains a block halfway. 2,048 turns are kept. |
-| 4 | T4: Counters and docs | `src/augment.rs`, `src/proxy/handler.rs`, `README.md` | pending | |
+| 4 | T4: Counters and docs | `src/augment.rs`, `src/proxy/handler.rs`, `README.md` | done | Three counters, each checked against a distinct value on the rendered page. |
 | 5 | T5: Before/after replay | tracker | pending | |
 
 ## Evidence

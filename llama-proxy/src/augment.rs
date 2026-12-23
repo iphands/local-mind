@@ -8,6 +8,7 @@ use crate::prompt_cache::{self, Refresh};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::OnceCell;
 
@@ -53,6 +54,17 @@ impl TurnMemory {
     }
 }
 
+/// What the augmenter did, rendered on `/proxy/metrics`.
+#[derive(Default)]
+pub struct AugmentCounters {
+    /// Side-model calls started: one per user message.
+    pub calls: AtomicU64,
+    /// Calls that failed; the request went on without a block.
+    pub failures: AtomicU64,
+    /// Requests augmented from remembered blocks alone, without a side call of their own.
+    pub reused: AtomicU64,
+}
+
 /// A request with its blocks in place.
 pub struct Augmented {
     pub request: serde_json::Value,
@@ -68,6 +80,7 @@ pub struct AugmentBackend {
     pub request_prompt_file: String,
     pub http_client: reqwest::Client,
     pub memory: Mutex<TurnMemory>,
+    pub counters: AugmentCounters,
 }
 
 impl AugmentBackend {
@@ -84,6 +97,7 @@ impl AugmentBackend {
             request_prompt_file: config.request_prompt_file.clone(),
             http_client,
             memory: Mutex::default(),
+            counters: AugmentCounters::default(),
         })
     }
 
@@ -131,6 +145,9 @@ impl AugmentBackend {
                 append_block(augmented.get_or_insert_with(|| request.clone()), turn.index, text);
             }
         }
+        if augmented.is_some() && new_text.is_none() {
+            self.counters.reused.fetch_add(1, Ordering::Relaxed);
+        }
         augmented.map(|request| Augmented { request, new_text })
     }
 
@@ -142,10 +159,12 @@ impl AugmentBackend {
     /// request is not.
     async fn ask(&self, user_content: &str) -> Option<String> {
         tracing::info!(content_length = user_content.len(), "Calling augment-backend");
+        self.counters.calls.fetch_add(1, Ordering::Relaxed);
         let augmentation = match self.get_augmentation(user_content).await {
             Ok(text) if text.is_empty() => return None,
             Ok(text) => text,
             Err(e) => {
+                self.counters.failures.fetch_add(1, Ordering::Relaxed);
                 tracing::warn!(error = %e, "Augment backend failed, this user message goes on without augmentation");
                 return None;
             }
@@ -227,8 +246,8 @@ impl AugmentBackend {
 
 /// First 300 CHARS (not bytes - CJK-safe) of an augment backend error body,
 /// with the repo's `...` truncation marker. Errors from this module are
-/// embedded into client-facing 502 envelopes at handler.rs, so an unbounded
-/// backend body must never ride along. Full body goes to `tracing::debug!`.
+/// logged at WARN, so an unbounded backend body must never ride along. Full body goes to
+/// `tracing::debug!`.
 fn clip_error_body(body: &str) -> String {
     const MAX_CHARS: usize = 300;
     let mut chars = body.chars();
@@ -623,6 +642,7 @@ mod tests {
             request_prompt_file: String::new(),
             http_client: reqwest::Client::new(),
             memory: Mutex::default(),
+            counters: AugmentCounters::default(),
         }
     }
 
@@ -767,6 +787,7 @@ mod tests {
             request_prompt_file: String::new(),
             http_client: reqwest::Client::new(),
             memory: Mutex::default(),
+            counters: AugmentCounters::default(),
         }
     }
 
@@ -784,7 +805,7 @@ mod tests {
         assert!(text.contains("..."), "truncation marker must follow the clip");
         assert!(
             !text.contains("TAILMARK"),
-            "char 301+ must NOT leak into the error (it reaches client 502 envelopes via handler.rs): {text}"
+            "char 301+ must NOT leak into the error (it is logged at WARN): {text}"
         );
     }
 
