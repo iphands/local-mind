@@ -3,7 +3,7 @@
 [Basalt](https://github.com/jesdga95/basalt) (a local inference engine, first for
 **Qwen3.8-Flash-Next**) built from a pinned commit in our own image for the RTX PRO 6000 Blackwell
 (sm_120), and launchers that serve a `.basalt` pack on `:8700` with an OpenAI- and
-Anthropic-compatible API: `./run-qwen3.8-flash-next` for Flash-Next, `./run-hy4-flash` for Tencent's **Hy4-flash**,
+Anthropic-compatible API: `./run-qwen3.8-flash-next` for Flash-Next,
 `./run-inkling2-mini` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek-v4.1-flash` for **DeepSeek-V4.1-Flash**,
 `./run-mistral5-nano` for **Mistral 5 Nano Preview**, `./run-muse-glimmer1.5-30b` for Meta's **Muse Glimmer 1.5**, and
 `./run-two` for Muse and Qwen4-35B-A3B side by side on one card.
@@ -15,6 +15,10 @@ when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belo
 patches apply unchanged. Built as `iphands/basalt-blackwell:cu1343-sm120-14a54d7`. New in the web console: a
 config editor that needs no API key on a private network. It writes only a `--config` file, and the launchers pass none.
 The previous image is the rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-313e289 ./run-two`.
+
+**Packs (2026-12-23):** the packs of `./run-qwen3.8-flash-next`, `./run-inkling2-mini` and `./run-deepseek-v4.1-flash` are not on disk (the
+owner removed them); the launchers are kept and say `pack not found` until a pack is back or `PACK=<path>` names one.
+`./run-hy4-flash` was removed with its pack (Plan 38); the notes on older images below still name it.
 
 **Before that (2026-12-20):** pinned to Basalt `main` at `313e289` (v0.10.0 and 278 commits; Plan 36). No flag removed
 (`--kv-disk` and `--diag-tensor-link` added); both patches re-fitted for context alone (upstream moved the POSIX `DirectFile`
@@ -119,21 +123,6 @@ a local copy of the pack (below); no boot from one is recorded yet.
   gitignored `models.local/`. Prefill reads the PLE n-gram table at random, 16 rows a
   token, so `PLE_IO=direct` from NFS (~2.9k IOPS, 4 KiB random reads, 2026-11-06) stalls a cold
   121k-token prompt past the engine's 60 s watchdog; the default `PLE_IO=ram` reads it once at boot.
-- For `./run-hy4-flash`, the Hy4-flash pack (158.7 GB). It defaults to the local copy,
-  `models.local/Hy4-flash-NVFP4.basalt` (Plan 25 T1, 2026-12-07: the NFS copy was gone; name one with
-  `PACK=<path>`). Hy4-flash looks up 64 rows
-  of its Engram n-gram table (59 GiB, 63.4 GB) for every prompt token. From Basalt 0.6.0 it takes
-  `--ple-io`, and `./run-hy4-flash` defaults to `PLE_IO=ram` (Plan 17): the table is read once at start
-  and locked in RAM, as `./run-qwen3.8-flash-next` does for Flash-Next's. **Not booted yet** — the engine's parser
-  takes the flag for this pack; that a long prompt is then answered from NFS is still to be shown.
-  With `PLE_IO=direct` (the engine's default, and all it could do before v0.6.0) the NFS caveat
-  above applies: measured 2026-11-20 from the NFS copy, with direct reads,
-  prompts read at 53 tok/s (a 456-token prompt took 8.6 s, 8.3 s of it Engram reads), and a
-  14,150-token prompt made no progress for 60 s, so the engine's watchdog stopped it. The link is
-  not the limit (the same reads run at 164k IOPS once noir has the pages in RAM, about 1k when it
-  does not). For `PLE_IO=direct`: serve from local NVMe
-  (`PACK=models.local/Hy4-flash-NVFP4.basalt ./run-hy4-flash`), or run `./preload` first (below), which
-  reads the pack's `engram` section once so noir caches it.
 - For `./run-inkling2-mini`, an Inkling 2 Mini pack whose routed experts are all NVFP4 or MXFP8. The default
   is upstream's current one,
   `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt` (19,606,374,189
@@ -243,7 +232,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 
 `./run-qwen3.8-flash-next` refuses to start while anything publishes `:8700` or a `vllm`, `ninfer`, `ignis` or
 `basalt` container runs, and refuses a pack that is not a `.basalt` file (a `.ninfer` path is named
-as NInfer's) or that is a Hy4-flash, an Inkling 2 Mini, a DeepSeek-V4.1-Flash, a Mistral 5 Nano or a Muse Glimmer 1.5 pack (it names `./run-hy4-flash`, `./run-inkling2-mini`, `./run-deepseek-v4.1-flash`, `./run-mistral5-nano` or `./run-muse-glimmer1.5-30b`). Requests from the host arrive through the docker bridge, so Basalt treats them as
+as NInfer's) or that is an Inkling 2 Mini, a DeepSeek-V4.1-Flash, a Mistral 5 Nano or a Muse Glimmer 1.5 pack (it names `./run-inkling2-mini`, `./run-deepseek-v4.1-flash`, `./run-mistral5-nano` or `./run-muse-glimmer1.5-30b`) or a Hy4-flash pack (no launcher serves it since Plan 38). Requests from the host arrive through the docker bridge, so Basalt treats them as
 remote for images: `data:` URLs work; image URLs and paths need `--image-url-host` /
 `--image-dir` in `EXTRA_ARGS`.
 
@@ -265,46 +254,21 @@ by the model card's numbers about as fast on structured output and faster on con
 measured here). The model cards give no coding-only settings; these are Qwen's for thinking mode.
 What a request sends wins over them.
 
-### Hy4-flash: `./run-hy4-flash`
+### Warm a pack's Engram table: `./preload`
 
 ```bash
-./run-hy4-flash                  # 1 slot, 362144 tokens
-DRY_RUN=1 ./run-hy4-flash        # every check, print the docker command, start nothing
-./run-hy4-flash --help           # the knob table
+./preload PACK.basalt             # read the pack's engram section from NFS so it is cached, then check
+./preload --check PACK.basalt     # only sample it: still cached? (exit 1 when cold)
+./preload --list PACK.basalt      # the pack's sections: name, offset, bytes
+DRY_RUN=1 ./preload PACK.basalt   # print the dd command, read nothing
 ```
 
-Same container, port, alias, cache directory and refusals as `./run-qwen3.8-flash-next`; the engine flags differ,
-because Hy4-flash takes none of Flash-Next's. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`, `NAME`,
-`CACHE_DIR`, `EXTRA_ARGS` and `IMAGE_OVERRIDE` work as above. The rest:
-
-| Knob (env) | Default | Basalt setting |
-|---|---|---|
-| `PACK` / first argument | `models.local/Hy4-flash-NVFP4.basalt` | `serve <pack>`; must be a Hy4-flash pack (`general.architecture` `hy4flash`) — a Flash-Next pack is refused with a pointer to `./run-qwen3.8-flash-next`, an Inkling 2 Mini one to `./run-inkling2-mini`, a DeepSeek-V4.1-Flash one to `./run-deepseek-v4.1-flash`, a Mistral 5 Nano one to `./run-mistral5-nano`, a Muse Glimmer 1.5 one to `./run-muse-glimmer1.5-30b` |
-| `MAX_CONTEXT` | `362144` | `--max-context`, 1024 to 1048576 (the model's maximum) |
-| `KV` | `fp16` | `--kv` (`fp16`, `fp8`); `int8` is refused by the model |
-| `PLE_IO` | `ram` | `--ple-io ram`: the 59 GiB Engram table is read once at start and locked in RAM, held while the server runs. `direct` passes no flag (the engine's default: a 4 KiB read from the pack per row). An image older than v0.6.0 takes only `direct` |
-| `PARALLEL` | `1` | as for `./run-qwen3.8-flash-next`. Above 1 is unproven here |
-| `VISION` | `dynamic` | `--vision` (`off`, `dynamic` — the only image mode; no video) |
-| `BUFFERED_IO` | `1` | as for `./run-qwen3.8-flash-next`; `./preload` takes the same knob and must be given the same value |
-| `LOAD_ORDER`, `LOAD_THREADS` | `file`, empty | as for `./run-qwen3.8-flash-next` |
-
-```bash
-./preload                  # read the pack's engram section (59 GiB) from NFS so the server caches it, then check
-./preload --check          # only sample it: still in the server's RAM? (exit 1 when cold)
-./preload --list           # the pack's sections: name, offset, bytes
-DRY_RUN=1 ./preload        # print the dd command, read nothing
-```
-
-`./preload` is for a pack served from NFS with `PLE_IO=direct` (or on an image before v0.6.0); with
-the default `PLE_IO=ram` the engine reads the table itself at start. It takes the section's offset and size from the pack's own
-table and reads it the way the engine will: through the page cache with `BUFFERED_IO=1` (the default;
-this machine and noir both keep it), with `O_DIRECT` under `BUFFERED_IO=0` (only noir keeps it). The
-effect lasts until the pages are evicted or noir reboots; `--check` times 200 random 4 KiB reads
-(about 0.5 ms each when cached, 14 ms when noir has to seek). A local pack needs none of this, and
-the default pack is local since 2026-12-07 (`./run-hy4-flash`'s, Plan 25 T1): name the NFS copy to preload it.
-
-`PLE_IO=ram` is the owner's choice (2026-11-28, Plan 17). The other defaults are starting values
-(`./run-qwen3.8-flash-next`'s context, upstream's KV default), not measured.
+`./preload` is for a pack served from NFS with `PLE_IO=direct` (`./run-deepseek-v4.1-flash`'s default); with `PLE_IO=ram` the
+engine reads the table itself at start. It has no default pack since Plan 38. It takes the section's offset and size from the
+pack's own table and reads it the way the engine will: through the page cache with `BUFFERED_IO=1` (the default; this machine
+and noir both keep it), with `O_DIRECT` under `BUFFERED_IO=0` (only noir keeps it); give it the launcher's value. The effect
+lasts until the pages are evicted or noir reboots; `--check` times 200 random 4 KiB reads (about 0.5 ms each when cached,
+14 ms when noir has to seek). A local pack needs none of this.
 
 ### Inkling 2 Mini: `./run-inkling2-mini`
 

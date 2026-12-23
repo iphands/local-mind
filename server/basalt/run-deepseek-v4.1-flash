@@ -10,7 +10,7 @@
 # 260 GB file: 123 GiB of experts, a 103 GiB Engram table, the DSpark drafter (7.4 GiB) and a vision
 # projector. On this host the experts fill the card and the rest stay in RAM; the table cannot fit in
 # RAM beside them, so it stays in the pack (see the note this prints when the pack is on NFS).
-# Upstream guide: vendor/basalt/docs/models/deepseek41.md. Other packs: ./run-qwen3.8-flash-next, ./run-hy4-flash, ./run-inkling2-mini, ./run-mistral5-nano,
+# Upstream guide: vendor/basalt/docs/models/deepseek41.md. Other packs: ./run-qwen3.8-flash-next, ./run-inkling2-mini, ./run-mistral5-nano,
 # ./run-muse-glimmer1.5-30b.
 #
 # Knobs (env)        default                                    Basalt setting
@@ -132,7 +132,7 @@ case $arch in
   qwen4exp) die "$PACK is a Flash-Next pack (architecture qwen4exp)." \
                 "  serve it with ./run-qwen3.8-flash-next instead." ;;
   hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack (architecture $arch)." \
-                            "  serve it with ./run-hy4-flash instead." ;;
+                            "  no launcher here serves it: ./run-hy4-flash was removed (Plan 38)." ;;
   inkling2) die "$PACK is an Inkling 2 Mini pack (architecture inkling2)." \
                 "  serve it with ./run-inkling2-mini instead." ;;
   mistral5) die "$PACK is a Mistral 5 Nano pack (architecture mistral5)." \

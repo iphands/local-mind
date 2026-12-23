@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Stand-in packs for the project gate: scripts/stand-in-packs DIR
+
+A launcher whose default pack is not on disk cannot be dry-run on it. For each launcher in KEPT (the owner removed
+its pack and kept the launcher, Plan 38), this asks the launcher for its default pack. If the answer is "pack not
+found", it writes a file of the same name to DIR/<launcher>/ and prints "<launcher><TAB><file>". When the real pack is
+there it prints nothing, and the gate uses that pack. Every other launcher must have its pack.
+
+A stand-in holds a header, a one-page "engram" section and a "meta" with the architecture and context length: what the
+launchers read, and enough for the engine to parse a model's flags (--gpu-plan). No engine can load one.
+"""
+import os
+import re
+import struct
+import subprocess
+import sys
+
+KEPT = {
+    "run-qwen3.8-flash-next": "qwen4exp",
+    "run-inkling2-mini": "inkling2",
+    "run-deepseek-v4.1-flash": "deepseek41",
+}
+ALIGN = 2 << 20  # kSectionAlign, include/basalt/core/model_format.hpp
+CONTEXT = 1048576
+
+
+def write_pack(path, arch):
+    meta = ('{"gguf_kv": {"general.architecture": "%s", "%s.context_length": %d}}' % (arch, arch, CONTEXT)).encode()
+    sections = [(b"engram", ALIGN, b"\0" * 4096), (b"meta", 2 * ALIGN, meta)]
+    with open(path, "wb") as f:
+        f.write(struct.pack("<8sIIQ40s", b"BASALTMF", 2, len(sections), 2 * ALIGN + len(meta), b""))
+        for name, offset, data in sections:
+            f.write(struct.pack("<64sQQ32s16s", name, offset, len(data), b"", b""))
+        for _, offset, data in sections:
+            f.seek(offset)
+            f.write(data)
+
+
+def main():
+    if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]):
+        sys.exit("usage: scripts/stand-in-packs DIR (an existing directory)")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = {k: v for k, v in os.environ.items() if k != "PACK"}
+    env.update(DRY_RUN="1", EXTRA_ARGS="")
+    for launcher, arch in KEPT.items():
+        run = subprocess.run([os.path.join(root, launcher)], env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True)
+        missing = re.search(r"pack not found: (\S+\.basalt)$", run.stdout, re.M)
+        if not missing:
+            continue
+        os.makedirs(os.path.join(sys.argv[1], launcher))
+        pack = os.path.join(sys.argv[1], launcher, os.path.basename(missing[1]))
+        write_pack(pack, arch)
+        print(launcher, pack, sep="\t")
+
+
+main()

@@ -134,8 +134,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   owner's image `cu1343-sm120-14a54d7` built 2026-12-22; gate 4 and 5b fail because the default packs of four launchers are not on disk
   (the same on the old pin). **Next: the owner's call on those packs**, then T3.
   T2: the owner's `./run-two` served 734 requests on it, 733 `end=stop`.
-- **Plan 38** — Remove `./run-hy4-flash`; stand-in packs in the gate for launchers whose pack is not on disk: in progress, 0/2 tasks
-  done; next **T1**.
+- **Plan 38** — Remove `./run-hy4-flash`; stand-in packs in the gate for launchers whose pack is not on disk: in progress, 1/2 tasks
+  done (T1: launcher gone, gate 1–6 pass with three launchers on stand-ins); next **T2**, harvest and close.
 
 ## Plans <!-- hp:plans -->
 

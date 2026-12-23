@@ -8,7 +8,7 @@
 # Flash-Next nor Hy4-flash: it has no n-gram table and no --ple-io, its KV formats are fp16 and fp8,
 # it runs on one card. From Basalt 0.6.0 its slots share one KV pool and decode together, up to 8 rows a
 # pass (upstream: 64 requests at once on an RTX 5090). Its pack is one 19.6 GB file.
-# Flash-Next packs: ./run-qwen3.8-flash-next. Hy4-flash packs: ./run-hy4-flash.
+# Flash-Next packs: ./run-qwen3.8-flash-next.
 #
 # Knobs (env)        default                                    Basalt setting
 #   PACK / $1        /mnt/noir/…/vllm/jesdga/Inkling-2-Mini-NVFP4-MX8.basalt  serve <pack> (its dir mounted :ro at /models)
@@ -43,7 +43,7 @@
 # Defaults are starting values (Plan 14, 2026-11-21): ./run-qwen3.8-flash-next's context and port, upstream's KV default.
 # Not measured, and not yet the owner's choices.
 #
-# The docker half of this file repeats ./run-qwen3.8-flash-next's and ./run-hy4-flash's on purpose (Plan 11 § Why a second
+# The docker half of this file repeats ./run-qwen3.8-flash-next's on purpose (Plan 11 § Why a second
 # launcher): change the container shape in one and change it in the others.
 set -euo pipefail
 
@@ -128,7 +128,7 @@ case $arch in
   qwen4exp) die "$PACK is a Flash-Next pack (architecture qwen4exp)." \
                 "  serve it with ./run-qwen3.8-flash-next instead." ;;
   hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack (architecture $arch)." \
-                            "  serve it with ./run-hy4-flash instead." ;;
+                            "  no launcher here serves it: ./run-hy4-flash was removed (Plan 38)." ;;
   deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
                   "  serve it with ./run-deepseek-v4.1-flash instead." ;;
   mistral5) die "$PACK is a Mistral 5 Nano pack (architecture mistral5)." \

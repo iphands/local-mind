@@ -11,7 +11,7 @@
 # experts and no Engram table (no --ple-io), and its reasoning effort is low, medium, high or xhigh. The NVFP4
 # pack is one 19.3 GB file: weights 14.6 GiB on the card, the drafter 1.74 GiB, the vision tower in page-locked
 # RAM (it streams to the card two layers at a time while pictures are read, and holds no VRAM between requests).
-# Upstream guide: vendor/basalt/docs/models/museglimmer.md. Other packs: ./run-qwen3.8-flash-next, ./run-hy4-flash, ./run-inkling2-mini,
+# Upstream guide: vendor/basalt/docs/models/museglimmer.md. Other packs: ./run-qwen3.8-flash-next, ./run-inkling2-mini,
 # ./run-deepseek-v4.1-flash, ./run-mistral5-nano. Needs an image of Basalt v0.10.0 or later (the first with the model).
 #
 # Knobs (env)        default                                    Basalt setting
@@ -143,7 +143,7 @@ case $arch in
   qwen4exp) die "$PACK is a Flash-Next pack (architecture qwen4exp)." \
                 "  serve it with ./run-qwen3.8-flash-next instead." ;;
   hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack (architecture $arch)." \
-                            "  serve it with ./run-hy4-flash instead." ;;
+                            "  no launcher here serves it: ./run-hy4-flash was removed (Plan 38)." ;;
   inkling2) die "$PACK is an Inkling 2 Mini pack (architecture inkling2)." \
                 "  serve it with ./run-inkling2-mini instead." ;;
   deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
