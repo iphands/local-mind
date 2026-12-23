@@ -124,11 +124,13 @@ impl AugmentBackend {
         }
 
         let mut new_text = None;
+        let mut asked = false;
         if is_waiting_for_an_answer(request, newest.index) {
             let block = self.memory().get_or_create(newest_key);
             // Identical concurrent requests wait here for the one call.
             block
                 .get_or_init(|| async {
+                    asked = true;
                     let user_content = turns.iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join("\n");
                     let block = self.ask(&user_content).await?;
                     new_text = Some(format!("{user_content}{block}"));
@@ -145,7 +147,7 @@ impl AugmentBackend {
                 append_block(augmented.get_or_insert_with(|| request.clone()), turn.index, text);
             }
         }
-        if augmented.is_some() && new_text.is_none() {
+        if augmented.is_some() && !asked {
             self.counters.reused.fetch_add(1, Ordering::Relaxed);
         }
         augmented.map(|request| Augmented { request, new_text })

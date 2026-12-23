@@ -2425,6 +2425,22 @@ mod tests {
         for sent in bodies.lock().unwrap().iter() {
             assert_eq!(sent["messages"], body["messages"]);
         }
+
+        // An earlier block goes out with a request whose own side call fails: not "reused".
+        let augment = handler.state.augment_backend.as_ref().unwrap();
+        let earlier = augment.counters.reused.load(Ordering::Relaxed);
+        let (working, _) = numbered_augment_backend().await;
+        let first = serde_json::json!({"messages": [{"role": "user", "content": "a"}]});
+        working.augment(&first).await.expect("a block for the first turn");
+        let failing = AugmentBackend {
+            url: augment.url.clone(),
+            ..working
+        };
+        let second = serde_json::json!({"messages": [{"role": "user", "content": "a"}, {"role": "user", "content": "b"}]});
+        let sent = failing.augment(&second).await.expect("the first turn keeps its block");
+        assert_eq!(sent.request["messages"][1]["content"], "b");
+        assert_eq!(failing.counters.reused.load(Ordering::Relaxed), 0);
+        assert_eq!(earlier, 0);
     }
 
     #[tokio::test]
