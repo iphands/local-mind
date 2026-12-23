@@ -13,8 +13,7 @@
 1. Read `server/basalt/CLAUDE.md`, `context/plans/RULES.md` (in full), then `37_basalt_repin_v0110.md`.
 2. Environment: docker as yourself (the agent's session is in the `docker` group); `shellcheck`; `python3` with `jinja2`;
    the gate's `/tmp/opencode` scratch path pointed at a directory that exists.
-3. Ordering: T1 → T2 → T3. **T1's edits (`versions.env`, `README.md`) stay uncommitted until the owner's `./build` has made the
-   image.** First thing on resume: `git status --short .`, `docker images iphands/basalt-blackwell | grep 14a54d7`,
+3. Ordering: T1 → T2 → T3. T1's edits are committed and its image is built; gate 4 and 5b wait on the four absent packs (Follow-ups). First thing on resume: `git status --short .`, `docker images iphands/basalt-blackwell | grep 14a54d7`,
    `ls captures/ | grep 14a54d7`, `docker ps`, `pgrep -af 'docker build'` — the owner builds and boots without saying so.
 4. **The owner's commands** (from the project root):
    ```bash
@@ -34,7 +33,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: repin to v0.11.0, owner build, gate on the new image | `versions.env`, `README.md` | in-progress | Agent half done and uncommitted (Evidence); waits on the owner's `./build` for gate 5, 5b and 6 |
+| 1 | T1: repin to v0.11.0, owner build, gate on the new image | `versions.env`, `README.md` | in-progress | Pin and README committed at the owner's request; image `f43627149d53` built. Gate 1, 2, 2b, 2c, 3, 5, 6 pass; **4 and 5b fail** because the default packs of four launchers are not on disk, the same on the old pin (Evidence). Open until 4 and 5b pass |
 | 2 | T2: owner boot on the new image | tracker Evidence | pending | |
 | 3 | T3: harvest and close | `context/`, `SERIES.md` | pending | |
 
@@ -48,13 +47,18 @@ the last three always carry a reason in the row's Notes cell.
 | 2026-12-22 | Both patches on a `git archive` export of `14a54d7`: `patch -p1 --fuzz=0 --dry-run`, then applied; `git diff` of the build inputs, flag table, `serve/config.py` and `loader.cpp` from `313e289`; `docs/changelog/0.11.0.md` read | both apply; `0001` clean, `0003` with offsets only (37–62 lines), no fuzz. The rest is the plan's Key Facts | 1 | patch hashes unchanged: `c5b322e36862`, `52c59f2526ea` |
 | 2026-12-22 | With the pin in the tree: `PREFLIGHT_ONLY=1 ./build`; `GPU=none scripts/loader-test` | `Check complete, no warnings found.`, `preflight ok`; `0 warning lines`, `loader_test: no CUDA device, the device cases are not run`, `loader_test: ok`, `== exit:   0` | 1 | host cases only |
 | 2026-12-22 | Gate 0–6 with 2c and 5b on the tree with T1's edits (bash blocks of RULES.md § *Project gate* extracted, `/tmp/opencode` pointed at the session scratch; the preflight first, the other blocks side by side) | `INTERPRETER bash=5.3.20(1)-release python=3.14.10 at=/usr/bin/python3`; `PRODUCT_B=13 AUDIT_B=5 TOTAL_B=18`; `env ok`; `shellcheck ok (product)`, `shellcheck ok (audit)`; `parser ok (HEAD, 2 patches: pinned call, patched call, fence tests OK)`; `preflight ok`; `dry-run ok (image: stub:none)`; 5, 5b, 6: `FAIL(…) no image for BASALT_SHA — run ./build` | 1 | 5/5b/6 fail for want of the owner's image, as expected |
+| 2026-12-23 | T1 after the owner's `./build` (log `captures/build_2026-12-22_14a54d7.log`, image created 22:38:52 -08:00): `docker image inspect` labels; the log's patch and venv lines; `--version`; the full gate (output: `captures/gate_2026-12-23_p37-t1.txt`); step 5 with `EXTRA_ARGS=--no-such-flag`, 5b with `EXTRA_ARGS='--ple-io disk'` | image `f43627149d53`, `ai.basalt.ref` `14a54d72362ff3c92d15acc19fd3054cf20bc3b6`, `ai.basalt.patches` `0001-buffered-io-switch.patch:c5b322e36862 0003-load-in-file-order.patch:52c59f2526ea`; `0003` with offsets only (37–62 lines); `== .venv holds what uv.lock pins`; `v0.11.0`. `env ok`, `shellcheck ok` ×2, `parser ok (HEAD, 2 patches: …)`, `preflight ok`, `flags ok (4 engine, 16 server: 156 engine flags known)`, `imports ok (95 serve modules)`, `server env ok (the versions uv.lock pins)`. **5b: `pack flags ok` for 5 of 10 modes** (Qwen4, Mistral 5 Nano, Muse, both halves of `./run-two`), `FAIL(pack-flags) … no pack or serve line in its dry run` for the other 5. **4: `FAIL(dry:…)` lines** (its closing `dry-run ok` line prints regardless). Controls: `FAIL(flags) --no-such-flag`; `FAIL(pack-flags) ./run-muse-glimmer1.5-30b: unknown argument: --ple-io` | 1 | `pack not found` from `./run-qwen3.8-flash-next`, `./run-hy4-flash`, `./run-inkling2-mini`, `./run-deepseek-v4.1-flash` |
+| 2026-12-23 | Control for the 4 and 5b failures: both steps on a `git archive` export of `60646c9` (pin `313e289`), beside the same steps on this tree; `ls` of the pack directories | step 4: 101 `FAIL` lines on each pin, 5b: 5 on each, `diff` of the `FAIL` lines empty for both | 1 | not the pin. The NFS pack directory (changed 2026-12-22 22:53 -08:00) holds only Mistral 5 Nano, Muse and Qwen4; `models.local/` is empty (changed 2026-12-23 10:56 -08:00) |
 
 ## Notes / Deviations
 
+- T1 was committed with gate 4 and 5b red, at the owner's request (2026-12-23); Rule B item 5 asks for a full pass. The new image's
+  flags are unproven against the Flash-Next, Hy4-flash, Inkling 2 Mini and DeepSeek-V4.1-Flash packs.
 - Plan 36 T3 (harvest and close) is still open; its boot evidence was recorded before this pin moved.
 
 ## Follow-ups
 
 | Follow-up | Why | Lands in |
 |-----------|-----|----------|
+| Gate 4 and 5b fail while the default packs of four launchers are absent | the owner decides: bring the packs back, or retire those launchers and their gate checks | T1, before it is `done`; retiring is its own plan |
 | `scripts/loader-test`'s card cases | not run on the card since Plan 29's image | the owner's run with the GPU free |

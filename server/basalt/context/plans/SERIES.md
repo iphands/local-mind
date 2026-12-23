@@ -130,8 +130,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 36** — Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits): in progress, 2/3 tasks done (T1: pin `313e289`, both
   patches re-fitted for context (`c5b322e36862`, `52c59f2526ea`), the owner's image `cu1343-sm120-313e289` built 2026-12-20, gate 1–6
   with 2c and 5b pass on it). T2: the owner's `./run-two` served 160 requests on each server, 319 of 320 `end=stop`. Next **T3**, harvest and close.
-- **Plan 37** — Repin Basalt to v0.11.0 (`14a54d7`): in progress, 0/3 tasks done. T1's agent half is done and uncommitted (the pin,
-  README; both patches apply unchanged; gate 0–4 with 2c pass); **blocked on the owner's `./build`**. Then T2, a boot, and T3.
+- **Plan 37** — Repin Basalt to v0.11.0 (`14a54d7`): in progress, 0/3 tasks done. T1: pin and README committed, the
+  owner's image `cu1343-sm120-14a54d7` built 2026-12-22; gate 4 and 5b fail because the default packs of four launchers are not on disk
+  (the same on the old pin). **Next: the owner's call on those packs**, then T2's record and T3.
 
 ## Plans <!-- hp:plans -->
 
