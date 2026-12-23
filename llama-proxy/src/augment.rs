@@ -152,265 +152,85 @@ fn extract_response_text(body: &serde_json::Value) -> Result<String, Box<dyn std
     .into())
 }
 
-/// Extract user content text directly from a raw JSON request body.
-///
-/// Works for both OpenAI (`messages[].content`) and Anthropic (`messages[].content[].text`)
-/// formats without requiring full struct deserialization — avoids silent failures when
-/// the request has fields that don't match the strict struct types.
-pub fn extract_user_content_from_json(req_json: &serde_json::Value) -> String {
-    let messages = match req_json.get("messages").and_then(|m| m.as_array()) {
-        Some(m) => m,
-        None => return String::new(),
-    };
-
-    let mut parts: Vec<String> = Vec::new();
-
-    for msg in messages {
-        if msg.get("role").and_then(|r| r.as_str()) != Some("user") {
-            continue;
-        }
-
-        match msg.get("content") {
-            // OpenAI string content: {"role":"user","content":"hello"}
-            Some(serde_json::Value::String(s)) => {
-                parts.push(s.clone());
-            }
-            // Array content (both OpenAI parts and Anthropic blocks)
-            Some(serde_json::Value::Array(blocks)) => {
-                for block in blocks {
-                    // OpenAI content part: {"type":"text","text":"..."}
-                    // Anthropic text block: {"type":"text","text":"..."}
-                    if block.get("type").and_then(|t| t.as_str()) == Some("text") {
-                        if let Some(t) = block.get("text").and_then(|t| t.as_str()) {
-                            parts.push(t.to_string());
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    parts.join("\n")
+/// One message a user wrote.
+#[derive(Debug, PartialEq)]
+pub struct UserTurn {
+    /// Position in `messages`.
+    pub index: usize,
+    /// Its text parts, joined by newlines.
+    pub text: String,
 }
 
-/// Inject an augmentation block into a raw JSON chat-completion request with
-/// `serde_json::Value` surgery - no typed `ChatCompletionRequest` round-trip.
+/// Every message a user wrote, oldest first, read from the raw JSON of either API.
 ///
-/// Unknown fields at every level (top-level, message-level, content-part-level)
-/// survive BY CONSTRUCTION: the request stays a `Value` throughout and only the
-/// keys the injection needs are touched, so byte-passthrough of everything else
-/// is not a feature to implement but the shape of the operation.
-///
-/// Semantics (mapped from the typed implementation this replaces, observable
-/// behavior preserved):
-/// - The block is `"\n\n{request_prompt}\n\n{augmentation}"`, appended to the
-///   LAST `role == "user"` message. That target is the shipped contract (this
-///   function's doc, the README, and the handler's augmented-request log all
-///   describe enriching the user message), so it is kept.
-///   - string `content`: block concatenated onto the end.
-///   - array `content`: block appended to the last `{"type":"text"}` part's
-///     `text`; a new `{"type":"text","text":<block>}` part is pushed at the
-///     end when no part has `type: "text"` OR when the last text part's
-///     `text` is absent, `null`, or not a string (F-M12, task 45: the block
-///     is never dropped and such a part is never mutated).
-///   - absent or `null` `content`: becomes the block string.
-///   - any other `content` type: `Err`. The typed deserializer gate rejected
-///     such requests wholesale (handler forwarded the original bytes, no
-///     injection), so an error keeps that net effect for callers.
-/// - `"stop": "<string>"` is normalized to `["<string>"]` BEFORE injection, on
-///   every success path regardless of which injection path runs. The typed
-///   model is `Option<Vec<String>>`, so a string `stop` previously failed the
-///   whole typed gate and augmentation was silently skipped for the entire
-///   request. Non-string `stop` values (array, number, absent) are untouched.
-/// - Repeat injection is NOT idempotent: each call appends another block.
-///   There is no begin/end marker and no replace semantics today; pinned as-is.
-/// - No user message and non-empty `messages`: a NEW
-///   `{"role":"system","content":<block>}` message is pushed at the tail;
-///   `messages[0]` is never written to (the typed implementation appended the
-///   block onto `messages[0]` instead, destroying the user's own system prompt
-///   when it sat there). An empty `messages: []` stays a no-op - no system
-///   message is invented for a conversation with no turns.
-/// - `messages` missing, non-array, or a non-object body: `Err` - the typed
-///   gate rejected those too, and callers treat `Err` as "forward the
-///   original bytes unchanged".
-pub fn inject_augmentation_value(
-    mut request: serde_json::Value,
-    request_prompt: &str,
-    augmentation: &str,
-) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
-    if !request.is_object() {
-        return Err("augment injection: request body is not a JSON object".into());
-    }
-
-    // `"stop": "<string>"` -> `["<string>"]`, BEFORE any injection.
-    let normalized_stop = match request.get("stop") {
-        Some(serde_json::Value::String(s)) => Some(serde_json::json!([s.clone()])),
-        _ => None,
+/// The Anthropic API sends tool results as `role: "user"` messages, often with a client
+/// reminder as extra text. Those are steps of the agent, not user turns, so any message
+/// holding a `tool_result` block is left out. So is a message without text.
+pub fn user_turns(request: &serde_json::Value) -> Vec<UserTurn> {
+    let Some(messages) = request.get("messages").and_then(|m| m.as_array()) else {
+        return Vec::new();
     };
-    if let (Some(body), Some(stop)) = (request.as_object_mut(), normalized_stop) {
-        body.insert("stop".to_string(), stop);
-    }
-
-    let block = format!("\n\n{}\n\n{}", request_prompt, augmentation);
-
-    let messages = request
-        .get_mut("messages")
-        .and_then(serde_json::Value::as_array_mut)
-        .ok_or("augment injection: request has no \"messages\" array")?;
-
-    if let Some(idx) = messages
+    messages
         .iter()
-        .rposition(|m| m.get("role").and_then(serde_json::Value::as_str) == Some("user"))
-    {
-        append_block_to_message(&mut messages[idx], &block)?;
-    } else if !messages.is_empty() {
-        // No user message: the typed implementation appended the block onto
-        // messages[0], destroying the user's own system prompt when that first
-        // message held it. The block now always lands in a NEW system message
-        // pushed at the tail; messages[0] is never written to here and the
-        // block is never dropped, whatever messages[0] holds.
-        tracing::warn!("No user message to inject augmentation into; augmentation pushed as a new system message");
-        messages.push(serde_json::json!({ "role": "system", "content": block }));
-    }
-
-    Ok(request)
+        .enumerate()
+        .filter(|(_, m)| m.get("role").and_then(|r| r.as_str()) == Some("user"))
+        .filter_map(|(index, m)| {
+            let text = match m.get("content")? {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Array(parts) => {
+                    if parts.iter().any(|p| has_type(p, "tool_result")) {
+                        return None;
+                    }
+                    parts
+                        .iter()
+                        .filter(|p| has_type(p, "text"))
+                        .filter_map(|p| p.get("text")?.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                }
+                _ => return None,
+            };
+            (!text.is_empty()).then_some(UserTurn { index, text })
+        })
+        .collect()
 }
 
-/// Append the augmentation block to one message's `content`, following the
-/// string/array/absent rules documented on [`inject_augmentation_value`].
-fn append_block_to_message(msg: &mut serde_json::Value, block: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    if matches!(msg.get("content"), None | Some(serde_json::Value::Null)) {
-        // Absent or null content becomes the block itself (typed `None` arm).
-        // A `role` match above already proves `msg` is an object, so the
-        // object-index assignment below cannot panic.
-        msg["content"] = serde_json::Value::String(block.to_string());
-        return Ok(());
-    }
-    match msg.get_mut("content").ok_or("augment injection: message has no content")? {
-        serde_json::Value::String(existing) => existing.push_str(block),
-        serde_json::Value::Array(parts) => {
-            let appended = if let Some(part) = parts
-                .iter_mut()
-                .rev()
-                .find(|p| p.get("type").and_then(serde_json::Value::as_str) == Some("text"))
-            {
-                match part.get_mut("text") {
-                    Some(serde_json::Value::String(text)) => {
-                        text.push_str(block);
-                        true
-                    }
-                    // F-M12: a text-typed part whose `text` is absent, null,
-                    // or a non-string is never mutated here; the block rides
-                    // in the fresh part appended below instead.
-                    _ => false,
-                }
+fn has_type(part: &serde_json::Value, wanted: &str) -> bool {
+    part.get("type").and_then(|t| t.as_str()) == Some(wanted)
+}
+
+/// The text added to a user message.
+pub fn format_block(request_prompt: &str, augmentation: &str) -> String {
+    format!("\n\n{request_prompt}\n\n{augmentation}")
+}
+
+/// Append `block` to the message at `index`, editing the raw JSON in place.
+///
+/// The request is never converted to a typed struct and back: that drops every field the
+/// struct does not know, `reasoning_content` on earlier assistant messages included.
+/// - string `content`: the block goes onto the end.
+/// - array `content`: onto the end of the last text part. If that part's `text` is not a
+///   string, or there is no text part, the block becomes a new text part at the end (F-M12:
+///   it is never dropped, and an odd part is never changed).
+/// - anything else is left alone; [`user_turns`] never points at such a message.
+pub fn append_block(request: &mut serde_json::Value, index: usize, block: &str) {
+    match request.pointer_mut(&format!("/messages/{index}/content")) {
+        Some(serde_json::Value::String(text)) => text.push_str(block),
+        Some(serde_json::Value::Array(parts)) => {
+            let last_text = parts.iter_mut().rev().find(|p| has_type(p, "text"));
+            if let Some(serde_json::Value::String(text)) = last_text.and_then(|p| p.get_mut("text")) {
+                text.push_str(block);
             } else {
-                false
-            };
-            if !appended {
                 parts.push(serde_json::json!({ "type": "text", "text": block }));
             }
         }
-        other => return Err(format!("augment injection: unsupported message content type: {other}").into()),
+        _ => {}
     }
-    Ok(())
-}
-
-/// Inject augmentation text into the last user message of an OpenAI ChatCompletionRequest.
-///
-/// The injected suffix is: "\n\n{request_prompt}\n\n{augmentation}"
-///
-/// Compatibility shim: serializes the typed request, runs
-/// [`inject_augmentation_value`] on the `serde_json::Value`, and deserializes
-/// the result. The typed round-trip through this shim still erases message- and
-/// content-part-level unknown fields (`Message` has no flatten catcher);
-/// callers holding raw request JSON should call [`inject_augmentation_value`]
-/// directly to keep them.
-pub fn inject_augmentation(
-    request: crate::api::ChatCompletionRequest,
-    request_prompt: &str,
-    augmentation: &str,
-) -> Result<crate::api::ChatCompletionRequest, Box<dyn std::error::Error + Send + Sync>> {
-    let value = serde_json::to_value(&request)?;
-    let value = inject_augmentation_value(value, request_prompt, augmentation)?;
-    Ok(serde_json::from_value(value)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::{ChatCompletionRequest, Message, MessageContent};
-
-    fn make_request(messages: Vec<Message>) -> ChatCompletionRequest {
-        ChatCompletionRequest {
-            model: "test".to_string(),
-            messages,
-            temperature: None,
-            top_p: None,
-            max_tokens: None,
-            stream: None,
-            tools: None,
-            tool_choice: None,
-            stop: None,
-            frequency_penalty: None,
-            presence_penalty: None,
-            user: None,
-            reasoning_effort: None,
-            verbosity: None,
-            thinking_budget: None,
-            extra: Default::default(),
-        }
-    }
-
-    fn user_msg(content: &str) -> Message {
-        Message {
-            role: "user".to_string(),
-            content: Some(MessageContent::Text(content.to_string())),
-            name: None,
-            tool_calls: None,
-            tool_call_id: None,
-        }
-    }
-
-    fn assistant_msg(content: &str) -> Message {
-        Message {
-            role: "assistant".to_string(),
-            content: Some(MessageContent::Text(content.to_string())),
-            name: None,
-            tool_calls: None,
-            tool_call_id: None,
-        }
-    }
-
-    #[test]
-    fn test_inject_augmentation_last_user() {
-        let req = make_request(vec![user_msg("Hello"), assistant_msg("Hi"), user_msg("World")]);
-        let result = inject_augmentation(req, "req_prompt", "aug_text").unwrap();
-
-        let last = result.messages.last().unwrap();
-        if let Some(MessageContent::Text(t)) = &last.content {
-            assert!(t.contains("World"));
-            assert!(t.contains("req_prompt"));
-            assert!(t.contains("aug_text"));
-        } else {
-            panic!("Expected text content");
-        }
-    }
-
-    #[test]
-    fn test_inject_augmentation_only_user() {
-        let req = make_request(vec![user_msg("Hello, Claude")]);
-        let result = inject_augmentation(req, "my_prompt", "extra_info").unwrap();
-
-        if let Some(MessageContent::Text(t)) = &result.messages[0].content {
-            assert!(t.starts_with("Hello, Claude"));
-            assert!(t.contains("my_prompt"));
-            assert!(t.contains("extra_info"));
-        } else {
-            panic!("Expected text content");
-        }
-    }
 
     #[test]
     fn test_extract_response_text_openai() {
@@ -446,486 +266,113 @@ mod tests {
         assert!(extract_response_text(&body).is_err());
     }
 
-    fn inject(json: serde_json::Value) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
-        inject_augmentation_value(json, "REQ_PROMPT", "AUG_TEXT")
+    const BLOCK: &str = "\n\nREQ_PROMPT\n\nAUG_TEXT";
+
+    /// What the handler does with one block: append it to the newest user turn.
+    fn inject(mut request: serde_json::Value) -> serde_json::Value {
+        if let Some(turn) = user_turns(&request).last() {
+            append_block(&mut request, turn.index, &format_block("REQ_PROMPT", "AUG_TEXT"));
+        }
+        request
     }
 
-    fn fixture_unknown_fields() -> serde_json::Value {
-        serde_json::json!({
-            "model": "test-model",
+    #[test]
+    fn injection_changes_nothing_but_the_newest_user_message() {
+        let input = serde_json::json!({
+            "model": "m",
             "x_custom": {"deep": {"nested": [1, 2, 3], "uni": "日本語"}},
             "messages": [
-                {"role": "system", "content": "SYS PROMPT", "x_sys_meta": {"k": [1, 2]}},
-                {
-                    "role": "user",
-                    "content": [{"type": "text", "text": "hello", "x_part_meta": {"p": true}}],
-                    "x_msg_level": "keep-me"
-                }
+                {"role": "system", "content": "SYS", "x_sys_meta": {"k": [1, 2]}},
+                {"role": "user", "content": "first"},
+                {"role": "assistant", "content": "", "reasoning_content": "because", "tool_calls": []},
+                {"role": "tool", "tool_call_id": "t", "content": "out"},
+                {"role": "user", "x_msg": "keep", "content": [
+                    {"type": "text", "text": "A"},
+                    {"type": "image_url", "image_url": {"url": "u"}, "x_meta": 1},
+                    {"type": "text", "text": "こんにちは", "x_part": {"p": true}}
+                ]}
             ],
-            "stop": ["END"],
+            "stop": "END",
             "top_k": 40
-        })
-    }
+        });
 
-    #[test]
-    fn value_injection_keeps_unknown_fields_when_typed_roundtrip_loses_them() {
-        let input = fixture_unknown_fields();
-
-        let baseline_loss = serde_json::to_value(
-            inject_augmentation(
-                serde_json::from_value::<ChatCompletionRequest>(input.clone()).unwrap(),
-                "REQ_PROMPT",
-                "AUG_TEXT",
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        assert!(
-            baseline_loss["messages"][1].get("x_msg_level").is_none()
-                && baseline_loss["messages"][0].get("x_sys_meta").is_none()
-                && baseline_loss["messages"][1]["content"][0].get("x_part_meta").is_none(),
-            "the typed round-trip must be shown to erase message/part-level unknowns"
-        );
-
-        let output = inject(input.clone()).unwrap();
-
-        let bytes = |v: &serde_json::Value| serde_json::to_vec(v).expect("serialize");
-        assert_eq!(bytes(&input["x_custom"]), bytes(&output["x_custom"]), "unknown top-level key");
-        assert_eq!(
-            bytes(&input["messages"][0]["x_sys_meta"]),
-            bytes(&output["messages"][0]["x_sys_meta"]),
-            "unknown system-message key"
-        );
-        assert_eq!(
-            bytes(&input["messages"][1]["x_msg_level"]),
-            bytes(&output["messages"][1]["x_msg_level"]),
-            "unknown user-message key"
-        );
-        assert_eq!(
-            bytes(&input["messages"][1]["content"][0]["x_part_meta"]),
-            bytes(&output["messages"][1]["content"][0]["x_part_meta"]),
-            "unknown content-part key"
-        );
+        let output = inject(input.clone());
 
         let mut expected = input;
-        expected["messages"][1]["content"][0]["text"] = serde_json::json!("hello\n\nREQ_PROMPT\n\nAUG_TEXT");
-        assert_eq!(output, expected, "output must equal the input plus ONLY the injected block");
-    }
-
-    #[test]
-    fn value_injection_normalizes_string_stop_to_array_before_injection() {
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stop": "END"
-        }))
-        .unwrap();
-
-        assert_eq!(output["stop"], serde_json::json!(["END"]));
-        assert_eq!(output["messages"][0]["content"], "hi\n\nREQ_PROMPT\n\nAUG_TEXT");
-    }
-
-    #[test]
-    fn value_injection_normalizes_stop_even_without_user_message_and_cjk_stays_byte_safe() {
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "assistant", "content": "prior"}],
-            "stop": "終り"
-        }))
-        .unwrap();
-
+        expected["messages"][4]["content"][2]["text"] = serde_json::json!(format!("こんにちは{BLOCK}"));
         assert_eq!(
-            serde_json::to_vec(&output["stop"]).unwrap(),
-            serde_json::to_vec(&serde_json::json!(["終り"])).unwrap()
+            serde_json::to_string(&output).unwrap(),
+            serde_json::to_string(&expected).unwrap(),
+            "every other byte survives, key order included"
         );
     }
 
     #[test]
-    fn value_injection_leaves_non_string_stop_untouched() {
-        let array = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stop": ["a", "b"]
-        }))
-        .unwrap();
-        assert_eq!(array["stop"], serde_json::json!(["a", "b"]));
-
-        let absent = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": "hi"}]
-        }))
-        .unwrap();
-        assert!(absent.get("stop").is_none(), "no stop key must be invented");
-
-        let scalar = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": "hi"}],
-            "stop": 5
-        }))
-        .unwrap();
-        assert_eq!(scalar["stop"], serde_json::json!(5));
+    fn string_content_gets_the_block_on_its_end() {
+        let output = inject(serde_json::json!({"messages": [{"role": "user", "content": "World"}]}));
+        assert_eq!(output["messages"][0]["content"], format!("World{BLOCK}"));
     }
 
     #[test]
-    fn value_injection_string_content_concat_is_exact() {
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [
-                {"role": "user", "content": "first"},
-                {"role": "assistant", "content": "reply"},
-                {"role": "user", "content": "World"}
-            ]
-        }))
-        .unwrap();
-
-        assert_eq!(output["messages"][2]["content"], "World\n\nREQ_PROMPT\n\nAUG_TEXT");
-        assert_eq!(
-            output["messages"][0]["content"], "first",
-            "only the LAST user message is touched"
-        );
-        assert_eq!(output["messages"][1]["content"], "reply");
-    }
-
-    #[test]
-    fn value_injection_array_content_appends_to_last_text_part_and_keeps_part_unknowns() {
-        let input = serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": [
-                {"type": "text", "text": "A"},
-                {"type": "image_url", "image_url": {"url": "u"}, "x_meta": 1},
-                {"type": "text", "text": "B"}
-            ]}]
-        });
-
-        let output = inject(input.clone()).unwrap();
-
-        let parts = output["messages"][0]["content"].as_array().unwrap();
-        assert_eq!(parts[0]["text"], "A");
-        assert_eq!(
-            serde_json::to_vec(&parts[1]).unwrap(),
-            serde_json::to_vec(&input["messages"][0]["content"][1]).unwrap(),
-            "untouched parts stay byte-identical including unknown keys"
-        );
-        assert_eq!(parts[2]["text"], "B\n\nREQ_PROMPT\n\nAUG_TEXT");
-    }
-
-    #[test]
-    fn value_injection_array_without_text_parts_pushes_new_text_part() {
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "u"}}]}]
-        }))
-        .unwrap();
-        let parts = output["messages"][0]["content"].as_array().unwrap();
-        assert_eq!(parts.len(), 2);
-        assert_eq!(
-            parts[1],
-            serde_json::json!({"type": "text", "text": "\n\nREQ_PROMPT\n\nAUG_TEXT"})
-        );
-
-        let empty = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": []}]
-        }))
-        .unwrap();
-        assert_eq!(empty["messages"][0]["content"].as_array().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn value_injection_text_part_with_null_text_appends_new_part_since_task45() {
-        let input = serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": [{"type": "text", "text": null}]}]
-        });
-
-        let output = inject(input).unwrap();
-
-        let parts = output["messages"][0]["content"].as_array().unwrap();
-        assert_eq!(parts.len(), 2, "task 45 (F-M12): the block is appended, never dropped");
-        assert_eq!(parts[1]["text"], "\n\nREQ_PROMPT\n\nAUG_TEXT");
-    }
-
-    #[test]
-    fn value_injection_absent_or_null_content_becomes_block_string() {
-        let absent = inject(serde_json::json!({"model": "m", "messages": [{"role": "user"}]})).unwrap();
-        assert_eq!(absent["messages"][0]["content"], "\n\nREQ_PROMPT\n\nAUG_TEXT");
-
-        let null = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": null}]
-        }))
-        .unwrap();
-        assert_eq!(null["messages"][0]["content"], "\n\nREQ_PROMPT\n\nAUG_TEXT");
-    }
-
-    #[test]
-    fn repeat_value_injection_appends_second_block_no_replace_semantics_today() {
-        let once = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": "X"}]
-        }))
-        .unwrap();
-        let twice = inject(once).unwrap();
-
-        assert_eq!(
-            twice["messages"][0]["content"], "X\n\nREQ_PROMPT\n\nAUG_TEXT\n\nREQ_PROMPT\n\nAUG_TEXT",
-            "current semantics have no marker/replace: repeat injection duplicates the block"
-        );
-    }
-
-    #[test]
-    fn value_injection_json_braces_in_augment_text_do_not_corrupt_structure() {
-        let evil = "{\"evil\":\"}{\",\"nested\":{\"a\":[1,2]}}";
-        let output = inject_augmentation_value(
-            serde_json::json!({
-                "model": "m",
-                "x_custom": {"keep": [1, {"y": null}]},
-                "messages": [{"role": "user", "content": "base"}]
-            }),
-            "{{{{",
-            evil,
-        )
-        .unwrap();
-
-        assert_eq!(output["messages"][0]["content"], format!("base\n\n{}\n\n{}", "{{{{", evil));
-        assert_eq!(output["x_custom"], serde_json::json!({"keep": [1, {"y": null}]}));
-        let reparsed: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&output).unwrap()).unwrap();
-        assert_eq!(reparsed["messages"][0]["content"], output["messages"][0]["content"]);
-    }
-
-    #[test]
-    fn value_injection_cjk_prompt_augment_and_content_are_byte_safe() {
-        let output = inject_augmentation_value(
-            serde_json::json!({
-                "model": "m",
-                "messages": [{"role": "user", "content": "こんにちは"}]
-            }),
-            "日本語プロンプト",
-            "拡張コンテキスト🚀",
-        )
-        .unwrap();
-
-        assert_eq!(
-            serde_json::to_vec(&output["messages"][0]["content"]).unwrap(),
-            serde_json::to_vec(&serde_json::json!("こんにちは\n\n日本語プロンプト\n\n拡張コンテキスト🚀")).unwrap()
-        );
-    }
-
-    #[test]
-    fn value_injection_rejects_bodies_the_typed_gate_rejected() {
-        assert!(inject(serde_json::json!("not an object")).is_err());
-        assert!(inject(serde_json::json!([1, 2, 3])).is_err());
-        assert!(inject(serde_json::json!({"model": "m", "messages": "nope"})).is_err());
-        assert!(inject(serde_json::json!({"model": "m"})).is_err(), "missing messages key");
-        assert!(
-            inject(serde_json::json!({"model": "m", "messages": [{"role": "user", "content": 5}]})).is_err(),
-            "number content was rejected by the typed gate"
-        );
-        assert!(
-            inject(serde_json::json!({"model": "m", "messages": [{"role": "user", "content": {"k": 1}}]})).is_err(),
-            "object content was rejected by the typed gate"
-        );
-        assert!(
-            inject(serde_json::json!({"model": "m", "messages": ["str", {"role": "user", "content": {"n": 1}}]})).is_err(),
-            "last-user path still rejects object content the typed gate rejected"
-        );
-    }
-
-    #[test]
-    fn value_injection_empty_messages_stays_noop() {
-        let input = serde_json::json!({"model": "m", "messages": []});
-        let output = inject(input.clone()).unwrap();
-        assert_eq!(output, input);
-    }
-
-    #[test]
-    fn no_user_message_pushes_system_message_and_never_touches_messages_zero() {
-        let input = serde_json::json!({
-            "model": "m",
-            "messages": [
-                {"role": "system", "content": "IMPORTANT USER PROMPT"},
-                {"role": "assistant", "content": "prior turn"}
-            ]
-        });
-
-        let output = inject(input.clone()).unwrap();
-
-        assert_eq!(
-            serde_json::to_vec(&output["messages"][0]).unwrap(),
-            serde_json::to_vec(&input["messages"][0]).unwrap(),
-            "the user's system prompt at messages[0] must survive byte-identical"
-        );
-        let msgs = output["messages"].as_array().unwrap();
-        assert_eq!(msgs.len(), 3, "augmentation goes into a NEW pushed system message");
-        assert_eq!(
-            msgs[2],
-            serde_json::json!({"role": "system", "content": "\n\nREQ_PROMPT\n\nAUG_TEXT"}),
-            "pushed at the tail with the same block string the append paths use"
-        );
-    }
-
-    #[test]
-    fn no_user_with_non_string_first_content_pushes_system_instead_of_dropping_block() {
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "assistant", "content": [{"type": "text", "text": "fine"}]}]
-        }))
-        .unwrap();
-
-        assert_eq!(output["messages"][0]["content"][0]["text"], "fine", "first message untouched");
-        let msgs = output["messages"].as_array().unwrap();
-        assert_eq!(msgs.len(), 2);
-        assert_eq!(
-            msgs[1],
-            serde_json::json!({"role": "system", "content": "\n\nREQ_PROMPT\n\nAUG_TEXT"})
-        );
-    }
-
-    #[test]
-    fn user_message_at_index_zero_remains_the_injection_target_contract() {
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": "IMPORTANT USER PROMPT"}]
-        }))
-        .unwrap();
-
-        assert_eq!(
-            output["messages"][0]["content"], "IMPORTANT USER PROMPT\n\nREQ_PROMPT\n\nAUG_TEXT",
-            "last-user injection is the shipped contract (baseline-D parity): a user \
-             message at index 0 is the TARGET, not a clobber victim"
-        );
-        assert_eq!(output["messages"].as_array().unwrap().len(), 1, "no system message pushed");
-    }
-
-    #[test]
-    fn no_user_and_empty_messages_stays_noop_without_inventing_system_message() {
-        let input = serde_json::json!({"model": "m", "messages": []});
-        assert_eq!(inject(input.clone()).unwrap(), input);
-    }
-
-    #[test]
-    fn fallback_no_longer_rejects_non_object_first_message_it_pushes_instead() {
-        let output = inject(serde_json::json!({"model": "m", "messages": [[42]]})).unwrap();
-        let msgs = output["messages"].as_array().unwrap();
-        assert_eq!(msgs.len(), 2, "fallback never reads messages[0] any more");
-        assert_eq!(msgs[1]["role"], "system");
-    }
-
-    // --- task 45 / F-M12: Parts else-arm must APPEND, never drop or mutate ---
-
-    fn parts_of(output: &serde_json::Value) -> Vec<serde_json::Value> {
-        output["messages"][0]["content"].as_array().expect("array content").clone()
-    }
-
-    #[test]
-    fn task45_parts_arm_text_part_with_null_text_appends_new_part_instead_of_dropping() {
-        let input = serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": [{"type": "text", "text": null}]}]
-        });
-        let output = inject(input).unwrap();
-        let parts = parts_of(&output);
-
-        assert_eq!(
-            parts.len(),
-            2,
-            "F-M12: block must be APPENDED as a new text part, not dropped"
-        );
-        assert_eq!(
-            parts[0],
+    fn array_content_never_loses_the_block_or_changes_an_odd_part() {
+        for odd in [
             serde_json::json!({"type": "text", "text": null}),
-            "the existing part must NOT be mutated (no text: null -> text: Some(block))"
-        );
-        assert_eq!(
-            parts[1],
-            serde_json::json!({"type": "text", "text": "\n\nREQ_PROMPT\n\nAUG_TEXT"}),
-            "the appended part carries the full block"
-        );
-    }
-
-    #[test]
-    fn task45_parts_arm_text_part_with_absent_text_appends_new_part() {
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": [{"type": "text"}]}]
-        }))
-        .unwrap();
-        let parts = parts_of(&output);
-
-        assert_eq!(parts.len(), 2);
-        assert_eq!(parts[0], serde_json::json!({"type": "text"}), "absent text stays absent");
-        assert_eq!(parts[1]["text"], "\n\nREQ_PROMPT\n\nAUG_TEXT");
-    }
-
-    #[test]
-    fn task45_parts_arm_text_part_with_non_string_text_appends_without_mutating_it() {
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": [{"type": "text", "text": 5}]}]
-        }))
-        .unwrap();
-        let parts = parts_of(&output);
-
-        assert_eq!(parts.len(), 2);
-        assert_eq!(
-            parts[0],
+            serde_json::json!({"type": "text"}),
             serde_json::json!({"type": "text", "text": 5}),
-            "non-string text untouched"
-        );
-        assert_eq!(parts[1]["text"], "\n\nREQ_PROMPT\n\nAUG_TEXT");
-    }
-
-    #[test]
-    fn task45_parts_arm_unusable_last_text_part_appends_after_earlier_usable_one() {
-        // Reverse search targets the LAST text-typed part ([2], text: null).
-        // It is unusable -> a new part lands at the END of the array; the
-        // earlier usable text part ([0]) is NOT the fallback target.
-        let output = inject(serde_json::json!({
-            "model": "m",
-            "messages": [{"role": "user", "content": [
-                {"type": "text", "text": "A"},
-                {"type": "image_url", "image_url": {"url": "u"}},
-                {"type": "text", "text": null}
-            ]}]
-        }))
-        .unwrap();
-        let parts = parts_of(&output);
-
-        assert_eq!(parts.len(), 4);
-        assert_eq!(parts[0]["text"], "A", "earlier text part stays untouched");
-        assert_eq!(parts[2], serde_json::json!({"type": "text", "text": null}));
-        assert_eq!(parts[3]["text"], "\n\nREQ_PROMPT\n\nAUG_TEXT", "new part lands last");
-    }
-
-    #[test]
-    fn task45_injection_never_loses_the_block_for_any_array_content() {
-        // Harm class pin (F-M12): every array-content shape must end up with
-        // the block SOMEWHERE in the content - the pre-45 code silently
-        // dropped it (handler logged success, user got an unenriched request).
-        for content in [
-            serde_json::json!([{"type": "text", "text": null}]),
-            serde_json::json!([{"type": "text"}]),
-            serde_json::json!([{"type": "text", "text": 5}]),
-            serde_json::json!([{"type": "text", "text": "A"}, {"type": "image_url", "image_url": {"url": "u"}}, {"type": "text"}]),
-            serde_json::json!([{"type": "image_url", "image_url": {"url": "u"}}]),
-            serde_json::json!([]),
         ] {
             let output = inject(serde_json::json!({
-                "model": "m",
-                "messages": [{"role": "user", "content": content}]
-            }))
-            .expect("injection ok");
-            let joined = output["messages"][0]["content"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
-                .collect::<Vec<_>>()
-                .join("|");
-            assert!(
-                joined.contains("REQ_PROMPT\n\nAUG_TEXT"),
-                "augmentation block lost for content: {content}"
+                "messages": [{"role": "user", "content": [{"type": "text", "text": "A"}, odd]}]
+            }));
+            assert_eq!(
+                output["messages"][0]["content"],
+                serde_json::json!([{"type": "text", "text": "A"}, odd, {"type": "text", "text": BLOCK}])
             );
+        }
+    }
+
+    #[test]
+    fn braces_in_the_block_do_not_corrupt_the_request() {
+        let evil = "{\"evil\":\"}{\",\"nested\":{\"a\":[1,2]}}";
+        let mut request = serde_json::json!({"messages": [{"role": "user", "content": "base"}], "x": 1});
+        append_block(&mut request, 0, evil);
+        let reparsed: serde_json::Value = serde_json::from_str(&request.to_string()).unwrap();
+        assert_eq!(reparsed["messages"][0]["content"], format!("base{evil}"));
+        assert_eq!(reparsed["x"], 1);
+    }
+
+    #[test]
+    fn tool_results_are_not_user_turns() {
+        let turns = user_turns(&serde_json::json!({"messages": [
+            {"role": "user", "content": [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]},
+            {"role": "assistant", "content": [{"type": "tool_use", "id": "t", "name": "read", "input": {}}]},
+            {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t", "content": "out"},
+                {"type": "text", "text": "<system-reminder>x</system-reminder>"}
+            ]}
+        ]}));
+        assert_eq!(
+            turns,
+            [UserTurn {
+                index: 0,
+                text: "a\nb".to_string()
+            }]
+        );
+    }
+
+    #[test]
+    fn requests_without_a_user_turn_are_left_alone() {
+        for request in [
+            serde_json::json!("not an object"),
+            serde_json::json!([1, 2, 3]),
+            serde_json::json!({"model": "m"}),
+            serde_json::json!({"messages": "nope"}),
+            serde_json::json!({"messages": []}),
+            serde_json::json!({"messages": [[42], "str", {"role": "assistant", "content": "x"}]}),
+            serde_json::json!({"messages": [{"role": "user"}, {"role": "user", "content": null}]}),
+            serde_json::json!({"messages": [{"role": "user", "content": 5}, {"role": "user", "content": {"k": 1}}]}),
+            serde_json::json!({"messages": [{"role": "user", "content": ""}, {"role": "user", "content": []}]}),
+        ] {
+            assert_eq!(inject(request.clone()), request);
         }
     }
 

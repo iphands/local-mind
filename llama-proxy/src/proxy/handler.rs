@@ -18,8 +18,8 @@ use super::streaming::handle_streaming_response;
 use super::{
     synthesize_anthropic_openai_format_response, synthesize_anthropic_streaming_response, synthesize_streaming_response,
 };
-use crate::api::{AnthropicMessage, ChatCompletionRequest};
-use crate::augment::{extract_user_content_from_json, inject_augmentation};
+use crate::api::AnthropicMessage;
+use crate::augment::{append_block, format_block, user_turns};
 use crate::backends::BackendNode;
 use crate::proxy::fetch_context_total;
 use crate::stats::{format_request_log, RequestMetrics};
@@ -571,47 +571,6 @@ impl ProxyHandler {
         media_type == "application/json" || media_type.ends_with("+json")
     }
 
-    /// Inject augmentation into Anthropic messages
-    fn inject_into_anthropic(request: &mut crate::api::AnthropicMessageRequest, request_prompt: &str, augmentation: &str) {
-        if augmentation.is_empty() {
-            return;
-        }
-
-        let suffix = format!("\n\n{}\n\n{}", request_prompt, augmentation);
-
-        // Find the last user message
-        let mut last_user_index = None;
-        for (i, msg) in request.messages.iter().enumerate() {
-            if msg.role == "user" {
-                last_user_index = Some(i);
-            }
-        }
-
-        if let Some(idx) = last_user_index {
-            // Add augmentation as a new text block at the end
-            request.messages[idx]
-                .content
-                .push(crate::api::AnthropicContentBlock::Text { text: suffix });
-
-            tracing::debug!(
-                injected_into = idx,
-                augmentation_length = augmentation.len(),
-                "Injected augmentation into last Anthropic user message"
-            );
-        } else if !request.messages.is_empty() {
-            // Fallback: prepend to first message
-            request.messages[0]
-                .content
-                .insert(0, crate::api::AnthropicContentBlock::Text { text: suffix });
-
-            tracing::debug!(
-                injected_into = 0,
-                augmentation_length = augmentation.len(),
-                "Injected augmentation into first Anthropic message (no user message found)"
-            );
-        }
-    }
-
     /// Cooldown window for the group a request was routed through: per-group
     /// `failure_cooldown_secs`, 30s when the group is unknown (single-backend mode,
     /// or a group renamed out from under a live guard).
@@ -765,116 +724,33 @@ impl ProxyHandler {
             .and_then(|s| s.as_bool())
             .unwrap_or(false);
 
-        // Check if augment-backend is enabled and extract user content
-        let augmentation = if let Some(ref augment_backend) = self.state.augment_backend {
-            if let Some(ref req_json) = request_json {
-                // Detect API format
-                let is_anthropic_format = is_anthropic_api;
-
-                // Extract user content directly from raw JSON (works for both OpenAI and Anthropic)
-                let user_content = extract_user_content_from_json(req_json);
-                tracing::debug!(
-                    is_anthropic = is_anthropic_format,
-                    content_len = user_content.len(),
-                    "Extracted user content for augmentation"
-                );
-
-                // Only call augment-backend if we have user content
-                if !user_content.is_empty() {
-                    tracing::info!(content_length = user_content.len(), "Calling augment-backend");
-                    match augment_backend.get_augmentation(&user_content).await {
-                        Ok(aug) if !aug.is_empty() => {
-                            tracing::info!(augmentation_length = aug.len(), "Received augmentation");
-                            let request_prompt = augment_backend.load_request_prompt().await.unwrap_or_else(|e| {
-                                tracing::warn!(error = %e, "Failed to load request_prompt, using empty string");
-                                String::new()
-                            });
-                            Some((aug, request_prompt, user_content))
-                        }
-                        Ok(_) => None,
-                        // Fail open: the extra context is optional, the request is not.
-                        Err(e) => {
-                            tracing::warn!(error = %e, "Augment backend failed, forwarding the request without augmentation");
-                            None
+        let mut enriched_body_bytes = body_bytes.clone();
+        if let (Some(augment_backend), Some(req_json)) = (&self.state.augment_backend, &request_json) {
+            let turns = user_turns(req_json);
+            if let Some(newest) = turns.last() {
+                let user_content = turns.iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join("\n");
+                tracing::info!(content_length = user_content.len(), "Calling augment-backend");
+                match augment_backend.get_augmentation(&user_content).await {
+                    Ok(aug) if !aug.is_empty() => {
+                        tracing::info!(augmentation_length = aug.len(), "Received augmentation");
+                        let request_prompt = augment_backend.load_request_prompt().await.unwrap_or_else(|e| {
+                            tracing::warn!(error = %e, "Failed to load request_prompt, using empty string");
+                            String::new()
+                        });
+                        let block = format_block(&request_prompt, &aug);
+                        let mut enriched = req_json.clone();
+                        append_block(&mut enriched, newest.index, &block);
+                        enriched_body_bytes = enriched.to_string().into();
+                        if self.state.log_augmented_request_text {
+                            tracing::info!("Augmented user message text:\n{user_content}{block}");
                         }
                     }
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-
-        // Inject augmentation into request if we got one
-        let enriched_body_bytes = if let Some((ref aug, ref request_prompt, _)) = augmentation {
-            if let Some(req_json) = request_json.as_ref() {
-                if is_anthropic_api {
-                    // Inject into Anthropic format
-                    match serde_json::from_value::<crate::api::AnthropicMessageRequest>(req_json.clone()) {
-                        Ok(mut anthropic_req) => {
-                            Self::inject_into_anthropic(&mut anthropic_req, request_prompt, aug);
-                            match serde_json::to_vec(&anthropic_req) {
-                                Ok(bytes) => bytes.into(),
-                                Err(e) => {
-                                    tracing::debug!(
-                                        error = %e,
-                                        "Augmentation discarded: injected Anthropic body could not be re-serialized, forwarding the original request bytes"
-                                    );
-                                    body_bytes.clone()
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            tracing::debug!(
-                                error = %e,
-                                "Augmentation injection skipped: request body is not an AnthropicMessageRequest, forwarding the original request bytes"
-                            );
-                            body_bytes.clone()
-                        }
-                    }
-                } else {
-                    // Inject into OpenAI format
-                    match serde_json::from_value::<ChatCompletionRequest>(req_json.clone()) {
-                        Ok(openai_req) => match inject_augmentation(openai_req, request_prompt, aug) {
-                            Ok(enriched) => match serde_json::to_vec(&enriched) {
-                                Ok(bytes) => bytes.into(),
-                                Err(e) => {
-                                    tracing::debug!(
-                                        error = %e,
-                                        "Augmentation discarded: injected body could not be re-serialized, forwarding the original request bytes"
-                                    );
-                                    body_bytes.clone()
-                                }
-                            },
-                            Err(e) => {
-                                tracing::error!(error = %e, "Failed to inject augmentation");
-                                body_bytes.clone()
-                            }
-                        },
-                        Err(e) => {
-                            tracing::debug!(
-                                error = %e,
-                                "Augmentation injection skipped: request body is not a ChatCompletionRequest, forwarding the original request bytes"
-                            );
-                            body_bytes.clone()
-                        }
+                    Ok(_) => {}
+                    // Fail open: the extra context is optional, the request is not.
+                    Err(e) => {
+                        tracing::warn!(error = %e, "Augment backend failed, forwarding the request without augmentation");
                     }
                 }
-            } else {
-                body_bytes.clone()
-            }
-        } else {
-            body_bytes.clone()
-        };
-
-        // Log augmented request text if flag is set and augmentation was applied
-        if self.state.log_augmented_request_text {
-            if let Some((ref aug, ref request_prompt, ref original_content)) = augmentation {
-                let concatenated = format!("{}\n\n{}\n\n{}", original_content, request_prompt, aug);
-                tracing::info!("Augmented user message text:\n{}", concatenated);
             }
         }
 
@@ -2375,96 +2251,95 @@ mod tests {
         }
     }
 
-    /// big-fix 93 [C-L9] RED: the augment pipeline fetches a real augmentation, but the
-    /// request body fails the typed from_value parse, so injection is SKIPPED and the
-    /// original bytes are forwarded. Baseline swallows the parse error silently - the log
-    /// reads like augmentation ran. The skip must be named at debug level.
-    #[tokio::test(flavor = "current_thread")]
-    async fn augmentation_typed_parse_bypass_is_logged_not_silent() {
-        crate::fixes::pin_interest_cache_for_tests();
-        let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let _sub = tracing::subscriber::set_default(
-            tracing_subscriber::fmt()
-                .with_ansi(false)
-                .with_max_level(tracing::Level::DEBUG)
-                .with_writer(HandlerCaptureWriter(buf.clone()))
-                .finish(),
-        );
-
-        // Fake augment backend: answers the augmentation call with content "AUG".
-        let augment_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("augment bind");
-        let augment_port = augment_listener.local_addr().expect("augment addr").port();
-        tokio::spawn(async move {
-            let accepted = tokio::time::timeout(std::time::Duration::from_secs(5), augment_listener.accept()).await;
-            let Ok(Ok((mut sock, _))) = accepted else { return };
-            {
-                use tokio::io::{AsyncReadExt, AsyncWriteExt};
-                let mut head: Vec<u8> = Vec::new();
-                let mut tmp = [0u8; 1024];
-                loop {
-                    match sock.read(&mut tmp).await {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => {
-                            head.extend_from_slice(&tmp[..n]);
-                            if head.windows(4).any(|w| w == b"\r\n\r\n") {
-                                break;
-                            }
-                        }
-                    }
-                }
-                let body = r#"{"choices":[{"message":{"role":"assistant","content":"AUG"}}]}"#;
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                let _ = sock.write_all(resp.as_bytes()).await;
-            }
+    /// A side model that words every answer differently ("AUG-1", "AUG-2", ...), as a
+    /// sampling model does. Returns it with its call count.
+    async fn numbered_augment_backend() -> (AugmentBackend, Arc<AtomicUsize>) {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let app = axum::Router::new().fallback(move || {
+            let n = counter.fetch_add(1, Ordering::SeqCst) + 1;
+            async move { Json(serde_json::json!({"choices": [{"message": {"content": format!("AUG-{n}")}}]})) }
         });
-
-        let augment = AugmentBackend {
-            url: format!("http://127.0.0.1:{augment_port}"),
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("augment bind");
+        let url = format!("http://{}", listener.local_addr().expect("augment addr"));
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let backend = AugmentBackend {
+            url,
             model: "augment-model".to_string(),
-            prompt_file: "task93-no-such-augment-prompt.md".to_string(),
-            request_prompt_file: "task93-no-such-request-prompt.md".to_string(),
+            prompt_file: "p6-no-such-augment-prompt.md".to_string(),
+            request_prompt_file: "p6-no-such-request-prompt.md".to_string(),
             http_client: reqwest::Client::new(),
         };
+        (backend, calls)
+    }
 
-        let (port, rx) = recording_backend(completion_response_bytes()).await;
+    /// A main backend that keeps every request body it is sent.
+    async fn body_recording_backend() -> (u16, Arc<std::sync::Mutex<Vec<serde_json::Value>>>) {
+        let bodies = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = Arc::clone(&bodies);
+        let app = axum::Router::new().fallback(move |Json(body): Json<serde_json::Value>| {
+            sink.lock().expect("bodies lock").push(body);
+            async { ([(header::CONTENT_TYPE, "application/json")], completion_json_body()) }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("backend bind");
+        let port = listener.local_addr().expect("backend addr").port();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        (port, bodies)
+    }
+
+    async fn augmenting_handler() -> (ProxyHandler, Arc<AtomicUsize>, Arc<std::sync::Mutex<Vec<serde_json::Value>>>) {
+        let (augment, calls) = numbered_augment_backend().await;
+        let (port, bodies) = body_recording_backend().await;
         let balancer = Arc::new(RoundRobinBalancer::new(vec![node_at_port(port)]).unwrap());
         let handler = handler_with_balancer(balancer, Some(Arc::new(augment)), StreamingMode::default());
+        (handler, calls, bodies)
+    }
 
-        // Well-formed JSON whose model is a NUMBER: extract_user_content_from_json still
-        // finds "hi" (raw walker), so the augmentation is fetched; but the typed
-        // ChatCompletionRequest parse fails and the injection must be bypassed.
-        let body = serde_json::json!({"model": 123, "messages": [{"role": "user", "content": "hi"}]});
-        let res = handler
-            .handle(request_with_body(
-                Method::POST,
-                "/v1/chat/completions",
-                Body::from(body.to_string()),
-            ))
-            .await;
-        assert_eq!(res.status(), StatusCode::OK, "a bypassed injection is still a served request");
+    async fn post_json(handler: &ProxyHandler, path: &str, body: &serde_json::Value) {
+        let req = request_with_body(Method::POST, path, Body::from(body.to_string()));
+        assert_eq!(handler.handle(req).await.status(), StatusCode::OK);
+    }
 
-        let wire = recorded_raw(rx).await;
-        assert!(
-            wire.contains("\"model\":123"),
-            "the ORIGINAL request must reach the backend (override re-serializes the untouched Value):\n{wire}"
-        );
-        assert!(
-            !wire.contains("AUG"),
-            "the fetched augmentation must NOT be injected into an unparseable body:\n{wire}"
-        );
+    #[tokio::test]
+    async fn augmentation_keeps_every_field_the_client_sent() {
+        let (handler, _, bodies) = augmenting_handler().await;
+        let body = serde_json::json!({
+            "model": 123,
+            "messages": [
+                {"role": "user", "content": "one", "x_msg": true},
+                {"role": "assistant", "content": "two", "reasoning_content": "because"},
+                {"role": "user", "content": "three"}
+            ],
+            "stop": "END",
+            "x_top": {"k": [1]}
+        });
 
-        let log = String::from_utf8_lossy(&buf.lock().expect("capture lock").clone()).to_string();
-        assert!(
-            log.contains("Augmentation injection skipped"),
-            "the typed-parse bypass must be named at debug level, captured:\n{log}"
-        );
-        assert!(
-            log.contains("ChatCompletionRequest"),
-            "the log must name what failed to parse:\n{log}"
-        );
+        post_json(&handler, "/v1/chat/completions", &body).await;
+
+        let mut expected = body;
+        expected["messages"][2]["content"] = serde_json::json!("three\n\n\n\nAUG-1");
+        expected["stream"] = serde_json::json!(false);
+        assert_eq!(bodies.lock().unwrap()[0], expected);
+    }
+
+    #[tokio::test]
+    async fn anthropic_string_and_block_content_are_both_augmented() {
+        let (handler, _, bodies) = augmenting_handler().await;
+        for content in [
+            serde_json::json!("hi"),
+            serde_json::json!([{"type": "text", "text": "hi", "cache_control": {"type": "ephemeral"}}]),
+        ] {
+            let body = serde_json::json!({"model": "m", "max_tokens": 9, "messages": [{"role": "user", "content": content}]});
+            post_json(&handler, "/v1/messages", &body).await;
+        }
+        let bodies = bodies.lock().unwrap();
+        assert!(bodies[0]["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("hi\n\n\n\nAUG-"));
+        let part = &bodies[1]["messages"][0]["content"][0];
+        assert!(part["text"].as_str().unwrap().starts_with("hi\n\n\n\nAUG-"));
+        assert_eq!(part["cache_control"], serde_json::json!({"type": "ephemeral"}));
     }
 
     /// big-fix 95 [C-L11] PIN (pre-split): backend selection happens BEFORE the
