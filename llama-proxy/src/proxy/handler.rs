@@ -19,7 +19,6 @@ use super::{
     synthesize_anthropic_openai_format_response, synthesize_anthropic_streaming_response, synthesize_streaming_response,
 };
 use crate::api::AnthropicMessage;
-use crate::augment::{append_block, format_block, user_turns};
 use crate::backends::BackendNode;
 use crate::proxy::fetch_context_total;
 use crate::stats::{format_request_log, RequestMetrics};
@@ -726,30 +725,10 @@ impl ProxyHandler {
 
         let mut enriched_body_bytes = body_bytes.clone();
         if let (Some(augment_backend), Some(req_json)) = (&self.state.augment_backend, &request_json) {
-            let turns = user_turns(req_json);
-            if let Some(newest) = turns.last() {
-                let user_content = turns.iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join("\n");
-                tracing::info!(content_length = user_content.len(), "Calling augment-backend");
-                match augment_backend.get_augmentation(&user_content).await {
-                    Ok(aug) if !aug.is_empty() => {
-                        tracing::info!(augmentation_length = aug.len(), "Received augmentation");
-                        let request_prompt = augment_backend.load_request_prompt().await.unwrap_or_else(|e| {
-                            tracing::warn!(error = %e, "Failed to load request_prompt, using empty string");
-                            String::new()
-                        });
-                        let block = format_block(&request_prompt, &aug);
-                        let mut enriched = req_json.clone();
-                        append_block(&mut enriched, newest.index, &block);
-                        enriched_body_bytes = enriched.to_string().into();
-                        if self.state.log_augmented_request_text {
-                            tracing::info!("Augmented user message text:\n{user_content}{block}");
-                        }
-                    }
-                    Ok(_) => {}
-                    // Fail open: the extra context is optional, the request is not.
-                    Err(e) => {
-                        tracing::warn!(error = %e, "Augment backend failed, forwarding the request without augmentation");
-                    }
+            if let Some(augmented) = augment_backend.augment(req_json).await {
+                enriched_body_bytes = augmented.request.to_string().into();
+                if let (true, Some(text)) = (self.state.log_augmented_request_text, augmented.new_text) {
+                    tracing::info!("Augmented user message text:\n{text}");
                 }
             }
         }
@@ -2214,6 +2193,7 @@ mod tests {
             prompt_file: "nonexistent-augment-prompt.md".to_string(),
             request_prompt_file: "nonexistent-request-prompt.md".to_string(),
             http_client: reqwest::Client::new(),
+            memory: Default::default(),
         };
         let (port, rx) = recording_backend(completion_response_bytes()).await;
         let balancer = Arc::new(RoundRobinBalancer::new(vec![node_at_port(port)]).unwrap());
@@ -2269,6 +2249,7 @@ mod tests {
             prompt_file: "p6-no-such-augment-prompt.md".to_string(),
             request_prompt_file: "p6-no-such-request-prompt.md".to_string(),
             http_client: reqwest::Client::new(),
+            memory: Default::default(),
         };
         (backend, calls)
     }
@@ -2340,6 +2321,102 @@ mod tests {
         let part = &bodies[1]["messages"][0]["content"][0];
         assert!(part["text"].as_str().unwrap().starts_with("hi\n\n\n\nAUG-"));
         assert_eq!(part["cache_control"], serde_json::json!({"type": "ephemeral"}));
+    }
+
+    /// The replay of Plan 06: every request must start with exactly the messages the previous
+    /// one ended with, or the backend re-reads the conversation.
+    #[tokio::test]
+    async fn one_side_call_per_user_message_and_earlier_messages_never_change() {
+        for path in ["/v1/chat/completions", "/v1/messages"] {
+            let (handler, calls, bodies) = augmenting_handler().await;
+            let step = |i: usize| {
+                if path == "/v1/messages" {
+                    vec![
+                        serde_json::json!({"role": "assistant", "content": [{"type": "tool_use", "id": i, "name": "read", "input": {}}]}),
+                        serde_json::json!({"role": "user", "content": [
+                            {"type": "tool_result", "tool_use_id": i, "content": "out"},
+                            {"type": "text", "text": "<system-reminder>x</system-reminder>"}
+                        ]}),
+                    ]
+                } else {
+                    vec![
+                        serde_json::json!({"role": "assistant", "content": "", "reasoning_content": format!("think {i}")}),
+                        serde_json::json!({"role": "tool", "tool_call_id": i, "content": "out"}),
+                    ]
+                }
+            };
+            let said = |role: &str, text: &str| vec![serde_json::json!({"role": role, "content": text})];
+
+            let mut messages = Vec::new();
+            for (more, calls_so_far) in [
+                (said("user", "first"), 1),
+                (step(1), 1),
+                (step(2), 1),
+                ([said("assistant", "done"), said("user", "second")].concat(), 2),
+                (step(3), 2),
+            ] {
+                messages.extend(more);
+                post_json(&handler, path, &serde_json::json!({"model": "m", "messages": messages})).await;
+                assert_eq!(calls.load(Ordering::SeqCst), calls_so_far, "{path}: side calls");
+            }
+
+            let bodies = bodies.lock().unwrap();
+            for pair in bodies.windows(2) {
+                let (before, after) = (
+                    pair[0]["messages"].as_array().unwrap(),
+                    pair[1]["messages"].as_array().unwrap(),
+                );
+                assert_eq!(before[..], after[..before.len()], "{path}: an earlier message changed");
+            }
+            let last = bodies[4]["messages"].to_string();
+            assert!(
+                last.contains("AUG-1") && last.contains("AUG-2"),
+                "{path}: both blocks are present: {last}"
+            );
+        }
+    }
+
+    /// A turn the side model failed on stays without a block, and is not asked about again.
+    #[tokio::test]
+    async fn a_failed_side_call_is_not_retried_mid_turn() {
+        let accepts = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&accepts);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (mut augment, _) = numbered_augment_backend().await;
+        augment.url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((sock, _)) = listener.accept().await {
+                counter.fetch_add(1, Ordering::SeqCst);
+                drop(sock);
+            }
+        });
+        let (port, bodies) = body_recording_backend().await;
+        let balancer = Arc::new(RoundRobinBalancer::new(vec![node_at_port(port)]).unwrap());
+        let handler = handler_with_balancer(balancer, Some(Arc::new(augment)), StreamingMode::default());
+
+        let body = serde_json::json!({"model": "m", "messages": [{"role": "user", "content": "hi"}]});
+        post_json(&handler, "/v1/chat/completions", &body).await;
+        let asked = accepts.load(Ordering::SeqCst);
+        assert!(asked >= 1);
+        post_json(&handler, "/v1/chat/completions", &body).await;
+
+        assert_eq!(accepts.load(Ordering::SeqCst), asked, "the failure is remembered");
+        for sent in bodies.lock().unwrap().iter() {
+            assert_eq!(sent["messages"], body["messages"]);
+        }
+    }
+
+    #[tokio::test]
+    async fn identical_concurrent_requests_share_one_side_call() {
+        let (handler, calls, bodies) = augmenting_handler().await;
+        let body = serde_json::json!({"model": "m", "messages": [{"role": "user", "content": "hi"}]});
+        tokio::join!(
+            post_json(&handler, "/v1/chat/completions", &body),
+            post_json(&handler, "/v1/chat/completions", &body)
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let bodies = bodies.lock().unwrap();
+        assert_eq!(bodies[0], bodies[1]);
     }
 
     /// big-fix 95 [C-L11] PIN (pre-split): backend selection happens BEFORE the

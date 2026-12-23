@@ -5,7 +5,60 @@
 
 use crate::config::AugmentBackendConfig;
 use crate::prompt_cache::{self, Refresh};
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+use tokio::sync::OnceCell;
+
+/// User turns whose block is remembered; the least recently used goes first. A block is a
+/// few KB, so this is some MB at most.
+const REMEMBERED_TURNS: usize = 2048;
+
+/// The block added to one user turn, or `None` when the side model failed or had nothing to
+/// say. Unset while the side model is still answering.
+type Block = Arc<OnceCell<Option<Arc<str>>>>;
+
+/// Blocks already added to user turns.
+///
+/// The client never sees a block, so it sends every earlier message back without it. Unless
+/// the proxy puts the same bytes back, each request differs from the previous one early on
+/// and the backend's prefix cache is lost from there.
+#[derive(Default)]
+pub struct TurnMemory {
+    turns: HashMap<u64, (Block, u64)>,
+    clock: u64,
+}
+
+impl TurnMemory {
+    fn get(&mut self, key: u64) -> Option<Block> {
+        self.clock += 1;
+        let (block, used) = self.turns.get_mut(&key)?;
+        *used = self.clock;
+        Some(Arc::clone(block))
+    }
+
+    fn get_or_create(&mut self, key: u64) -> Block {
+        if let Some(block) = self.get(key) {
+            return block;
+        }
+        if self.turns.len() >= REMEMBERED_TURNS {
+            if let Some(oldest) = self.turns.iter().min_by_key(|(_, (_, used))| *used).map(|(k, _)| *k) {
+                self.turns.remove(&oldest);
+            }
+        }
+        let block = Block::default();
+        self.turns.insert(key, (Arc::clone(&block), self.clock));
+        block
+    }
+}
+
+/// A request with its blocks in place.
+pub struct Augmented {
+    pub request: serde_json::Value,
+    /// Side-model input plus the new block, when this request is the one that asked for it.
+    pub new_text: Option<String>,
+}
 
 /// Augment backend client
 pub struct AugmentBackend {
@@ -14,6 +67,7 @@ pub struct AugmentBackend {
     pub prompt_file: String,
     pub request_prompt_file: String,
     pub http_client: reqwest::Client,
+    pub memory: Mutex<TurnMemory>,
 }
 
 impl AugmentBackend {
@@ -29,7 +83,79 @@ impl AugmentBackend {
             prompt_file: config.prompt_file.clone(),
             request_prompt_file: config.request_prompt_file.clone(),
             http_client,
+            memory: Mutex::default(),
         })
+    }
+
+    /// Add the side model's context to every user turn of `request`. `None` means there is
+    /// nothing to add and the original bytes should be forwarded.
+    ///
+    /// The side model is asked once per user turn, by the request in which that turn is the
+    /// newest thing in the conversation. Later requests reuse the answer, so everything
+    /// already sent stays byte-identical. A turn the proxy has no block for (it restarted, or
+    /// the side model failed) stays without one: adding it later would change the past.
+    pub async fn augment(&self, request: &serde_json::Value) -> Option<Augmented> {
+        let turns = user_turns(request);
+        let newest = turns.last()?;
+
+        // A turn's key covers what the side model is shown for it: the user's words up to and
+        // including that turn. Assistant and tool text stay out, clients prune those.
+        let mut hasher = DefaultHasher::new();
+        let mut blocks: Vec<Option<Block>> = Vec::with_capacity(turns.len());
+        let mut newest_key = 0;
+        for turn in &turns {
+            turn.text.hash(&mut hasher);
+            newest_key = hasher.finish();
+            blocks.push(self.memory().get(newest_key));
+        }
+
+        let mut new_text = None;
+        if is_waiting_for_an_answer(request, newest.index) {
+            let block = self.memory().get_or_create(newest_key);
+            // Identical concurrent requests wait here for the one call.
+            block
+                .get_or_init(|| async {
+                    let user_content = turns.iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join("\n");
+                    let block = self.ask(&user_content).await?;
+                    new_text = Some(format!("{user_content}{block}"));
+                    Some(block.into())
+                })
+                .await;
+            blocks.pop();
+            blocks.push(Some(block));
+        }
+
+        let mut augmented: Option<serde_json::Value> = None;
+        for (turn, block) in turns.iter().zip(&blocks) {
+            if let Some(Some(text)) = block.as_ref().and_then(|b| b.get()) {
+                append_block(augmented.get_or_insert_with(|| request.clone()), turn.index, text);
+            }
+        }
+        augmented.map(|request| Augmented { request, new_text })
+    }
+
+    fn memory(&self) -> std::sync::MutexGuard<'_, TurnMemory> {
+        self.memory.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Ask the side model and build the block. Fails open: the extra context is optional, the
+    /// request is not.
+    async fn ask(&self, user_content: &str) -> Option<String> {
+        tracing::info!(content_length = user_content.len(), "Calling augment-backend");
+        let augmentation = match self.get_augmentation(user_content).await {
+            Ok(text) if text.is_empty() => return None,
+            Ok(text) => text,
+            Err(e) => {
+                tracing::warn!(error = %e, "Augment backend failed, this user message goes on without augmentation");
+                return None;
+            }
+        };
+        tracing::info!(augmentation_length = augmentation.len(), "Received augmentation");
+        let request_prompt = self.load_request_prompt().await.unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "Failed to load request_prompt, using empty string");
+            String::new()
+        });
+        Some(format_block(&request_prompt, &augmentation))
     }
 
     /// Load and return the request prompt file contents
@@ -154,11 +280,11 @@ fn extract_response_text(body: &serde_json::Value) -> Result<String, Box<dyn std
 
 /// One message a user wrote.
 #[derive(Debug, PartialEq)]
-pub struct UserTurn {
+struct UserTurn {
     /// Position in `messages`.
-    pub index: usize,
+    index: usize,
     /// Its text parts, joined by newlines.
-    pub text: String,
+    text: String,
 }
 
 /// Every message a user wrote, oldest first, read from the raw JSON of either API.
@@ -166,7 +292,7 @@ pub struct UserTurn {
 /// The Anthropic API sends tool results as `role: "user"` messages, often with a client
 /// reminder as extra text. Those are steps of the agent, not user turns, so any message
 /// holding a `tool_result` block is left out. So is a message without text.
-pub fn user_turns(request: &serde_json::Value) -> Vec<UserTurn> {
+fn user_turns(request: &serde_json::Value) -> Vec<UserTurn> {
     let Some(messages) = request.get("messages").and_then(|m| m.as_array()) else {
         return Vec::new();
     };
@@ -199,8 +325,18 @@ fn has_type(part: &serde_json::Value, wanted: &str) -> bool {
     part.get("type").and_then(|t| t.as_str()) == Some(wanted)
 }
 
+/// True while nothing has answered the user turn at `index` yet: only system messages may
+/// follow it. Afterwards the agent is mid-turn.
+fn is_waiting_for_an_answer(request: &serde_json::Value, index: usize) -> bool {
+    request["messages"].as_array().is_some_and(|messages| {
+        messages[index + 1..]
+            .iter()
+            .all(|m| matches!(m.get("role").and_then(|r| r.as_str()), Some("system" | "developer")))
+    })
+}
+
 /// The text added to a user message.
-pub fn format_block(request_prompt: &str, augmentation: &str) -> String {
+fn format_block(request_prompt: &str, augmentation: &str) -> String {
     format!("\n\n{request_prompt}\n\n{augmentation}")
 }
 
@@ -213,7 +349,7 @@ pub fn format_block(request_prompt: &str, augmentation: &str) -> String {
 ///   string, or there is no text part, the block becomes a new text part at the end (F-M12:
 ///   it is never dropped, and an odd part is never changed).
 /// - anything else is left alone; [`user_turns`] never points at such a message.
-pub fn append_block(request: &mut serde_json::Value, index: usize, block: &str) {
+fn append_block(request: &mut serde_json::Value, index: usize, block: &str) {
     match request.pointer_mut(&format!("/messages/{index}/content")) {
         Some(serde_json::Value::String(text)) => text.push_str(block),
         Some(serde_json::Value::Array(parts)) => {
@@ -376,6 +512,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn memory_drops_the_least_recently_used_turn() {
+        let mut memory = TurnMemory::default();
+        for key in 0..REMEMBERED_TURNS as u64 {
+            memory.get_or_create(key);
+        }
+        assert!(memory.get(0).is_some(), "a lookup counts as use");
+        memory.get_or_create(u64::MAX);
+        assert_eq!(memory.turns.len(), REMEMBERED_TURNS);
+        assert!(memory.get(0).is_some());
+        assert!(memory.get(1).is_none(), "turn 1 was the oldest");
+    }
+
+    #[test]
+    fn only_an_unanswered_user_turn_may_ask() {
+        let request = serde_json::json!({"messages": [
+            {"role": "user", "content": "a"},
+            {"role": "assistant", "content": "b"},
+            {"role": "user", "content": "c"},
+            {"role": "system", "content": "d"}
+        ]});
+        assert!(!is_waiting_for_an_answer(&request, 0));
+        assert!(is_waiting_for_an_answer(&request, 2));
+    }
+
     // --- task 47 / F-M14: async fs + mtime-checked prompt cache ---
 
     fn mtime(seconds: u64) -> std::time::SystemTime {
@@ -461,6 +622,7 @@ mod tests {
             prompt_file: prompt_file.to_string_lossy().into_owned(),
             request_prompt_file: String::new(),
             http_client: reqwest::Client::new(),
+            memory: Mutex::default(),
         }
     }
 
@@ -604,6 +766,7 @@ mod tests {
             prompt_file: String::new(),
             request_prompt_file: String::new(),
             http_client: reqwest::Client::new(),
+            memory: Mutex::default(),
         }
     }
 
