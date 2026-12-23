@@ -132,7 +132,8 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   with 2c and 5b pass on it). T2: the owner's `./run-two` served 160 requests on each server, 319 of 320 `end=stop`. Next **T3**, harvest and close.
 - **Plan 37** — Repin Basalt to v0.11.0 (`14a54d7`): in progress, 0/3 tasks done. T1: pin and README committed, the
   owner's image `cu1343-sm120-14a54d7` built 2026-12-22; gate 4 and 5b fail because the default packs of four launchers are not on disk
-  (the same on the old pin). **Next: the owner's call on those packs**, then T2's record and T3.
+  (the same on the old pin). **Next: the owner's call on those packs**, then T3.
+  T2: the owner's `./run-two` served 734 requests on it, 733 `end=stop`.
 
 ## Plans <!-- hp:plans -->
 
