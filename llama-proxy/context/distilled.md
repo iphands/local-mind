@@ -54,3 +54,13 @@ Routing + provenance: `context/AGENTS.md`. [SOURCE] = read in the cited source t
   got its own set in Plan 04 T3 (`forwards_to_backend` now also skips TRANSFER_ENCODING).
   The `proxy_passthrough` inline loop still has its own HOST/AUTHORIZATION-only skip set —
   a known follow-up row in Plan 04's tracker, not yet unified.
+
+## Augmenting requests
+
+- **[OBSERVED 2026-12-23] Text the proxy adds to a message has to be added again on every later request.** The client never sees
+  it and sends the old message back without it, so the prompt changes at that message and the backend's prefix cache is lost from
+  there. Calling the side model once per turn is not enough. `src/augment.rs` `TurnMemory` holds the bytes (Plan 06 replay).
+
+- **[DOC] On `/v1/messages`, `role: "user"` does not mean a user wrote it.** Tool results are user messages, sometimes with extra
+  text blocks beside them. "The last user message" is the wrong anchor there; `user_turns` in `src/augment.rs` skips any message
+  holding a `tool_result` block.

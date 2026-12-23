@@ -101,6 +101,11 @@ entry in place, dated — do not append a second entry for the same thing.
   because the file compiled. **Staleness trigger:** any log message or HELP text edited while
   assembled from continuation lines.
 
+- **[OBSERVED 2026-12-23] A debug build takes minutes because `target` is a symlink to a network mount.** Symptom: `cargo build`
+  took 2m21s with 32 idle cores. Why: `readlink -f target` lands on NFS (`df -h` names the server). Do this: point
+  `CARGO_TARGET_DIR` at a local directory, and give each gate leg its **own** one so they can run at once (cargo locks a shared
+  dir). Four legs in parallel took 53 s cold and 14 s after an edit. **Don't** replace the symlink; it is the owner's.
+
 ## Editing the agent docs
 
 - **[HAZARD — verified 2026-10-16, has not bitten] `AGENTS.md` is a symlink → `CLAUDE.md`; a

@@ -27,7 +27,6 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   call. T7's one deferred item is the dead-notes-reference row below (human decision by its own cell)
   (rewrite `format_compact` against the red contract, then un-`#[ignore]` it).
 - **Plan 05** — `just run-two`, one proxy with two backends: in progress, 5/5 tasks done; closes after the owner runs one real review through it.
-- **Plan 06** — augmenter base repair: in progress, tracker has the state; tasks T1 to T5 in order.
 
 ## Plans <!-- hp:plans -->
 
@@ -40,7 +39,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 03 | columnar compact stats + honest vLLM prefill | Plan 1 | in-progress | Plan 01's columnar claim and prefill fix are both false on the live vLLM backend |
 | 04 | bug-hunt wave: panic guards, fix-layer fidelity, stats semantics | N/A | done | all 11 fixes committed + pinned; harvest in `completed/04_bug_hunt_wave_tracker.md`; one follow-up row owed (passthrough hop-by-hop) |
 | 05 | `just run-two`: one proxy, two backends | N/A | in-progress | Owner request. Muse `:8700` by default, Qwen4 `:8710` for neckbeard, hoodie and light, through the `cosmo-alt` alias; `runstream` unchanged. |
-| 06 | augmenter base repair | N/A | in-progress | Fail open, keep every request field, one side call per user message, earlier messages stay byte-identical. |
+| 06 | augmenter base repair | N/A | done | Fail open, keep every request field, one side call per user message, earlier messages stay byte-identical. |
 
 ## Abandoned / Superseded <!-- hp:abandoned -->
 

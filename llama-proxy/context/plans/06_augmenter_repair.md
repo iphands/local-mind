@@ -1,6 +1,6 @@
 # Plan 06 — Augmenter base repair
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-12-23
 > **Depends on**: N/A
 > **Goal**: The augmenter never fails a request, never loses request fields, asks the side model once per user message, and keeps every earlier message byte-identical.
@@ -150,11 +150,11 @@ empty answer is remembered as "no block", so a turn never gains one halfway. Two
 
 ## Verification Checklist
 
-- [ ] T1: side model down → client gets the main backend's answer, WARN logged
-- [ ] T2: `reasoning_content`, unknown fields, string `stop` arrive unchanged; Anthropic string content is injected
-- [ ] T3: two turns, five requests → two side calls, all earlier messages identical
-- [ ] T4: three counters render with the right values; README matches
-- [ ] T5: replay on the final binary meets the expected observation on both APIs
-- [ ] All: the project gate (Rule A) passes on the final commit
-- [ ] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
-- [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
+- [x] T1: side model down → client gets the main backend's answer, WARN logged
+- [x] T2: `reasoning_content`, unknown fields, string `stop` arrive unchanged; Anthropic string content is injected
+- [x] T3: two turns, five requests → two side calls, all earlier messages identical
+- [x] T4: three counters render with the right values; README matches
+- [x] T5: replay on the final binary meets the expected observation on both APIs
+- [x] All: the project gate (Rule A) passes on the final commit
+- [x] All: findings harvested into `context/` (Rule D) — bytes on disk, re-read
+- [x] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
