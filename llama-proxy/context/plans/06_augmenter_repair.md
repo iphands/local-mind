@@ -1,6 +1,6 @@
 # Plan 06 — Augmenter base repair
 
-> **Status**: pending
+> **Status**: in-progress
 > **Created**: 2026-12-23
 > **Depends on**: N/A
 > **Goal**: The augmenter never fails a request, never loses request fields, asks the side model once per user message, and keeps every earlier message byte-identical.

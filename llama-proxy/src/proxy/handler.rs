@@ -792,13 +792,10 @@ impl ProxyHandler {
                             Some((aug, request_prompt, user_content))
                         }
                         Ok(_) => None,
+                        // Fail open: the extra context is optional, the request is not.
                         Err(e) => {
-                            tracing::error!(error = %e, "Augment backend failed, returning error");
-                            return (
-                                StatusCode::BAD_GATEWAY,
-                                Json(err_envelope("augment_backend_error", format!("Augment backend error: {}", e))),
-                            )
-                                .into_response();
+                            tracing::warn!(error = %e, "Augment backend failed, forwarding the request without augmentation");
+                            None
                         }
                     }
                 } else {
@@ -2333,9 +2330,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn augment_backend_failure_answers_502_with_error_envelope() {
+    async fn augment_backend_failure_forwards_the_request_unaugmented() {
         // Dead augment URL: connect to 127.0.0.1:1 is refused instantly, no listener needed.
-        // The main-backend node is never contacted - augmentation fails before forwarding.
         let dead_augment = AugmentBackend {
             url: "http://127.0.0.1:1".to_string(),
             model: "augment-model".to_string(),
@@ -2343,26 +2339,18 @@ mod tests {
             request_prompt_file: "nonexistent-request-prompt.md".to_string(),
             http_client: reqwest::Client::new(),
         };
-        let balancer = Arc::new(RoundRobinBalancer::new(vec![Arc::new(bare_node(None))]).unwrap());
+        let (port, rx) = recording_backend(completion_response_bytes()).await;
+        let balancer = Arc::new(RoundRobinBalancer::new(vec![node_at_port(port)]).unwrap());
         let handler = handler_with_balancer(balancer, Some(Arc::new(dead_augment)), StreamingMode::default());
 
         let res = handler.handle(completion_request()).await;
 
-        assert_eq!(
-            res.status(),
-            StatusCode::BAD_GATEWAY,
-            "augment failure must be a real 502, not a 200 with an error body"
-        );
-        assert_eq!(
-            res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
-            Some("application/json"),
-            "error body must be served as JSON"
-        );
-        let body = json_error_body(res).await;
-        assert_eq!(body["error"]["type"], serde_json::json!("augment_backend_error"));
+        assert_eq!(res.status(), StatusCode::OK, "optional context must never fail the request");
+        assert!(body_text(res).await.contains("cmpl-1"), "the main backend's answer arrives");
+        let wire = recorded_raw(rx).await;
         assert!(
-            body["error"]["message"].as_str().is_some_and(|m| !m.is_empty()),
-            "envelope must carry a non-empty message, got: {body}"
+            wire.contains(r#""messages":[{"role":"user","content":"hello"}]"#),
+            "the client's messages are forwarded as sent:\n{wire}"
         );
     }
 

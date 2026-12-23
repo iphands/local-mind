@@ -2,8 +2,8 @@
 
 ## Overview
 
-- Status: 0% complete (0/5 tasks)
-- Start date: — (set when T1 starts)
+- Status: 20% complete (1/5 tasks)
+- Start date: 2026-12-23
 - Plan: `context/plans/06_augmenter_repair.md`
 - Evidence: the table below; local fake backends only, no live server
 
@@ -18,7 +18,7 @@
 
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
-| 1 | T1: Fail open | `src/proxy/handler.rs` | pending | |
+| 1 | T1: Fail open | `src/proxy/handler.rs` | done | A dead side model now gives a WARN and the main backend's 200; the old test asserted the 502 and was replaced. |
 | 2 | T2: Raw-JSON injection | `src/augment.rs`, `src/proxy/handler.rs` | pending | |
 | 3 | T3: Once per user message | `src/augment.rs`, `src/proxy/handler.rs` | pending | |
 | 4 | T4: Counters and docs | `src/augment.rs`, `src/proxy/handler.rs`, `README.md` | pending | |
