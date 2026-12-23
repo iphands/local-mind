@@ -657,6 +657,9 @@ IOPS / 0.05 ms once noir had the pages in RAM. `O_DIRECT` skips cosmo's page cac
 serve the table, but nothing reads that 59 GiB section at load, so every lookup was a seek on noir's
 spinning array.
 
+*2026-12-23:* `./run-hy4-flash` was removed with its pack (Plan 38). The trap stands for any model that reads Engram rows from an NFS
+pack, `./run-deepseek-v4.1-flash` with `PLE_IO=direct` among them: `./preload <pack>` first.
+
 **Guard.** Serve Hy4-flash from local NVMe: `PACK=models.local/Hy4-flash-NVFP4.basalt ./run-hy4`. Or
 read the `engram` section once so noir caches it (the `dd` in the Plan 11 tracker's Notes) — good until
 noir evicts it or reboots, and not yet booted against.
@@ -666,7 +669,7 @@ Diagnose as the entry below: `nfs_file_direct_read` in state `D`.
 
 **Grep:** `Engram` · `nfs_file_direct_read` · `no progress for 60 s` · `ple-io`
 
-**Src:** `context/plans/11_hy4flash_launcher_tracker.md` Evidence (the two T3 rows); `vendor/basalt/src/models/hy4flash/model.cpp:195-200` and `include/basalt/ngram/ple_reader.hpp:1-15` at `ad274aa`.
+**Src:** `context/plans/abandoned/11_hy4flash_launcher_tracker.md` Evidence (the two T3 rows); `vendor/basalt/src/models/hy4flash/model.cpp:195-200` and `include/basalt/ngram/ple_reader.hpp:1-15` at `ad274aa`.
 
 ## A launcher flag passed gate step 5 and was refused at boot: engine flags are per model
 
@@ -683,7 +686,7 @@ checks only at load (a context past the pack's maximum) is still invisible to 5b
 
 **Grep:** `unknown argument` · `pack flags ok` · `pack_arch` · `gpu-plan`
 
-**Src:** `context/plans/11_hy4flash_launcher.md` § *Pre-Identified Bug/Issue*; `vendor/basalt/src/program/cli/arguments.cpp:125-133`, `serve/engine/vision.py:47-66` at `ad274aa`.
+**Src:** `context/plans/abandoned/11_hy4flash_launcher.md` § *Pre-Identified Bug/Issue*; `vendor/basalt/src/program/cli/arguments.cpp:125-133`, `serve/engine/vision.py:47-66` at `ad274aa`.
 
 ## A pack loaded, the gate was green, and every request failed: a pack's expert formats are not a flag
 

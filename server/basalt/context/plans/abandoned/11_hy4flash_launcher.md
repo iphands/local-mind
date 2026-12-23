@@ -1,7 +1,8 @@
 # Plan 11 — Hy4-flash launcher: `./run-hy4`
 
-> **Status**: in-progress
+> **Status**: abandoned
 > **Created**: 2026-11-20
+> **Revised**: 2026-12-23 — **abandoned 2026-12-23 (owner decision, Plan 38): the owner removed the Hy4-flash pack, and `./run-hy4-flash` went with it.** Closed at 3/5 tasks (T1, T2, T5); the long-prompt boot of T3 never came. `pack_arch`, gate step 5b and `./preload` came from here and stay.
 > **Revised**: 2026-11-20 — T5 added at the owner's request after T3's stall: `./preload`, which reads a pack's `engram` section so the NFS server caches it. Scope gains `preload` (new).
 > **Depends on**: Plan 10 T1 (the v0.5.0 image, `cu1343-sm120-ad274aa`: the first pin that builds `hy4flash`); Plan 01 (`./run`, `lib/common.sh`, gate steps 4–6)
 > **Goal**: `./run-hy4` serves a Hy4-flash `.basalt` pack on `:8700` with flags that model accepts, `./run` and `./run-hy4` each refuse the other's pack by name, the gate checks a launcher's flags against the pack's own adapter, and one owner boot with a real reply is recorded.

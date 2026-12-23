@@ -1,6 +1,6 @@
 # Plan 38 — Remove `./run-hy4-flash`; let the gate check launchers whose pack is not on disk
 
-> **Status**: in-progress
+> **Status**: done
 > **Created**: 2026-12-23
 > **Depends on**: Plan 37 T1 (the `14a54d7` image the gate runs on); Plan 34 (the launcher names)
 > **Goal**: `./run-hy4-flash` is gone from the tree and from every live reference, the other launchers stay, and the project gate passes with no skipped step while the Flash-Next, Inkling 2 Mini and DeepSeek-V4.1-Flash packs are absent.
@@ -105,6 +105,6 @@ passes the gate alone.
 
 ## Verification Checklist
 
-- [ ] T1: no `run-hy4-flash` in the tree; gate 1–6 with 2c and 5b pass with no `FAIL`; controls fail
-- [ ] T2: Plans 11 and 17 in `abandoned/`, each harvested fact re-read (Rule D)
-- [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
+- [x] T1: no `run-hy4-flash` in the tree; gate 1–6 with 2c and 5b pass with no `FAIL`; controls fail
+- [x] T2: Plans 11 and 17 in `abandoned/`, each harvested fact re-read (Rule D)
+- [x] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

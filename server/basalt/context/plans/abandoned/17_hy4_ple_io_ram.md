@@ -1,6 +1,7 @@
 # Plan 17 — Hy4-flash holds its Engram table in RAM: `--ple-io ram` in `./run-hy4`
 
-> **Status**: in-progress
+> **Status**: abandoned
+> **Revised**: 2026-12-23 — **abandoned 2026-12-23 (owner decision, Plan 38): the owner removed the Hy4-flash pack, and `./run-hy4-flash` went with it.** Closed at 1/3 tasks; whether `--ple-io ram` answers a long Hy4-flash prompt from NFS was never shown.
 > **Created**: 2026-11-28
 > **Depends on**: Plan 16 T2 (the v0.6.0 image: the first engine that takes `--ple-io` for Hy4-flash); Plan 11 (`./run-hy4`, gate step 5b)
 > **Goal**: `./run-hy4` passes `--ple-io ram` by default, so the engine reads the Engram table once at start and locks it in RAM, and a prompt of 14,150 tokens or more is answered from the NFS pack with no `./preload` run first.

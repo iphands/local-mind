@@ -2,9 +2,9 @@
 
 ## Overview
 
-- Status: 50% complete (1/2 tasks)
+- Status: 100% complete (2/2 tasks), closed 2026-12-23
 - Start date: 2026-12-23
-- Plan: `context/plans/38_remove_run_hy4_flash.md`
+- Plan: `context/plans/completed/38_remove_run_hy4_flash.md`
 - Evidence: the table below; gate output in `captures/` (gitignored)
 
 ## Resume Instructions
@@ -19,7 +19,7 @@
 | # | Task | File / Module | Status | Notes |
 |---|------|---------------|--------|-------|
 | 1 | T1: remove the launcher; stand-in packs in the gate | `run-hy4-flash`, `preload`, `run-*`, `scripts/stand-in-packs`, `RULES.md`, `README.md`, `AGENTS.md` | done | Launcher deleted; the five others refuse a Hy4-flash pack and say no launcher serves it; `./preload` needs a pack named. `scripts/stand-in-packs` writes 4 MiB stand-ins for the three kept launchers whose packs are gone, and gate 4, 5 and 5b use them. Expected count `13 b` → `12 b`. Full gate 1–6 with 2c and 5b: no `FAIL` (Evidence) |
-| 2 | T2: harvest and close | `context/`, `SERIES.md`, Plans 11, 12, 17 | pending | |
+| 2 | T2: harvest and close | `context/`, `SERIES.md`, Plans 11, 12, 17 | done | Plans 11 and 17 → `abandoned/`; Plan 12 T4 `skipped`; `distilled.md` § *A 4 MiB stand-in pack is enough to check a launcher's flags*, the rename table and the Hy4-flash entry; `pitfalls.md`'s two Hy4-flash entries. The `./run-hy4` boots that other open plans still list are no longer owed (`SERIES.md`) |
 
 **Status values**: `pending` | `in-progress` | `done` | `blocked` | `skipped` | `invalid` —
 the last three always carry a reason in the row's Notes cell.

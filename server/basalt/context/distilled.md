@@ -308,6 +308,7 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
 
 ## Hy4-flash on this card: every expert in VRAM, 106 s load from NFS; prompts need local NVMe [LIVE 2026-11-20][SOURCE]
 
+- *2026-12-23:* `./run-hy4-flash` and its pack are gone (Plan 38); what follows is the record of the 2026-11-20 boot.
 - From v0.5.0 (`ad274aa`) Basalt builds four models and this project serves two: Flash-Next (`./run`)
   and Hy4-flash (`./run-hy4`, Plan 11). **Supersedes the heading "Basalt loads only
   Qwen3.8-Flash-Next" above for the built pin**; that entry stands for `dc047a77`.
@@ -329,7 +330,7 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
   `O_DIRECT` keeps cosmo's own page cache out of it.
 - Means: Hy4-flash fits this card whole; for real prompts the pack must be local, or its `engram`
   section must be in noir's page cache.
-  Src: `context/plans/11_hy4flash_launcher_tracker.md` Evidence.
+  Src: `context/plans/abandoned/11_hy4flash_launcher_tracker.md` Evidence.
 
 ## Inkling 2 Mini packs: v0.6.0 decodes NVFP4 and MXFP8 experts only; the MX8 pack serves, the 0.5.5 pack needs an older image [SOURCE][LIVE 2026-11-28]
 
@@ -393,6 +394,17 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
   The host's `python3` 3.14.10 lacks `regex`, `numpy` and `psutil`, so test modules that need
   `regex` do not load there; the image's venv has them and ships `serve/tests`.
 
+## A 4 MiB stand-in pack is enough to check a launcher's flags against the engine [LIVE 2026-12-23][SOURCE]
+
+- `basalt --model <pack> <flags> --gpu-plan` parses a model's flags before it looks for a card or a weight, so a pack with only a header
+  and `meta` gets the real pack's verdict: good flags end at `gpu 0: CUDA sees 0 of the 1 GPUs chosen`, bad ones at the engine's own refusal.
+- What the file needs at `14a54d7` (`include/basalt/core/model_format.hpp`, `src/core/model_file.cpp`): 64 KiB or more, every section at a
+  multiple of 2 MiB, `file_bytes` right, and `general.architecture` in `meta`. DeepSeek also needs `deepseek41.context_length`, or any
+  `--max-context` above 8192 is refused.
+- `scripts/stand-in-packs` writes them for the gate when a kept launcher's default pack is not on disk (Plan 38). It proves flags only: no
+  load, no expert format.
+  Src: `context/plans/completed/38_remove_run_hy4_flash_tracker.md` Evidence.
+
 ## The launchers carry the models' full names from Plan 34; earlier records use the old ones [REPO 2026-12-19]
 
 - Renamed on 2026-12-19 (Plan 34 T1, `ef18e44`), behaviour unchanged (each launcher's dry-run docker command byte for byte the same):
@@ -401,7 +413,7 @@ point is `CMakeLists.txt` (287 commits, `unassigned` in the manifest).
   |---|---|---|
   | `./run` | `./run-qwen3.8-flash-next` | Qwen3.8-Flash-Next (`qwen4exp`) |
   | `./run-qwen4` | `./run-qwen4-35b-a3b` | Qwen4-35B-A3B (`qwen4exp`), a preset that execs the one above |
-  | `./run-hy4` | `./run-hy4-flash` | Hy4-flash (`hy4flash`) |
+  | `./run-hy4` | `./run-hy4-flash`, removed at Plan 38 (2026-12-23) | Hy4-flash (`hy4flash`) |
   | `./run-ink` | `./run-inkling2-mini` | Inkling 2 Mini (`inkling2`) |
   | `./run-deepseek` | `./run-deepseek-v4.1-flash` | DeepSeek-V4.1-Flash (`deepseek41`) |
   | `./run-m5` | `./run-mistral5-nano` | Mistral 5 Nano Preview (`mistral5`) |

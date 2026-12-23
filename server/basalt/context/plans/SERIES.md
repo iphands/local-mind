@@ -24,7 +24,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 > **Widened (owner request, 2026-11-20):** also serve Tencent's **Hy4-flash**, which Basalt builds from
 > v0.5.0 on, through a second launcher, `./run-hy4` (Plan 11). The out-of-scope note above predates
 > that release: Basalt now loads four model families, and this project serves two of them. `.ninfer`
-> files are still NInfer's.
+> files are still NInfer's. *(2026-12-23: the Hy4-flash launcher was removed with its pack, Plan 38.)*
 >
 > **Ordering principle:** boot before tune — a pinned image and a `./run` that boots a pack land
 > before any setting is called optimized.
@@ -34,6 +34,10 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 <!-- One line per in-progress plan, in the order they should be worked:
      - **Plan NN** — <title>: in progress, X/Y tasks done; next TN (<short title>).
      When nothing is in progress: "None in progress — next up: Plan NN (`/hands-plan resume NN`)." -->
+
+*2026-12-23 (Plan 38):* `./run-hy4-flash` (`./run-hy4` in older entries) and its pack are gone; the boots of it that entries below still
+list are no longer owed. The packs of `./run-qwen3.8-flash-next`, `./run-inkling2-mini` and `./run-deepseek-v4.1-flash` are gone too, but those
+launchers stay: their owed boots wait until a pack is back.
 
 - **Plan 08** — Repin Basalt to v0.4.1 and rebuild: in progress, 3/5 tasks done (T1: `./run` honours a
   pack argument again; T2: pin at `d3b7574`, image `cu1343-sm120-d3b7574` built, gate 1–6 pass on it; T4:
@@ -47,12 +51,7 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 12** — Buffered-io patch: in progress, 2/5 tasks done (T1: `patches/0001`, the Dockerfile
   step, `./build`'s fit check; T2: `BUFFERED_IO=1` by default in `./run`, `./run-hy4`, `./preload`);
   next **T3**, **blocked on the owner's `./build`** (the image on disk has no patch, so the switch
-  does nothing yet), then **T4**, the owner's Hy4-flash boot from NFS.
-- **Plan 11** — Hy4-flash launcher `./run-hy4`: in progress, 3/5 tasks done (T1: the launcher,
-  `pack_arch`, gate step 5b; T2: `./run` refuses a Hy4-flash pack; T5: `./preload`); **T3 is blocked
-  on the owner**: the first boot loaded and answered a short prompt, then a 14,150-token prompt stalled
-  on Engram reads from NFS. It needs `./preload` (or a local copy), a boot, and a quoted reply. Then
-  T4, harvest and close.
+  does nothing yet), then T5; T4, a Hy4-flash boot, is skipped (Plan 38).
 - **Plan 13** — Repin Basalt to v0.5.5 and rebuild: in progress, 1/3 tasks done (T1: pin at `ff0b978`,
   image `cu1343-sm120-ff0b978` built with the buffered-io patch, gate 1–6 with 5b pass on it); **T2 is
   half recorded and blocked on the owner**: `./run` serves on the new image (engine 0.5.5, buffered reads,
@@ -72,10 +71,6 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
   the owner**: `./run-ink` with the 0.5.5 pack failed every request (v0.6.0 decodes NVFP4/MXFP8 experts
   only), and with the MX8 pack it serves (Plan 18 T2; 609 requests, all `end=stop`, from 2026-11-28 to
   2026-12-02). `./run` and `./run-hy4` have not been booted on it. Then T4, harvest and close.
-- **Plan 17** — Hy4-flash Engram table in RAM (`--ple-io ram` in `./run-hy4`): in progress, 1/3 tasks done
-  (T1: `PLE_IO=ram` by default, gate steps 4 and 5b, README; the v0.6.0 engine's parser takes it for the
-  real pack); **T2 is blocked on the owner**: `./run-hy4` from NFS with no `./preload`, then a prompt of
-  14,150 tokens or more. Then T3.
 - **Plan 19** — Repin Basalt to v0.6.2: in progress, 2/4 tasks done (T1: `./run-ink`'s pack-format
   check names Basalt 0.6.0 as the engine that cannot decode a Q8_0 layer, and still refuses with no
   `IMAGE_OVERRIDE`; T2: pin at `9085245`, image `cu1343-sm120-9085245` built by the owner on
@@ -133,8 +128,6 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 37** — Repin Basalt to v0.11.0 (`14a54d7`): in progress, 2/3 tasks done (T1: pin, the owner's image
   `cu1343-sm120-14a54d7`, gate 1–6 with 2c and 5b pass since Plan 38 T1; T2: the owner's `./run-two` served 734 requests on it,
   733 `end=stop`). Next **T3**, harvest and close.
-- **Plan 38** — Remove `./run-hy4-flash`; stand-in packs in the gate for launchers whose pack is not on disk: in progress, 1/2 tasks
-  done (T1: launcher gone, gate 1–6 pass with three launchers on stand-ins); next **T2**, harvest and close.
 
 ## Plans <!-- hp:plans -->
 
@@ -152,13 +145,13 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 08 | Repin Basalt to v0.4.1 and rebuild the image | 01 | in-progress | `dc047a7` → `d3b7574` (v0.4.1 tag commit, 698 commits on). Owner builds and boots; T4 abandons Plans 02/03 and registers the re-audit. |
 | 09 | Basalt vendor audit of the v0.4.1 pin `d3b7574`: static reading + runtime observation | 08 | pending | Row only, no plan file yet. Re-targets Plans 02 + 03; reuses `context/audit/scripts/` and the canary method; starts with tag signature + tree identity. |
 | 10 | Repin Basalt to v0.5.0 and rebuild the image | 01 | in-progress | `d3b7574` → `ad274aa` (v0.5.0 tag commit, 206 commits on). Owner builds and boots. Plan 08's open rows and Plan 09's target left for later (owner, 2026-11-20). |
-| 11 | Hy4-flash launcher: `./run-hy4` | 10 (T1's image) | in-progress | `./run` passes Flash-Next's flags, which Hy4-flash refuses (`--ple-io`, `--kv int8`). Second launcher, per-pack flag check in the gate (step 5b), one owner boot. |
+| 11 | Hy4-flash launcher: `./run-hy4` | 10 (T1's image) | abandoned | 2026-12-23: pack and launcher removed (Plan 38). `./run` passes Flash-Next's flags, which Hy4-flash refuses (`--ple-io`, `--kv int8`). Second launcher, per-pack flag check in the gate (step 5b), one owner boot. |
 | 12 | Local patch: a switch that stops Basalt's `O_DIRECT` reads | 10 (T1), 11 | in-progress | `BASALT_BUFFERED_IO=1`, a 3-file patch applied in the image build; the launchers and `./preload` turn it on. Owner rebuild and one Hy4-flash boot from NFS. |
 | 13 | Repin Basalt to v0.5.5 and rebuild the image | 10 (T1), 12 (T1) | in-progress | `ad274aa` → `ff0b978` (v0.5.5 tag commit, 177 commits on; a fifth model, Inkling 2 Mini). The patch fits unchanged. Owner builds and boots. |
 | 14 | Inkling 2 Mini launcher: `./run-ink` | 13 (T1's image), 11 | in-progress | Third launcher, for the model v0.5.5 added: `--kv fp16`, no table flags; refuses a pack still downloading. Gate step 4 on synthetic packs until the real one lands; one owner boot. |
 | 15 | Repin Basalt to v0.5.7 and rebuild the image | 13 (T1), 12 (T1), 14 (T1–T3) | in-progress | `ff0b978` → `400b411` (v0.5.7 tag commit, 251 commits and two releases on). `--gpu 0` is untouched by its multi-GPU break; the patch fits unchanged. Owner builds and boots. |
 | 16 | Repin Basalt to v0.6.0: the pin, the build flag, the patch and the slot flag | 15 (T1), 12 (T1), 11, 14 | in-progress | `400b411` → `111b050` (289 commits on). `-DBASALT_MODELS` is required, `--slot-full-context` is gone, `patches/0001` no longer fits. New: an always-on request monitor on the open port. |
-| 17 | Hy4-flash holds its Engram table in RAM: `--ple-io ram` in `./run-hy4` | 16 (T2's image), 11 | in-progress | The engine takes the flag for Hy4-flash from v0.6.0. `PLE_IO=ram` by default, as `./run` has it; one owner boot from NFS without `./preload` — the boot Plans 11 and 12 also wait on. |
+| 17 | Hy4-flash holds its Engram table in RAM: `--ple-io ram` in `./run-hy4` | 16 (T2's image), 11 | abandoned | 2026-12-23: pack and launcher removed (Plan 38). The engine takes the flag for Hy4-flash from v0.6.0. `PLE_IO=ram` by default, as `./run` has it; one owner boot from NFS without `./preload` — the boot Plans 11 and 12 also wait on. |
 | 18 | Inkling 2 Mini on v0.6.0: refuse a pack its decode cannot run, then serve the MX8 pack | 16 (T2, T3's finding), 14 | done | The 0.5.5 pack (Q8_0 experts in layers 20–23) loads on v0.6.0 and fails every request: `./run-ink` reads the pack's `experts.layout` and refuses it. The MX8 pack (sha256 the card's) is the default and served on v0.6.0 on 2026-11-28, first seven requests `end=stop`. → `completed/`. |
 | 19 | Repin Basalt to v0.6.2 and rebuild the image | 16 (T2), 12 (T1), completed 18 | in-progress | `111b050` → `9085245` (v0.6.2 tag commit, 507 commits and two releases on). The patch fits unchanged; no flag removed; two more models built. `./run-ink`'s pack-format words follow the engine. Owner builds and boots. |
 | 20 | Inkling 2 Mini serves four slots by default: `PARALLEL=4` in `./run-ink` | 19 (T2's image), 14 | in-progress | Owner request. The slots share one KV pool; by the engine's own sizing all four reach 362,144 at once with every expert on the card. One owner boot. |
@@ -173,7 +166,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
 | 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | done | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. T5 (revision): → `main` `ae6bfba` (v0.10.0 and 2), 178 more, patches unchanged. Owner builds and boots. Closed 2026-12-19 on `ae6bfba` (v0.10.0); `loader-test`'s card cases skipped on the owner's word (Follow-up). |
-| 38 | Remove `./run-hy4-flash`; let the gate check launchers whose pack is not on disk | 37 (T1), 34 | in-progress | Owner request, after deleting four packs. The other launchers stay; the gate checks three of them on stand-in packs the engine's parser accepts. |
+| 38 | Remove `./run-hy4-flash`; let the gate check launchers whose pack is not on disk | 37 (T1), 34 | done | Owner request, after deleting four packs. The other launchers stay; the gate checks three of them on stand-in packs the engine's parser accepts. |
 | 37 | Repin Basalt to v0.11.0 (`14a54d7`) and rebuild the image | 36 (T1), 12 (T1), 25 (T4) | in-progress | `313e289` → `14a54d7`, 402 commits on. No flag removed; both patches apply unchanged. No launcher default moves. Owner builds and boots. |
 | 36 | Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits), re-fit both patches, and rebuild the image | 31 (T5), 12 (T1), 25 (T4) | in-progress | `ae6bfba` → `313e289`. No flag removed; upstream moved the POSIX `DirectFile` into its own file, so both patches re-fitted for context alone. |
 | 35 | `./run-two`: Muse Glimmer 1.5 on :8700 and Qwen4-35B-A3B on :8710, one card | 33, 34, 31 (T5) | done | Owner request. Both through the launchers' env knobs; `--kv-pool full` on both so neither grows into the other's VRAM; Muse first. About 81 of 96 GiB by the recorded starts. Closed 2026-12-19: 83.7 of 95.6 GiB, flat under both at once; tool calls on both. |
@@ -342,6 +335,8 @@ inherits their method. *(The 2026-11-05 chain, with 03 gating 02's verdict, is i
 |------|--------|---------------|------|
 | 02 — Basalt vendor audit | Owner decision at the repin (Plan 08). The pin moved from `dc047a7` to `d3b7574` (v0.4.1): 698 commits between them, most of `src/` moved into per-model folders, two models added. The 862-file manifest, the census and the 5 finished tasks (T0–T3, T13) describe a tree we no longer build; finishing the read would audit code the server does not run. Not a failure of method. `audit/posture.md` still applies. | Plan 09 | 2026-11-16 |
 | 03 — Basalt audit, runtime half | Same decision. Never started; it was to observe the `dc047a7` image, which is now only the rollback image. | Plan 09 | 2026-11-16 |
+| 11 — Hy4-flash launcher | Owner decision: the pack was deleted, so the launcher went. Not a failure: it served short prompts from NFS; the long-prompt boot (T3) never came. `pack_arch`, gate step 5b and `./preload` stay. | Plan 38 | 2026-12-23 |
+| 17 — Hy4-flash Engram table in RAM | Same decision. `--ple-io ram` was passed by the launcher but never booted. | Plan 38 | 2026-12-23 |
 
 *(Record the reason. A plan dropped without one gets re-attempted six months later by someone who
 doesn't know it failed.)*
