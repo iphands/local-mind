@@ -8,7 +8,7 @@ Plan status: `pending` | `in-progress` | `blocked` | `done` | `abandoned`.
 Plans further out are intentionally light: an untouched pending plan is a **hypothesis, not a
 contract** — re-read and revise it before starting (RULES.md Rule C).
 
-**Next free plan number: `06`.** <!-- hp:next-free -->
+**Next free plan number: `07`.** <!-- hp:next-free -->
 
 > **North star (user directive, 2026-10-16):** An OpenAI-compatible reverse proxy for LLM
 > backends (VLLM, llama.cpp); fixes malformed model responses and collects/exports inference
@@ -39,6 +39,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 03 | columnar compact stats + honest vLLM prefill | Plan 1 | in-progress | Plan 01's columnar claim and prefill fix are both false on the live vLLM backend |
 | 04 | bug-hunt wave: panic guards, fix-layer fidelity, stats semantics | N/A | done | all 11 fixes committed + pinned; harvest in `completed/04_bug_hunt_wave_tracker.md`; one follow-up row owed (passthrough hop-by-hop) |
 | 05 | `just run-two`: one proxy, two backends | N/A | in-progress | Owner request. Muse `:8700` by default, Qwen4 `:8710` for neckbeard, hoodie and light, through the `cosmo-alt` alias; `runstream` unchanged. |
+| 06 | augmenter base repair | N/A | pending | Fail open, keep every request field, one side call per user message, earlier messages stay byte-identical. |
 
 ## Abandoned / Superseded <!-- hp:abandoned -->
 
