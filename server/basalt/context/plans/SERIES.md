@@ -130,10 +130,9 @@ contract** — re-read and revise it before starting (RULES.md Rule C).
 - **Plan 36** — Repin Basalt to `main` at `313e289` (v0.10.0 and 278 commits): in progress, 2/3 tasks done (T1: pin `313e289`, both
   patches re-fitted for context (`c5b322e36862`, `52c59f2526ea`), the owner's image `cu1343-sm120-313e289` built 2026-12-20, gate 1–6
   with 2c and 5b pass on it). T2: the owner's `./run-two` served 160 requests on each server, 319 of 320 `end=stop`. Next **T3**, harvest and close.
-- **Plan 37** — Repin Basalt to v0.11.0 (`14a54d7`): in progress, 0/3 tasks done. T1: pin and README committed, the
-  owner's image `cu1343-sm120-14a54d7` built 2026-12-22; gate 4 and 5b fail because the default packs of four launchers are not on disk
-  (the same on the old pin). **Next: the owner's call on those packs**, then T3.
-  T2: the owner's `./run-two` served 734 requests on it, 733 `end=stop`.
+- **Plan 37** — Repin Basalt to v0.11.0 (`14a54d7`): in progress, 2/3 tasks done (T1: pin, the owner's image
+  `cu1343-sm120-14a54d7`, gate 1–6 with 2c and 5b pass since Plan 38 T1; T2: the owner's `./run-two` served 734 requests on it,
+  733 `end=stop`). Next **T3**, harvest and close.
 - **Plan 38** — Remove `./run-hy4-flash`; stand-in packs in the gate for launchers whose pack is not on disk: in progress, 1/2 tasks
   done (T1: launcher gone, gate 1–6 pass with three launchers on stand-ins); next **T2**, harvest and close.
 

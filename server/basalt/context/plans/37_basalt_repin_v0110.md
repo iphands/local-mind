@@ -152,7 +152,7 @@ write here. Then `git mv` to `completed/` and mark `SERIES.md`.
 
 ## Verification Checklist
 
-- [ ] T1: the image's `ai.basalt.ref` label is `14a54d72362ff3c92d15acc19fd3054cf20bc3b6`, `ai.basalt.patches` names both patches at their present hashes, `--version` says `v0.11.0`, gate 1–6 with 2c and 5b pass on it and the controls of 5 and 5b fail
-- [ ] T2: a launcher on that image loads its pack and serves requests `end=stop`
+- [x] T1: the image's `ai.basalt.ref` label is `14a54d72362ff3c92d15acc19fd3054cf20bc3b6`, `ai.basalt.patches` names both patches at their present hashes, `--version` says `v0.11.0`, gate 1–6 with 2c and 5b pass on it and the controls of 5 and 5b fail
+- [x] T2: a launcher on that image loads its pack and serves requests `end=stop`
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing (Rule D)
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)
