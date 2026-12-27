@@ -55,7 +55,7 @@ Reviewers have read-only access (grep, glob, read) and cannot modify files. The 
 ```
 .
 ├── bin/                        # Entry point scripts
-│   ├── opencode                # Launch the OpenCode 2 dev container (default, :8082)
+│   ├── opencode                # Launch the OpenCode 2 dev container (default, :8082; ad-hoc :8880-8889)
 │   ├── opencode-legacy         # Launch the legacy OpenCode 1 + oh-my-opencode container (:8080)
 │   ├── build-container-opencode-base  # Shared base image (ocli-base)
 │   ├── build-container-opencode
