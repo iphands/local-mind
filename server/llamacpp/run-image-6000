@@ -12,7 +12,7 @@ MODEL=${1:-turbo-Q8_0}
 
 cd "$(dirname "$(realpath "$0")")"
 
-PORT=${PORT:-8710}
+PORT=${PORT:-8810}
 NAME=${NAME:-sd-server-6000}
 MODEL_DIR=$(realpath "${MODEL_DIR:-models/gguf}")
 TE=${TE:-Qwen3-VL-8B-Instruct-UD-Q5_K_XL.gguf}
