@@ -53,6 +53,8 @@ CONTAINER_ARGS=(
   # Container wall-clock: glibc tzset() honors TZ, so date/logs show Pacific (host is UTC)
   -e TZ=America/Los_Angeles
   -p 0.0.0.0:8082:8080
+  # Spare ports for ad-hoc servers: bind 0.0.0.0 (not localhost) in the container to be reachable
+  -p 0.0.0.0:8880-8889:8880-8889
   -v ${DATA}/config:/home/iphands/.config:rw
   -v ${DATA}/cache:/home/iphands/.cache:rw
   -v ${DATA}/local:/home/iphands/.local:rw
