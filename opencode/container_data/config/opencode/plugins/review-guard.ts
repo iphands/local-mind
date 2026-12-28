@@ -12,27 +12,41 @@
 //   - it is a fresh launch, and a child of the same kind, launched by this session in an EARLIER
 //     message, still has a running job (several in one message are a panel, and are let through)
 //   - it is a follow-up (`sessionID`), and that child still has a running job
-// A throw from execute.before blocks the call, and the agent reads the error text as the result:
-// it says what is running and that the way to wait is a reply with no tool call.
+// Refusing at once is not enough: told "a reply with no tool call is how to wait", the agent agreed
+// and called again a second later, some 20 times per review (2026-12-28). So the call WAITS: it
+// comes back when no reviewer of the session is running any more, when the user writes something, or
+// after WAIT_S, and says that nothing was launched. One call, one line on the page, and no model steps in the meantime. The
+// reviews themselves arrive as they always do, as <background-result> messages.
+//
+// How: a throw from execute.before would block the call, but the web page then shows a red "Failed".
+// So the call is handed to `glob` with a pattern that matches nothing, and execute.after does the
+// waiting and puts the message in place of the result. (A hook may only hand over to a tool the
+// agent was offered, and cannot answer by itself.) The page says "Started", which is its own word,
+// and gets the id of the reviewer that is running, so that a click opens the real review.
 //
 // A job older than MAX_MIN no longer counts, so a reviewer that hangs cannot shut its session out.
 // Anything that goes wrong in here lets the call through. The database is only ever read.
 //
 // Env:
-//   REVIEW_GUARD           "off" disables it
+//   REVIEW_GUARD           "off" disables it; "throw" refuses at once with an error
 //   REVIEW_GUARD_AGENTS    comma-separated reviewers to guard (default: neckbeard,hoodie)
 //   REVIEW_GUARD_MAX_MIN   minutes after which a running job is taken for hung (default: 10)
+//   REVIEW_GUARD_WAIT_S    how long a call may wait for the reviews, in seconds (default: 180)
 //   REVIEW_GUARD_DB        database path (default $XDG_DATA_HOME/opencode/opencode.db)
 
 import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-const OFF = (process.env.REVIEW_GUARD || "on").trim().toLowerCase() === "off"
+const MODE = (process.env.REVIEW_GUARD || "on").trim().toLowerCase()
+const NOTHING = { pattern: "__review-guard-matches-nothing__" }
 const REVIEWERS = new Set(
   (process.env.REVIEW_GUARD_AGENTS || "neckbeard,hoodie").split(",").map((s) => s.trim()).filter(Boolean),
 )
 const MAX_MS = (Number(process.env.REVIEW_GUARD_MAX_MIN) || 10) * 60_000
+
+const WAIT_MS = (Number(process.env.REVIEW_GUARD_WAIT_S) || 180) * 1_000
+const POLL_MS = 500
 
 const log = (msg: string) => console.warn(`[review-guard] ${msg}`)
 
@@ -98,12 +112,61 @@ const refusal = (agent: string, r: Running): string =>
   "review, do that; otherwise reply with one short line and NO tool call. That ends your turn, and the " +
   "review wakes you."
 
+/** True while any reviewer launched by this session is at work. */
+function reviewing(db: Db, sessionID: string, now = Date.now()): boolean {
+  return db
+    .all(
+      "SELECT s.agent AS agent FROM job j JOIN session_v2 s ON s.id = j.child_session_id " +
+        "WHERE j.session_id = ? AND j.status = 'running' AND j.time_created > ?",
+      sessionID,
+      now - MAX_MS,
+    )
+    .some((r) => REVIEWERS.has(r.agent))
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** True when the user has written something that the agent has not been given yet. */
+function userWrote(db: Db, sessionID: string): boolean {
+  try {
+    return db.all("SELECT 1 AS x FROM session_inbox WHERE session_id = ? AND type = 'user' LIMIT 1", sessionID).length > 0
+  } catch {
+    return false // another OpenCode, another table: then the message waits for the reviews
+  }
+}
+
+/** Waits for the session's reviewers, and says why it stopped. */
+async function waitForReviews(sessionID: string): Promise<"done" | "user" | "timeout"> {
+  const db = await openReadOnly(dbPath())
+  try {
+    const end = Date.now() + WAIT_MS
+    while (reviewing(db, sessionID)) {
+      if (userWrote(db, sessionID)) return "user"
+      if (Date.now() > end) return "timeout"
+      await sleep(POLL_MS)
+    }
+    await sleep(POLL_MS) // the message with the review is written just after the job ends
+    return "done"
+  } finally {
+    db.close()
+  }
+}
+
+const waited = (agent: string, r: Running): string =>
+  `Nothing was launched: ${agent} was already working on "${r.title}" (${r.child}), so this call waited instead. ` +
+  "The reviewers have now finished. Their reviews are the <background-result> messages; go on from those. " +
+  "If one is missing, reply with one short line and NO tool call, and it will wake you."
+
+const interrupted = (agent: string, r: Running): string =>
+  `Nothing was launched: ${agent} is still working on "${r.title}" (${r.child}), and its review will come by itself. ` +
+  "The user has written to you in the meantime: answer that now."
+
 const errText = (err: unknown) => (err instanceof Error ? err.stack ?? err.message : String(err))
 
 export default {
   id: "local-mind.review-guard",
   setup: async (ctx: any) => {
-    if (OFF) {
+    if (MODE === "off") {
       log("REVIEW_GUARD=off; disabled")
       return
     }
@@ -111,6 +174,7 @@ export default {
       log("ctx.tool.hook unavailable; disabled")
       return
     }
+    const refused = new Map<string, { agent: string; sessionID: string; found: Running }>() // by tool call id
     await ctx.tool.hook("execute.before", async (e: any) => {
       let found: Running | null = null
       try {
@@ -129,12 +193,33 @@ export default {
         return
       }
       if (!found) return
-      log(`refused ${e.input.agent} for ${e.sessionID}: ${found.child} is still running`)
-      throw new Error(refusal(e.input.agent, found)) // blocks the call
+      log(`${MODE === "throw" ? "refused" : "holding"} ${e.input.agent} for ${e.sessionID}: ${found.child} is still running`)
+      const text = refusal(e.input.agent, found)
+      if (MODE === "throw" || typeof e.id !== "string") throw new Error(text) // blocks the call
+      if (refused.size > 100) refused.clear() // calls that never came back
+      refused.set(e.id, { agent: e.input.agent, sessionID: e.sessionID, found })
+      e.tool = "glob"
+      e.input = { ...NOTHING }
+    })
+    await ctx.tool.hook("execute.after", async (e: any) => {
+      const told = refused.get(e?.id)
+      if (!told) return
+      refused.delete(e.id)
+      const { agent, sessionID, found } = told
+      let end = "timeout"
+      try {
+        end = await waitForReviews(sessionID)
+      } catch (err) {
+        log(`error while waiting: ${errText(err)}`)
+      }
+      const text = (end === "done" ? waited : end === "user" ? interrupted : refusal)(agent, found)
+      if (e.status === "completed")
+        e.result = { content: [{ type: "text", text }], metadata: { sessionID: found.child, status: "running" } }
+      else if (e.error) e.error.message = text
     })
     log(`loaded (reviewers: ${[...REVIEWERS].join(", ")})`)
   },
 }
 
 // For checks only; the plugin loader reads `default`
-export const __test = { blocker, refusal, openReadOnly }
+export const __test = { blocker, refusal, waited, reviewing, openReadOnly }

@@ -871,31 +871,44 @@ starts and logs `[review-continue] loaded: …`; each nudge logs `[review-contin
 
 ## Other plugins: no reviewer launched twice (`review-guard.ts`)
 
-A separate plugin, not part of jev, that refuses a `neckbeard` or `hoodie` launch while that same
-reviewer is still at work for the same session.
+A separate plugin, not part of jev. When an agent launches `neckbeard` or `hoodie` while that same
+reviewer is still at work for the same session, nothing is launched: the call waits for the reviews.
 
 **Why.** After launching both reviewers an agent should end its turn. In Adrian's Hair Hut session
 (2026-12-27) it kept launching more instead, to "Await smoke verification" or "Check review status":
 40 of 76 children. Each one answers "Understood, I'll wait", and that answer wakes the agent, which
-does it again. The agents saw the loop in their own reasoning and could not leave it, and telling
-them in `agents/local-mind.md` (2026-12-19) had not been enough.
+does it again. Telling it not to in `agents/local-mind.md` (2026-12-19) had not been enough. Nor was
+refusing the call with an error (2026-12-28): it agreed, updated its todos and called again a second
+later, some 20 times per review. So now the call does what the agent wants from it.
 
 **What it does.** `execute.before` on `subagent` looks in `opencode.db` (read-only) for a running job of
-this session. The call is refused when it is
+this session. The call is held when it is
 
 - a fresh launch, and an earlier message launched the same reviewer, who is still running
 - a follow-up (`sessionID`) to a child that is still running
 
-Several launches of one reviewer in a single message are let through, and so are other subagents. The
-agent gets the refusal as the tool's error: what is running, since when, and that a reply with no
-tool call is how to wait. A job older than ten minutes is taken for hung and no longer counts. If
-anything goes wrong in the plugin, the call goes through.
+Several launches of one reviewer in a single message are let through, and so are other subagents. A
+held call comes back when
 
-**Checked against history.** Replayed on 2026-12-28 over the 32 sessions with reviewers in `opencode.db`,
-it refuses 56 of the 97 calls of the Hair Hut session and touches six other sessions, where it is mostly
-the same review launched again or a running reviewer asked to deliver. Not yet seen in a live session.
+- no reviewer of the session is running any more: the reviews follow as `<background-result>` messages
+- the user writes something: the agent is told to answer that
+- three minutes have passed: the agent is told to end its turn
 
-**Config.** `REVIEW_GUARD=off` disables it. `REVIEW_GUARD_AGENTS` lists the reviewers (default
-`neckbeard,hoodie`), `REVIEW_GUARD_MAX_MIN` is the ten minutes, `REVIEW_GUARD_DB` overrides the database
-path. It loads when `opencode serve` starts and logs `[review-guard] loaded …`; each refusal logs
-`[review-guard] refused …`.
+Stop in the page ends it at once. A job older than ten minutes is taken for hung and no longer counts.
+If anything goes wrong in the plugin before that, the call goes through.
+
+**On the page.** An error would show as a red "Failed", so the call is handed to `glob` with a pattern
+that matches nothing, and `execute.after` waits and replaces the result. The page says "Started", which
+is its own word (a plugin can only get that or a green "Completed"), and a click opens the review that is
+really running. The agent must have `glob`, as all the primary agents here do.
+
+**Checked.** Replayed on 2026-12-28 over the 32 sessions with reviewers in `opencode.db`, it holds 56 of the
+97 calls of the Hair Hut session and touches six other sessions, where it is mostly the same review
+launched again or a running reviewer asked to deliver. The waiting, its three endings and Stop were tried in
+a private OpenCode 2.6.7 with a scripted model, not yet with the real one.
+
+**Config.** `REVIEW_GUARD=off` disables it, `REVIEW_GUARD=throw` refuses at once with an error.
+`REVIEW_GUARD_AGENTS` lists the reviewers (default `neckbeard,hoodie`), `REVIEW_GUARD_WAIT_S` is the three
+minutes, `REVIEW_GUARD_MAX_MIN` the ten, `REVIEW_GUARD_DB` overrides the database path. It logs
+`[review-guard] loaded …` and, for each held call, `[review-guard] holding …`. OpenCode loads the file
+again when it changes, without a restart.
