@@ -10,7 +10,10 @@
 //
 //   1. Reminder (tool `execute.after` on todowrite): while todos remain, one line is added
 //      to the todowrite result -- the newest text the model reads before it writes the
-//      block -- saying the block must travel with the next tool call.
+//      block -- saying the block must travel with the next tool call. Not while a reviewer
+//      is running: then ending the turn is right, and the line, read as "always call a
+//      tool", seems to have helped drive an agent to launch 40 subagents just to wait
+//      (2026-12-27; see review-guard.ts).
 //   2. Auto-continue (`session.execution.succeeded`): when a turn ends in exactly the stall
 //      shape, one synthetic message tells the agent to carry on. The shape, all of:
 //        - the last message is from a watched agent, finish "stop", no tool call
@@ -46,8 +49,10 @@ const BLOCK = /Reviewers consulted:/
 const SETTLE_MS = 400 // let the turn's last rows land, and a human who is typing win
 
 const REMINDER =
-  "[turn rule] A reply with no tool call ends your turn and nothing restarts it. If you still owe " +
-  "the Reviewers consulted block, it goes in your next reply together with the next tool call."
+  "[turn rule] No reviewer is running now, so a reply with no tool call would end your turn and nothing would " +
+  "restart it. If you still owe the Reviewers consulted block, it goes in your next reply together with " +
+  "the next tool call. (While a reviewer is running it is the other way round: a reply with no tool call " +
+  "is how you wait.)"
 
 const NUDGE_DESCRIPTION = "auto-continue: the turn ended on the Reviewers consulted block"
 const NUDGE_TEXT =
@@ -100,6 +105,9 @@ function endsOnBlock(text: string): boolean {
   return !/\n[ \t>]*\n[ \t>]*\S/.test(text.slice(at))
 }
 
+const jobRunning = (db: Db, sessionID: string): boolean =>
+  db.all("SELECT 1 AS x FROM job WHERE session_id = ? AND status = 'running' LIMIT 1", sessionID).length > 0
+
 type Verdict = { nudge: boolean; reason: string; messageID?: string }
 
 // Decides from the session's stored messages whether its turn just ended in the stall shape.
@@ -144,8 +152,7 @@ function decide(db: Db, sessionID: string, opts: { throughSeq?: number; checkJob
     return { nudge: false, reason: "this turn was already started by a nudge" }
 
   if (opts.checkJobs !== false) {
-    const running = db.all("SELECT 1 AS x FROM job WHERE session_id = ? AND status = 'running' LIMIT 1", sessionID)
-    if (running.length) return { nudge: false, reason: "a background job is still running" }
+    if (jobRunning(db, sessionID)) return { nudge: false, reason: "a background job is still running" }
   }
   return { nudge: true, reason: "turn ended on the block after a todowrite, todos open", messageID: last.id }
 }
@@ -174,10 +181,19 @@ export default {
     }
 
     if (typeof ctx.tool?.hook === "function") {
-      await ctx.tool.hook("execute.after", (e: any) => {
+      await ctx.tool.hook("execute.after", async (e: any) => {
         try {
           if (e?.tool !== "todowrite" || e.status !== "completed" || !e.result) return
           if (!AGENTS.has(e.agent) || !openTodos(e.input?.todos)) return
+          const path = dbPath()
+          if (typeof e.sessionID === "string" && existsSync(path)) {
+            const db = await openReadOnly(path)
+            try {
+              if (jobRunning(db, e.sessionID)) return
+            } finally {
+              db.close()
+            }
+          }
           e.result = withText(e.result, REMINDER)
         } catch (err) {
           log(`reminder error, passing through: ${errText(err)}`)

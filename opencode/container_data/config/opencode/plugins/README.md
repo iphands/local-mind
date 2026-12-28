@@ -843,9 +843,10 @@ repeats them anyway.
 **What it does.**
 
 1. **Reminder.** `execute.after` on `todowrite`, for the watched agents only and only while todos are
-   still open: one line is added to the tool result saying a reply with no tool call ends the turn
-   and the block must travel with the next tool call. It is the newest text the model reads before
-   it writes the block.
+   still open and no background job of the session is running: one line is added to the tool result
+   saying a reply with no tool call ends the turn and the block must travel with the next tool call.
+   It is the newest text the model reads before it writes the block. (Until 2026-12-28 it was added
+   while reviewers were running too, when ending the turn is the right thing to do.)
 2. **Auto-continue.** On `session.execution.succeeded` the plugin reads the session's last messages
    (read-only, from `opencode.db`) and sends one synthetic message telling the agent to carry on,
    but only when all of this holds:
@@ -867,3 +868,34 @@ repeats them anyway.
 reminder. `REVIEW_CONTINUE_AGENTS` is a comma-separated list of agents to watch (default
 `local-mind,kid-localmind`; the second is Adrian's, in `~/prog/tggame/.opencode/agents/`). `REVIEW_CONTINUE_DB` overrides the database path. It loads when `opencode serve`
 starts and logs `[review-continue] loaded: …`; each nudge logs `[review-continue] nudged ses_…`.
+
+## Other plugins: no reviewer launched twice (`review-guard.ts`)
+
+A separate plugin, not part of jev, that refuses a `neckbeard` or `hoodie` launch while that same
+reviewer is still at work for the same session.
+
+**Why.** After launching both reviewers an agent should end its turn. In Adrian's Hair Hut session
+(2026-12-27) it kept launching more instead, to "Await smoke verification" or "Check review status":
+40 of 76 children. Each one answers "Understood, I'll wait", and that answer wakes the agent, which
+does it again. The agents saw the loop in their own reasoning and could not leave it, and telling
+them in `agents/local-mind.md` (2026-12-19) had not been enough.
+
+**What it does.** `execute.before` on `subagent` looks in `opencode.db` (read-only) for a running job of
+this session. The call is refused when it is
+
+- a fresh launch, and an earlier message launched the same reviewer, who is still running
+- a follow-up (`sessionID`) to a child that is still running
+
+Several launches of one reviewer in a single message are let through, and so are other subagents. The
+agent gets the refusal as the tool's error: what is running, since when, and that a reply with no
+tool call is how to wait. A job older than ten minutes is taken for hung and no longer counts. If
+anything goes wrong in the plugin, the call goes through.
+
+**Checked against history.** Replayed on 2026-12-28 over the 32 sessions with reviewers in `opencode.db`,
+it refuses 56 of the 97 calls of the Hair Hut session and touches six other sessions, where it is mostly
+the same review launched again or a running reviewer asked to deliver. Not yet seen in a live session.
+
+**Config.** `REVIEW_GUARD=off` disables it. `REVIEW_GUARD_AGENTS` lists the reviewers (default
+`neckbeard,hoodie`), `REVIEW_GUARD_MAX_MIN` is the ten minutes, `REVIEW_GUARD_DB` overrides the database
+path. It loads when `opencode serve` starts and logs `[review-guard] loaded …`; each refusal logs
+`[review-guard] refused …`.
