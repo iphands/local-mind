@@ -842,14 +842,14 @@ repeats them anyway.
 
 **What it does.**
 
-1. **Reminder.** `execute.after` on `todowrite`, for `local-mind` only and only while todos are
+1. **Reminder.** `execute.after` on `todowrite`, for the watched agents only and only while todos are
    still open: one line is added to the tool result saying a reply with no tool call ends the turn
    and the block must travel with the next tool call. It is the newest text the model reads before
    it writes the block.
 2. **Auto-continue.** On `session.execution.succeeded` the plugin reads the session's last messages
    (read-only, from `opencode.db`) and sends one synthetic message telling the agent to carry on,
    but only when all of this holds:
-   - the last message is `local-mind`'s, with `finish: stop` and no tool call
+   - the last message is a watched agent's, with `finish: stop` and no tool call
    - its text ends on the block: nothing follows the "My decision" paragraph
    - the step before it, in the same turn, was a `todowrite` that left todos open
    - no background job of that session is still running (it would wake the session anyway)
@@ -865,5 +865,5 @@ repeats them anyway.
 
 **Config.** `REVIEW_CONTINUE=off` disables the plugin, `REVIEW_CONTINUE=remind` keeps only the
 reminder. `REVIEW_CONTINUE_AGENTS` is a comma-separated list of agents to watch (default
-`local-mind`). `REVIEW_CONTINUE_DB` overrides the database path. It loads when `opencode serve`
+`local-mind,kid-localmind`; the second is Adrian's, in `~/prog/tggame/.opencode/agents/`). `REVIEW_CONTINUE_DB` overrides the database path. It loads when `opencode serve`
 starts and logs `[review-continue] loaded: …`; each nudge logs `[review-continue] nudged ses_…`.

@@ -29,7 +29,8 @@
 //
 // Env:
 //   REVIEW_CONTINUE          "off" disables both parts; "remind" keeps only the reminder
-//   REVIEW_CONTINUE_AGENTS   comma-separated agent names to watch (default: local-mind)
+//   REVIEW_CONTINUE_AGENTS   comma-separated agent names to watch
+//                            (default: local-mind,kid-localmind; the kid one is tggame's)
 //   REVIEW_CONTINUE_DB       database path (default $XDG_DATA_HOME/opencode/opencode.db)
 
 import { existsSync } from "node:fs"
@@ -38,7 +39,7 @@ import { join } from "node:path"
 
 const MODE = (process.env.REVIEW_CONTINUE || "on").trim().toLowerCase()
 const AGENTS = new Set(
-  (process.env.REVIEW_CONTINUE_AGENTS || "local-mind").split(",").map((s) => s.trim()).filter(Boolean),
+  (process.env.REVIEW_CONTINUE_AGENTS || "local-mind,kid-localmind").split(",").map((s) => s.trim()).filter(Boolean),
 )
 const SOURCE = "review-continue" // metadata.source on the nudge; how a later turn recognises it
 const BLOCK = /Reviewers consulted:/
