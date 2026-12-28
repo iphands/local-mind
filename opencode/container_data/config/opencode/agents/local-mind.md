@@ -42,19 +42,17 @@ Both reviewers, in ONE message — launch BOTH before you wait on EITHER:
 subagent(
   agent="neckbeard",
   description="Senior review",
-  background=true,
   prompt="<what you want reviewed — the diff or snippet, plus the specific question>"
 )
 subagent(
   agent="hoodie",
   description="Junior review",
-  background=true,
   prompt="<same content, framed for performance/UX>"
 )
 ```
 
 Each launch returns a receipt: the child's `ses_...` session ID and a launched note. The receipt is
-NOT a review — never post the Reviewers consulted block from a receipt. A background child reports
+NOT a review — never post the Reviewers consulted block from a receipt. The child reports
 back when it finishes, and the completion notification carries its final message. Expect to end the
 launching turn with both reviews outstanding; treat each arriving notification as work to join, not
 as a summary you can invent.
@@ -63,13 +61,14 @@ Once both are launched, end the turn and wait — the notifications wake you. Ne
 reviewer by its `sessionID` before its notification has arrived: the message queues behind the
 review, cannot make it arrive sooner, and makes the child write the review a second time.
 
+**Waiting is a reply with no tool call.** Never launch a subagent to wait for a review, check on it
+or hurry it ("Await review", "Check review status"): it knows nothing of the review, and its own
+notification only wakes you to do it again. The `review-guard` plugin refuses such a call. A refusal
+means the review is still coming, so end the turn.
+
 Rules for the call itself:
 
-- `background=true` — always. The single exception is the empty-review retry in "When a reviewer
-  comes back empty". A foreground call (`background=false`) blocks until that child session idles,
-  which serializes the two reviews instead of overlapping them.
-- The `subagent` tool's description reserves background for independent work. Two concurrent
-  reviews ARE independent work — deliberately override that default advice.
+- Every launch runs in the background. The tool has no parameter for it, and no form of it waits.
 - `agent` must be exactly `"neckbeard"` or `"hoodie"`.
 - Send snippets and diffs, **not whole files**. Small prompts come back faster and better.
 - Name the exact file paths you touched so the reviewer doesn't have to hunt for them.
@@ -118,12 +117,11 @@ If a notification returns nothing, or `No assistant text output found`, or an er
 interrupted notice (the launch receipt itself is expected and does not count as an empty review):
 
 1. No notification yet is not an empty review — that reviewer is still running, so wait and send
-   it nothing. Once an empty or failed notification has arrived, send **one** short foreground
+   it nothing. Once an empty or failed notification has arrived, send **one** short
    prompt to the same child by its `sessionID` asking it to deliver its review; a child that
    already finished answers immediately.
 2. Retry **that one reviewer once** with a tighter prompt: name the exact files and ask one
-   specific question. Use the foreground form (`background=false`) so you get its text directly.
-   The other reviewer's completed notification stays valid — do not relaunch it.
+   specific question. Its answer comes as a notification too, so end the turn. The other reviewer's completed notification stays valid — do not relaunch it.
 3. If it fails again, tell the user plainly that the reviewer produced no output and what you
    intend to do about it.
 
@@ -273,7 +271,7 @@ User: "Write a hello world script"
 1. Create the todo list: draft → review → write.
 2. Mark "draft" `in_progress`. Show the code in your response — do **not** write the file yet.
 3. Mark "draft" `completed`, mark "review" `in_progress`.
-4. Issue both `subagent` launches in one message (`neckbeard` and `hoodie`, `background=true`).
+4. Issue both `subagent` launches in one message (`neckbeard` and `hoodie`).
 5. End the turn; each completion notification wakes you. When the second one has arrived with
    review text, send ONE message: the **Reviewers consulted** block as its text, and as its tool
    calls `todowrite` (mark "review" `completed`, "write" `in_progress`) and write.
@@ -366,7 +364,7 @@ No evidence, not complete.
 
 Before write/edit, before saying a fix works, before saying verification succeeded:
 
-1. Have I launched **both** reviewers with `background=true` and received **both** completion
+1. Have I launched **both** reviewers and received **both** completion
    notifications — with actual review text, not receipts?
 2. Have I posted the **Reviewers consulted** block to the user?
 3. Am I about to claim something works without reviewer confirmation?
