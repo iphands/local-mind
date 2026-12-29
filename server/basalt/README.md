@@ -398,7 +398,7 @@ agent's first 26 requests. These defaults are starting values (Plan 33), not tun
 ### Hy4.1-flash: `./run-hy4.1-flash`
 
 ```bash
-./run-hy4.1-flash                  # 4 slots, each up to 400000 tokens (one KV pool), fp16 KV, the Engram table in RAM, the NVFP4 pack
+./run-hy4.1-flash                  # 4 slots, each up to 400000 tokens (one KV pool), fp8 KV, the Engram table in RAM, the NVFP4 pack
 ./run-hy4.1-flash --single         # one slot
 DRY_RUN=1 ./run-hy4.1-flash        # every check, print the docker command, start nothing
 ./run-hy4.1-flash --help           # the knob table
@@ -413,7 +413,8 @@ Same container, port, alias, cache directory and refusals as `./run-mistral5-nan
 |---|---|---|
 | `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4.1-flash-NVFP4.basalt` | `serve <pack>`; must be a whole `hy4flash` pack — another model's pack is refused with a pointer to its launcher, an incomplete file with both byte counts |
 | `MAX_CONTEXT` | `400000` | `--max-context`, 1024 to 1048576 (the engine's own default is 8192); 400000 is Opencode's limit for `cosmo-6000` |
-| `KV` | `fp16` | `--kv` (`fp16`, `fp8`, `int8`, `nvfp4`): 14.6, 8.6, 9.2 and 5.8 KB a position, so 5.4, 3.2, 3.4 or 2.2 GiB at 400000. `fp16` is the engine's default and the closest to BF16; when memory is short take `int8`, which lost fewer top picks than `fp8` in upstream's check (0.33 points against 0.72); upstream calls `int8` and `nvfp4` experimental here |
+| `KV` | `fp8` | `--kv` (`fp16`, `fp8`, `int8`, `nvfp4`): 14.6, 8.6, 9.2 and 5.8 KB a position, so 5.4, 3.2, 3.4 or 2.2 GiB at 400000. `fp16` is the engine's default and the closest to BF16, but beside `VRAM_RESERVE_MIB` it leaves room for about 275,000 tokens (an estimate). `int8` lost fewer top picks than `fp8` in upstream's check on short chunks (0.33 points against 0.72), but upstream calls it and `nvfp4` experimental here, and only `fp16` and `fp8` have a long-context check (needles found in 253,410 tokens, on Hy4-flash) |
+| `VRAM_RESERVE_MIB` | `2560` | `--vram-reserve-mib`: what the KV cache leaves free on the card, where a picture is read (1,213 MiB up to 1,024 tokens, about 2 GiB for the largest, 4,096; an estimate). With every expert at home on the card the engine has no copies to lend a picture, and its own default, 512, let long conversations take the room: `no device memory for the image encoder` (2026-12-28) |
 | `PLE_IO` | `ram` | `--ple-io` (`ram`, `direct`): the Engram table, 64 rows a prompt token. `ram` holds its 59 GiB in RAM while the server runs; `direct` reads rows from the pack, which stalled a 14,150-token prompt from NFS with Hy4-flash (2026-11-20) |
 | `PARALLEL` | `4`; `1` with `--single` | `--max-running` (1..64). The slots share one KV pool. It always has room for one whole `MAX_CONTEXT`; past what is free it grows by taking expert copies off the card |
 | `EFFORT` | `high` | `--reasoning-effort` (`high`, `none`) for requests that name none; the model has no other level, and `low` to `max` from a request mean `high` |
@@ -423,9 +424,9 @@ Sampling is Tencent's (`temperature 0.9`, `top_p 1.0`) with `top_k 0`, `min_p 0`
 158,758,767,345 bytes, sha256 `42674d2f…44eb` (the model card's): 77.8 GiB of NVFP4 experts (512 a layer, top 16), the 59 GiB Engram table, 7.5
 GiB of dense weights, the DFly2.1 drafter and the vision encoder. Hy4-flash's pack of the same size held every expert on this card and left
 6.4 GiB free (2026-11-20), with nothing else on it. **Stop the image server for full speed**: with its 15 GiB on the card, about a fifth of the
-experts go to RAM (an estimate), where the CPU computes them, beside the Engram table's 59 GiB. To run both, start this with
-`EXTRA_ARGS='--vram-reserve-mib 3072'`: by default the experts fill the card to about 0.5 GiB, and an image needs more than that to decode. The drafter is on: `EXTRA_ARGS='--spec 0'` turns it off.
-These defaults are starting values (Plan 40), not measured here; no boot is recorded yet.
+experts go to RAM (an estimate), where the CPU computes them, beside the Engram table's 59 GiB. To run both, raise
+`VRAM_RESERVE_MIB`: the image server decodes in what stays free, and this model's pictures are read there too. The drafter is on: `EXTRA_ARGS='--spec 0'` turns it off.
+These defaults are starting values (Plan 40); no boot with this `KV` and `VRAM_RESERVE_MIB` is recorded yet.
 
 ### Two servers on one card: `./run-two`
 

@@ -2,6 +2,7 @@
 
 > **Status**: in-progress
 > **Created**: 2026-12-28
+> **Revised**: 2026-12-28 — T4 added: `KV=fp8` and `VRAM_RESERVE_MIB=2560` by default, after the first boot refused a picture
 > **Depends on**: Plan 39 T1 (the first image with the model); Plans 11 and 17 (abandoned: the Hy4-flash launcher and its Engram table in RAM); Plan 32 (the launcher this copies)
 > **Goal**: `./run-hy4.1-flash` serves `Hy4.1-flash-NVFP4.basalt` on `:8700` with the engine's own flags for it, checked by the gate.
 > **Agent**: implementation agent
@@ -102,6 +103,32 @@ warning; prompts read in thousands of tok/s. Refuted by a stall, or experts left
 
 ---
 
+### T4 (revision, owner request 2026-12-28): `KV=fp8` and a 2560 MiB reserve by default
+
+**File**: `run-hy4.1-flash`, `README.md`, `context/plans/RULES.md` (step 4)
+
+**Why**: the owner's first boot (every expert at home on the card, `fp16`, the engine's reserve of 512) refused a picture:
+
+```text
+basalt serve: the image could not be read: hy4flash: no device memory for the image encoder (1213 MiB)
+```
+
+`Session::encode_image` borrows the encoder's room from the expert tier, but `ExpertTier::lend_all` returns at once when `homes_.main > 0`
+(`src/core/expert_tier_plan.cpp`) and no idle conversation leaves VRAM for a picture. The KV pool may grow until only the reserve is free.
+
+**What to do**: a knob `VRAM_RESERVE_MIB` (default 2560) passed as `--vram-reserve-mib`; `KV` defaults to `fp8`. *Rejected*: `fp16` with the reserve
+(about 275,000 tokens would fit, and the owner's conversations passed 311,000); `int8` (closer to `fp16` on short chunks, but experimental here,
+added 2026-12-25, and with no long-context check).
+
+**Verify**: `DRY_RUN=1 ./run-hy4.1-flash` shows both; `VRAM_RESERVE_MIB=2g` is refused; the full gate 1–6 with 2c and 5b.
+
+**Expected observation** (the owner's next boot): `VRAM reserve: 2560 MiB`, `main card 512`, and a picture is read beside a conversation of
+300,000 tokens or more. Refuted by experts in RAM, a refused prompt under 400000 tokens, or the same error.
+
+**Commit**: `[basalt][P40][T4][run] ./run-hy4.1-flash: fp8 KV and a 2560 MiB VRAM reserve by default`
+
+---
+
 ## Critical Files
 
 | File | Change | Priority |
@@ -118,6 +145,8 @@ warning; prompts read in thousands of tok/s. Refuted by a stall, or experts left
    leaves experts in the pack, on NFS: very slow. *How we'll settle it*: T2's start lines. *Mitigation*: stop the image server, or `KV=fp8`.
 2. **Risk: a long conversation takes expert copies from the card.** By upstream's table 400000 `fp16` positions are 5.4 GiB, close to what was
    free on 2026-11-20. *How we'll settle it*: T2, with a long prompt.
+3. **Risk: the reserve's figures are estimates** (T4): the largest picture's room, and the KV room left beside 2560 MiB (about 4.0 GiB against the
+   3.4 GiB a 400000-token `fp8` conversation should take). *How we'll settle it*: the next boot's log.
 
 ---
 
@@ -125,5 +154,6 @@ warning; prompts read in thousands of tok/s. Refuted by a stall, or experts left
 
 - [ ] T1: `DRY_RUN=1 ./run-hy4.1-flash` passes on the real pack, the other launchers name it, gate 1–6 with 2c and 5b pass, the control fails
 - [ ] T2: a boot serves a prompt of 10,000 tokens or more and parses tool calls
+- [ ] T4: the dry run shows `--kv fp8` and `--vram-reserve-mib 2560`, the gate passes; on a boot, a picture is read beside a conversation of 300,000 tokens
 - [ ] T3: each harvested fact is in the file the tracker names, re-read after writing (Rule D)
 - [ ] All: plan + tracker `git mv`'d to `completed/`, `SERIES.md` marked done (Rule C)

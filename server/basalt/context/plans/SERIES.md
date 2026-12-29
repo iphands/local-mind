@@ -131,7 +131,7 @@ launchers stay: their owed boots wait until a pack is back.
 - **Plan 39** — Repin Basalt to `main` at `d73479e` (v0.12.0 and 2 commits): in progress, 1/3 tasks done (T1: pin, both patches
   re-fitted, the owner's image `cu1343-sm120-d73479e`, gate 1–6 with 2c and 5b pass). Next **T2**, an owner boot on it.
 - **Plan 40** — Hy4.1-flash launcher `./run-hy4.1-flash`: in progress, 1/3 tasks done (T1: launcher, pointers, gate). Next **T2**, the owner's
-  boot with a prompt of 10,000 tokens or more.
+  boot with a prompt of 10,000 tokens or more. T4 (revision): `fp8` KV and a 2560 MiB reserve by default, after a refused picture; it waits on that boot too.
 
 ## Plans <!-- hp:plans -->
 
@@ -170,7 +170,7 @@ Keep **Notes** to ~25 words — the detail lives in the plan's tracker.
 | 29 | Repin Basalt to v0.8.0 (`bb70ebe`) and rebuild the image | 28 (T1), 12 (T1), 25 (T4), 27 (T1) | in-progress | `fc721de` → `bb70ebe`, 598 commits on. `requirements.txt` is gone: the build makes the venv with uv. `0003`'s test re-fitted; gate 2c, 5b, 6 follow the engine. No launcher default moves. |
 | 30 | DeepSeek-V4.1-Flash launcher: `./run-deepseek` | 29 (the `bb70ebe` image), 14 | in-progress | Owner request. Fifth launcher, `deepseek41` only: `--kv fp8 --ple-io direct`, 4 × 400000. The 260 GB pack is on NFS; its 103 GiB Engram table stays there. One owner boot. |
 | 31 | Repin Basalt to v0.9.0 (`e013a79`), re-fit `patches/0001` and `patches/0003`, and rebuild the image | 29 (T2), 12 (T1), 25 (T4) | done | `bb70ebe` → `e013a79`, 418 commits on. No flag removed, `uv.lock` unchanged; upstream's own includes and a new test case moved one hunk of each patch. T4 (revision): → `main` `0a44663`, 45 more, patches unchanged. T5 (revision): → `main` `ae6bfba` (v0.10.0 and 2), 178 more, patches unchanged. Owner builds and boots. Closed 2026-12-19 on `ae6bfba` (v0.10.0); `loader-test`'s card cases skipped on the owner's word (Follow-up). |
-| 40 | Hy4.1-flash launcher: `./run-hy4.1-flash` | 39 (T1), 32 | in-progress | Owner request. `hy4flash` packs, the Engram table in RAM, 4 slots of up to 400000 tokens, `fp16` KV. Owner boots. |
+| 40 | Hy4.1-flash launcher: `./run-hy4.1-flash` | 39 (T1), 32 | in-progress | Owner request. `hy4flash` packs, the Engram table in RAM, 4 slots of up to 400000 tokens, `fp8` KV and a 2560 MiB reserve (T4). Owner boots. |
 | 39 | Repin Basalt to `main` at `d73479e` (v0.12.0 and 2 commits), re-fit both patches, and rebuild the image | 37 (T1), 12 (T1), 25 (T4) | in-progress | `14a54d7` → `d73479e`, 1145 commits on: the first engine with Hy4.1-flash. No flag a launcher passes is gone. Owner builds and boots. |
 | 38 | Remove `./run-hy4-flash`; let the gate check launchers whose pack is not on disk | 37 (T1), 34 | done | Owner request, after deleting four packs. The other launchers stay; the gate checks three of them on stand-in packs the engine's parser accepts. |
 | 37 | Repin Basalt to v0.11.0 (`14a54d7`) and rebuild the image | 36 (T1), 12 (T1), 25 (T4) | in-progress | `313e289` → `14a54d7`, 402 commits on. No flag removed; both patches apply unchanged. No launcher default moves. Owner builds and boots. |

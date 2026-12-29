@@ -700,15 +700,15 @@ done
 mkpack "$ikd/Cut-Hy4.basalt" hy4flash 1048576
 hy=$(DRY_RUN=1 ./run-hy4.1-flash "$h4" 2>&1)
 need hy41 "$hy" '-p 0.0.0.0:8700:8700' '--gpus device=0' '--ulimit memlock=-1' ':/models:ro' '-e BASALT_BUFFERED_IO=1' '--host 0.0.0.0' \
-     '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 400000' '--kv fp16 --ple-io ram' "$sf 4" '--vision dynamic' \
+     '--port 8700' '--alias cosmo-6000' '--allowed-host cosmo.lan' '--max-context 400000' '--kv fp8 --ple-io ram --vram-reserve-mib 2560' "$sf 4" '--vision dynamic' \
      '--reasoning-effort high' '--temperature 0.9 --top-p 1.0 --top-k 0 --min-p 0 --presence-penalty 0 --repetition-penalty 1.0' \
      'serve /models/Fake-Hy4.basalt' '(DRY_RUN) nothing started'
 [[ $hy == *'4 slots × up to 400000 (one KV pool)'* ]] || echo 'FAIL(dry:hy41) the mode line does not say 4 slots'
 x=$(DRY_RUN=1 ./run-hy4.1-flash --single "$h4" 2>&1)
 [[ $x == *"$sf 1 "* && $x == *'1 slot × 400000'* ]] || echo 'FAIL(dry:hy41-single) --single is not one slot'
-x=$(PARALLEL=2 EFFORT=none KV=int8 PLE_IO=direct DRY_RUN=1 ./run-hy4.1-flash "$h4" 2>&1)
-[[ $x == *"$sf 2 "* && $x == *'--reasoning-effort none '* && $x == *'--kv int8 --ple-io direct '* ]] || echo 'FAIL(dry:hy41-knobs) PARALLEL, EFFORT, KV or PLE_IO from the caller does not win'
-for v in PARALLEL=65 KV=k8v4 PLE_IO=disk EFFORT=max VISION=cpu MAX_CONTEXT=1048577; do
+x=$(PARALLEL=2 EFFORT=none KV=int8 PLE_IO=direct VRAM_RESERVE_MIB=512 DRY_RUN=1 ./run-hy4.1-flash "$h4" 2>&1)
+[[ $x == *"$sf 2 "* && $x == *'--reasoning-effort none '* && $x == *'--kv int8 --ple-io direct --vram-reserve-mib 512 '* ]] || echo 'FAIL(dry:hy41-knobs) PARALLEL, EFFORT, KV, PLE_IO or VRAM_RESERVE_MIB from the caller does not win'
+for v in PARALLEL=65 KV=k8v4 PLE_IO=disk VRAM_RESERVE_MIB=2g EFFORT=max VISION=cpu MAX_CONTEXT=1048577; do
   env "$v" DRY_RUN=1 ./run-hy4.1-flash "$h4" >/dev/null 2>&1 && echo "FAIL(dry:hy41-knobs) took $v"
 done
 c=$(DRY_RUN=1 ./run-hy4.1-flash "$ikd/Cut-Hy4.basalt" 2>&1) && echo 'FAIL(dry:hy41-cut) took a pack shorter than its header says'
@@ -719,7 +719,7 @@ for pair in "$fn|./run-qwen3.8-flash-next instead" "$ikd/Fake-Inkling.basalt|./r
 done
 k=$(API_KEY=k3y DRY_RUN=1 ./run-hy4.1-flash "$h4" 2>&1); [[ $k == *k3y* ]] && echo 'FAIL(dry:hy41-api-key) printed'
 hyr=$(DRY_RUN=1 ./run-hy4.1-flash 2>&1)            # its default: the real pack
-need hy41-default "$hyr" '--max-context 400000' '--kv fp16 --ple-io ram' "$sf 4" '--vision dynamic' '--reasoning-effort high' \
+need hy41-default "$hyr" '--max-context 400000' '--kv fp8 --ple-io ram --vram-reserve-mib 2560' "$sf 4" '--vision dynamic' '--reasoning-effort high' \
      'serve /models/Hy4.1-flash-NVFP4.basalt' '(DRY_RUN) nothing started'
 [[ $hyr == *'== note:  ple-io=direct'* ]] && echo 'FAIL(dry:hy41-default) the NFS note with the table in RAM'
 rm -rf "$ikd"

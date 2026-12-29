@@ -16,15 +16,19 @@
 # Memory: with the card to itself, Hy4-flash's pack of the same size held every expert on it and left 6.4 GiB
 # (2026-11-20, Plan 11). With the image server's 15 GiB on the card, about a fifth of the experts go to RAM (an
 # estimate), where the CPU computes them: slower, and it adds to the 59 GiB PLE_IO=ram already holds. To run
-# both, EXTRA_ARGS='--vram-reserve-mib 3072' keeps room free for its images.
+# both, raise VRAM_RESERVE_MIB: its images are decoded in what stays free, and so are this model's pictures.
 #
 # Knobs (env)        default                                    Basalt setting
 #   PACK / $1        /mnt/noir/…/vllm/jesdga/Hy4.1-flash-NVFP4.basalt   serve <pack> (its dir mounted :ro at /models)
 #   MAX_CONTEXT      400000                                     --max-context (1024..1048576; the engine's own default is 8192).
 #                    Opencode's limit for cosmo-6000. The cache takes its room from the experts' copies as it grows
-#   KV               fp16                                       --kv (fp16 | fp8 | int8 | nvfp4): 14.6, 8.6, 9.2 and 5.8 KB a
-#                    position, so 400000 is 5.4, 3.2, 3.4 or 2.2 GiB. fp16 is upstream's default and matches BF16 best;
-#                    upstream calls int8 and nvfp4 experimental here
+#   KV               fp8                                        --kv (fp16 | fp8 | int8 | nvfp4): 14.6, 8.6, 9.2 and 5.8 KB a
+#                    position, so 400000 is 5.4, 3.2, 3.4 or 2.2 GiB. fp16 is upstream's default and matches BF16 best, but
+#                    beside VRAM_RESERVE_MIB it leaves room for about 275000 tokens (an estimate, Plan 40 T4). Upstream
+#                    calls int8 and nvfp4 experimental here
+#   VRAM_RESERVE_MIB 2560                                       --vram-reserve-mib: what the KV cache leaves free on the card. A
+#                    picture is read in it: 1213 MiB up to 1024 tokens, about 2 GiB for 4096 (an estimate). With every expert
+#                    at home on the card there are no copies to lend, and the engine's own 512 refused pictures (2026-12-28)
 #   PLE_IO           ram                                        --ple-io (ram | direct): the Engram table, 64 rows a prompt
 #                    token. ram reads it once at start and holds 59 GiB of RAM; direct reads each row from the pack, which
 #                    stalled on a 14k-token prompt from NFS (Plan 11): only for a local pack, or after ./preload
@@ -53,8 +57,9 @@
 # EXTRA_ARGS='--spec 0' turns it off, '--spec N' caps the window. One card only: the RTX 4060 could be a peer
 # only in an image built with -DPEER_ADA=ON, which ours is not.
 #
-# Defaults are starting values (Plan 40, 2026-12-28): Opencode's context, upstream's KV and vision defaults, the
-# removed ./run-hy4-flash's Engram table in RAM, ./run-deepseek-v4.1-flash's four slots. Not measured here yet.
+# Defaults are starting values (Plan 40, 2026-12-28): Opencode's context, upstream's vision default, the removed
+# ./run-hy4-flash's Engram table in RAM, ./run-deepseek-v4.1-flash's four slots. KV and VRAM_RESERVE_MIB were set
+# after the first boot refused a picture (T4); no boot with them is recorded yet.
 #
 # The docker half of this file repeats ./run-mistral5-nano's on purpose (Plan 11 § Why a second launcher): change
 # the container shape in one and change it in the others.
@@ -84,7 +89,8 @@ done
 DRY_RUN=${DRY_RUN:-0}
 PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4.1-flash-NVFP4.basalt}}
 MAX_CONTEXT=${MAX_CONTEXT:-400000}
-KV=${KV:-fp16}
+KV=${KV:-fp8}
+VRAM_RESERVE_MIB=${VRAM_RESERVE_MIB:-2560}
 PLE_IO=${PLE_IO:-ram}
 if (( single )); then PARALLEL=1; else PARALLEL=${PARALLEL:-4}; fi
 EFFORT=${EFFORT:-high}
@@ -105,6 +111,9 @@ fi
 # src/models/hy4flash/adapter.cpp: kv_formats() (f32 is a diagnostic format, twice fp16's size)
 [[ $KV == fp16 || $KV == fp8 || $KV == int8 || $KV == nvfp4 ]] \
   || die "KV must be fp16, fp8, int8 or nvfp4 for Hy4.1-flash, got '$KV'."
+if ! [[ $VRAM_RESERVE_MIB =~ ^(0|[1-9][0-9]{0,5})$ ]]; then
+  die "VRAM_RESERVE_MIB must be a whole number of MiB, got '$VRAM_RESERVE_MIB'."
+fi
 [[ $PLE_IO == ram || $PLE_IO == direct ]] || die "PLE_IO must be ram or direct, got '$PLE_IO'."
 # max_slots() is kBatchRows, 64 (src/models/hy4flash/model.hpp)
 if ! [[ $PARALLEL =~ ^[1-9][0-9]?$ ]] || (( PARALLEL > 64 )); then die "PARALLEL must be 1..64, got '$PARALLEL'."; fi
@@ -190,6 +199,7 @@ serve_args+=(
   --max-context "$MAX_CONTEXT"
   --kv "$KV"
   --ple-io "$PLE_IO"
+  --vram-reserve-mib "$VRAM_RESERVE_MIB"
   "$slot_flag" "$PARALLEL"
 )
 slots="1 slot × $MAX_CONTEXT"
@@ -235,7 +245,7 @@ fi
 load_patch_note "$RUN_IMAGE"
 echo "== image: $RUN_IMAGE"
 echo "== pack:  $pack_real ($pack_bytes bytes, $(( pack_bytes / 1073741824 )) GiB)"
-echo "== mode:  $slots, kv=$KV, ple-io=$PLE_IO, effort=$EFFORT, vision=$VISION, io=$io, $load_mode, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
+echo "== mode:  $slots, kv=$KV, vram-reserve=${VRAM_RESERVE_MIB}MiB, ple-io=$PLE_IO, effort=$EFFORT, vision=$VISION, io=$io, $load_mode, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
 echo "== cache: $CACHE_DIR"
 if [[ $PLE_IO == direct && $pack_fs == nfs* ]]; then
   echo "== note:  ple-io=direct and the pack is on $pack_fs: every prompt token reads 64 Engram rows from it, and rows no"
