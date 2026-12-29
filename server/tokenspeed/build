@@ -1,7 +1,0 @@
-#!/bin/bash
-set -e
-
-docker build \
-  --tag tokenspeed \
-  -f Dockerfile \
-  vendor/tokenspeed/
