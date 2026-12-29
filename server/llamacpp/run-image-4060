@@ -19,6 +19,7 @@ PORT=${PORT:-8810}
 NAME=${NAME:-sd-server-4060}
 MODEL_DIR=$(realpath "${MODEL_DIR:-models/gguf}")
 TE=${TE:-Qwen3-VL-8B-Instruct-UD-Q5_K_XL.gguf}
+MMPROJ=${MMPROJ:-mmproj-Qwen3VL-8B-Instruct-F16.gguf}   # optional: only edits with reference images need it
 VAE=${VAE:-qwen_image_2.1_vae_bf16.safetensors}
 THREADS=${THREADS:-}
 VERBOSE=${VERBOSE:-}
@@ -91,6 +92,13 @@ else
     --steps 20
   )
 fi
+if [[ -f "$MODEL_DIR/$MMPROJ" ]]; then
+  SD_ARGS+=(--llm_vision /models/$MMPROJ)
+else
+  echo "[WARN] missing $MODEL_DIR/$MMPROJ: edits with reference images will fail, the rest works"
+  echo "##   hf download Qwen/Qwen3-VL-8B-Instruct-GGUF mmproj-Qwen3VL-8B-Instruct-F16.gguf --local-dir $MODEL_DIR"
+  MMPROJ="none"
+fi
 [[ -n "$THREADS" ]] && SD_ARGS+=(-t $THREADS)
 [[ -n "$VERBOSE" ]] && SD_ARGS+=(-v)
 
@@ -99,6 +107,7 @@ echo "## Detected settings:
 PORT:  $PORT
 MODEL: $MODEL
 TE:    $TE
+MMPRJ: $MMPROJ
 VAE:   $VAE
 SAMPL: $SAMPLER
 DIR:   $MODEL_DIR
