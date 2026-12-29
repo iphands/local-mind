@@ -3,10 +3,9 @@ set -ue
 
 # Qwen-Image 2.1 (unsloth/Qwen-Image-2.1-GGUF) on the RTX 4060 (8 GB), so the RTX 6000 is free for an LLM.
 # run-image-6000's twin on the same port (8810), so clients need no change: run one or the other, not both.
-# The three parts do not fit 8 GB together: the denoiser and the VAE are on the card, the text encoder
-# computes on the CPU (about 5.5 GB of RAM). The VAE decodes in tiles: a whole 1024x1024 decode wants about 8 GB.
-# The denoiser and VAE weights are kept in RAM (about 5 GB more) and loaded to the card as needed: with them resident,
-# img2img at 1536x1536 and up runs out of VRAM.
+# The three parts do not fit 8 GB together, so all the weights are kept in RAM (about 11 GB) and loaded to the card
+# as needed; everything computes on the card. With the denoiser and VAE resident, img2img at 1536x1536 and up runs
+# out of VRAM. The VAE works in tiles: a whole 1024x1024 decode wants about 8 GB.
 #
 # usage: run-image-4060 [model]
 #   model - quant shorthand (turbo-Q5_K_S -> qwen-image-2.1-turbo-Q5_K_S.gguf); Q5_K_M is about the most that fits
@@ -68,9 +67,11 @@ SD_ARGS=(
   --vae /models/$VAE
   --listen-ip 0.0.0.0
   --listen-port 8799
-  --backend "diffusion=cuda0,te=cpu,vae=cuda0"
-  --params-backend "diffusion=cpu,vae=cpu"   # weights live in RAM, compute stays on the card
-  --vae-tiling   # 256x256 tiles
+  --backend "diffusion=cuda0,te=cuda0,vae=cuda0"
+  --params-backend "diffusion=cpu,te=cpu,vae=cpu"   # weights live in RAM, compute stays on the card
+  --vae-tiling
+  --vae-tile-size 512       # bigger tiles and less overlap than the defaults (256, 0.5): less duplicate work
+  --vae-tile-overlap 0.25
   --fa
   --sampling-method euler
   -W 1024 -H 1024
