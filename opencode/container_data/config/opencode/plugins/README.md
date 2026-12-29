@@ -912,3 +912,68 @@ a private OpenCode 2.6.7 with a scripted model, not yet with the real one.
 minutes, `REVIEW_GUARD_MAX_MIN` the ten, `REVIEW_GUARD_DB` overrides the database path. It logs
 `[review-guard] loaded …` and, for each held call, `[review-guard] holding …`. OpenCode loads the file
 again when it changes, without a restart.
+
+## Other plugins: no review protocol after a switch to build (`review-mode.ts`)
+
+A separate plugin, not part of jev. When you switch a session from `local-mind` to `build` (or from
+`kid-local-mind` to `kid-build`), it tells the model that the review protocol has ended.
+
+**Why.** OpenCode swaps the system prompt when the agent changes, but the switch itself never reaches the
+model. A conversation full of review rounds then reads like an example to follow. Counted in `opencode.db` on
+2026-12-28, by the agent at work when a reviewer was launched: of the 5 sessions that came to `build` after
+`local-mind` had run reviews, 3 kept launching reviewers. Of the 60 that never were in `local-mind`, 3 did:
+two were tests of the reviewers, one was asked to find bugs.
+
+**What it does.** On `session.agent.selected` it adds one synthetic message with `resume: false`, so no turn
+starts and the model reads it with your next message:
+
+- to `build` or `kid-build`, when a review agent has worked in the session since the last note (also by way of
+  `plan` or `chat`): the protocol is over; reviewers only when you ask, or when the agent's own instructions
+  call for one. It shows as `◈ review protocol off: reviewers only when you ask`
+- back to a review agent, when the last note said off: the protocol applies again
+
+It never blocks a launch, so asking for a review in `build` works. It is a nudge, not a lock. Sessions that
+were switched before the plugin was there get no note until they are switched again.
+
+**Checked.** Replayed on 2026-12-28 over the 75 switches in `opencode.db`, it speaks at the 6 that went from
+reviews to a build agent and the 1 that went back, and at no other. In a private OpenCode 2.6.7 with a
+scripted model, a switch alone started no turn, and a prompt sent right after a switch had the note in its first
+model call, six times out of six. Whether the real model heeds it is not measured yet.
+
+**Config.** `REVIEW_MODE=off` disables it. `REVIEW_MODE_QUIET` lists the agents without the protocol
+(default `build,kid-build`), `REVIEW_MODE_AGENTS` those with it (default `local-mind,kid-local-mind,kid-localmind`;
+the last is the old name, which old sessions still hold). `REVIEW_MODE_DB` overrides the database path. It
+logs `[review-mode] loaded …`, and `[review-mode] off: …` or `on: …` for each note.
+
+### If the note is not enough: `ask` or `deny` (not applied)
+
+Both are config only, in `opencode.jsonc` next to this folder. The rules are added after the global ones, and the last match
+wins. Neither has been tried here yet.
+
+**`ask`**: OpenCode asks you before `build` launches a reviewer.
+
+```jsonc
+"agents": {
+  "build": {
+    "permissions": [
+      { "action": "subagent", "resource": "neckbeard", "effect": "ask" },
+      { "action": "subagent", "resource": "hoodie", "effect": "ask" }
+    ]
+  }
+}
+```
+
+- For: far more dependable than a note, and a review you asked for is one approval away.
+- Against: an unattended run stops at the prompt until someone answers. "Always" is saved, and ends the asking.
+- Not for `kid-build`: Adrian would get the prompts.
+
+**`deny`**: the same with `"effect": "deny"`. `build` can then launch no review at all, even when you ask;
+you would switch to `local-mind` for one. For `kid-build` the rules are in the front matter of
+`~/prog/tggame/.opencode/agents/kid-build.md`, where the two `subagent` lines say `allow`; without them it also
+loses its way out after three failures. The docs do not say whether a denied subagent is still listed to the
+model (then it may try and be refused) or whether `@neckbeard` still works. Try both first.
+
+**When to do it.** If `build` still launches reviews nobody asked for after a `◈ review protocol off` row, go to
+`ask`; `deny` only if `ask` interrupts too often.
+
+Do not write an `agents/build.md` for this: its text replaces the base prompt that `build` works with.
