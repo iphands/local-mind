@@ -11,7 +11,7 @@
 # projector. On this host the experts fill the card and the rest stay in RAM; the table cannot fit in
 # RAM beside them, so it stays in the pack (see the note this prints when the pack is on NFS).
 # Upstream guide: vendor/basalt/docs/models/deepseek41.md. Other packs: ./run-qwen3.8-flash-next, ./run-inkling2-mini, ./run-mistral5-nano,
-# ./run-muse-glimmer1.5-30b.
+# ./run-muse-glimmer1.5-30b, ./run-hy4.1-flash.
 #
 # Knobs (env)        default                                    Basalt setting
 #   PACK / $1        /mnt/noir/…/vllm/jesdga/DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt  serve <pack> (its dir mounted :ro at /models)
@@ -132,7 +132,7 @@ case $arch in
   qwen4exp) die "$PACK is a Flash-Next pack (architecture qwen4exp)." \
                 "  serve it with ./run-qwen3.8-flash-next instead." ;;
   hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack (architecture $arch)." \
-                            "  no launcher here serves it: ./run-hy4-flash was removed (Plan 38)." ;;
+                            "  serve it with ./run-hy4.1-flash instead." ;;
   inkling2) die "$PACK is an Inkling 2 Mini pack (architecture inkling2)." \
                 "  serve it with ./run-inkling2-mini instead." ;;
   mistral5) die "$PACK is a Mistral 5 Nano pack (architecture mistral5)." \

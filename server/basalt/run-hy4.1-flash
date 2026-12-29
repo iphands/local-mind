@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# Serve a Hy4.1-flash Basalt pack on :8700: ./run-hy4.1-flash [--single] [PACK.basalt]
+#
+#   ./run-hy4.1-flash             4 slots, each up to 400000 tokens (one shared KV pool), Tencent's sampling
+#   ./run-hy4.1-flash --single    one slot
+#   DRY_RUN=1 ./run-hy4.1-flash … every check, then print the docker command; starts and creates nothing
+#
+# Hy4.1-flash (Tencent, architecture hy4flash: 220B parameters, 64B of them an Engram n-gram table, about 12B
+# active a token; 41 layers of 512 experts, top 16; DFly2.1 drafter; image input, no video). The NVFP4 pack is
+# one 158.8 GB file: 77.8 GiB of experts, a 59 GiB Engram table, 7.5 GiB dense, 1.6 GiB drafter, 1 GiB vision.
+# Hy4-flash packs share the architecture and the flags, so this takes them too.
+# Upstream guide: vendor/basalt/docs/models/hy41-flash.md. Other packs: ./run-qwen3.8-flash-next, ./run-inkling2-mini,
+# ./run-deepseek-v4.1-flash, ./run-mistral5-nano, ./run-muse-glimmer1.5-30b.
+# Needs an image of Basalt v0.12.0 or later (the first release with the model).
+#
+# Memory: with the card to itself, Hy4-flash's pack of the same size held every expert on it and left 6.4 GiB
+# (2026-11-20, Plan 11). With the image server's 15 GiB on the card, about a fifth of the experts go to RAM (an
+# estimate), where the CPU computes them: slower, and it adds to the 59 GiB PLE_IO=ram already holds. To run
+# both, EXTRA_ARGS='--vram-reserve-mib 3072' keeps room free for its images.
+#
+# Knobs (env)        default                                    Basalt setting
+#   PACK / $1        /mnt/noir/…/vllm/jesdga/Hy4.1-flash-NVFP4.basalt   serve <pack> (its dir mounted :ro at /models)
+#   MAX_CONTEXT      400000                                     --max-context (1024..1048576; the engine's own default is 8192).
+#                    Opencode's limit for cosmo-6000. The cache takes its room from the experts' copies as it grows
+#   KV               fp16                                       --kv (fp16 | fp8 | int8 | nvfp4): 14.6, 8.6, 9.2 and 5.8 KB a
+#                    position, so 400000 is 5.4, 3.2, 3.4 or 2.2 GiB. fp16 is upstream's default and matches BF16 best;
+#                    upstream calls int8 and nvfp4 experimental here
+#   PLE_IO           ram                                        --ple-io (ram | direct): the Engram table, 64 rows a prompt
+#                    token. ram reads it once at start and holds 59 GiB of RAM; direct reads each row from the pack, which
+#                    stalled on a 14k-token prompt from NFS (Plan 11): only for a local pack, or after ./preload
+#   PARALLEL         4; 1 with --single                         --max-running (1..64). The slots share one KV pool. It always has
+#                    room for one whole MAX_CONTEXT; past what is free it grows by taking experts' copies off the card
+#   EFFORT           high                                       --reasoning-effort (high | none): the default for requests that
+#                    name none. The model has these two levels; low to max from a request all mean high
+#   sampling         temperature 0.9, top-p 1.0, top-k 0, min-p 0, presence 0, repetition 1.0: Tencent's card
+#                    ("temperature=0.9, top_p=1.0"), nothing else cut. What a request sends wins
+#   VISION           dynamic                                    --vision (off | dynamic); dynamic is the model's one image mode
+#   BUFFERED_IO      1                                          -e BASALT_BUFFERED_IO: 1 = the engine reads files through the
+#                    page cache (our patch 0001, Plan 12); 0 = upstream's O_DIRECT reads
+#   LOAD_ORDER       file                                       -e BASALT_LOAD_ORDER: file = the engine's start reads the
+#                    pack once, front to back (our patch 0003, Plan 25); plan = upstream's order (random reads, slow from NFS)
+#   LOAD_THREADS     empty (the engine's 8)                     -e BASALT_LOAD_THREADS: the start's readers, 1..64
+#   PORT             8700                                       --port, and -p 0.0.0.0:$PORT:$PORT
+#   ALIAS            cosmo-6000                                 --alias   (the one name requests must use)
+#   ALLOWED_HOSTS    "cosmo.lan <hostname>"                     --allowed-host, one per name (Host-header check)
+#   API_KEY          empty (none; Basalt warns)                 --api-key   (printed as REDACTED)
+#   NAME             basalt                                     docker --name
+#   CACHE_DIR        storage/cache                              mounted at ~/.cache (Basalt's ~/.cache/basalt/)
+#   EXTRA_ARGS       empty                                      appended LAST to the serve flags (last wins)
+#   IMAGE_OVERRIDE   empty = the newest image built for BASALT_SHA
+#
+# Drafting (DFly2.1, up to 7 tokens, 0.56 GiB of the card) is on by default and has no knob here:
+# EXTRA_ARGS='--spec 0' turns it off, '--spec N' caps the window. One card only: the RTX 4060 could be a peer
+# only in an image built with -DPEER_ADA=ON, which ours is not.
+#
+# Defaults are starting values (Plan 40, 2026-12-28): Opencode's context, upstream's KV and vision defaults, the
+# removed ./run-hy4-flash's Engram table in RAM, ./run-deepseek-v4.1-flash's four slots. Not measured here yet.
+#
+# The docker half of this file repeats ./run-mistral5-nano's on purpose (Plan 11 § Why a second launcher): change
+# the container shape in one and change it in the others.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source-path=SCRIPTDIR source=lib/common.sh
+source "$HERE/lib/common.sh"
+load_pins
+
+usage() { sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}"; exit 0; }
+
+# ------------------------------------------------------------- arguments
+
+pack_arg=
+single=0
+for a in "$@"; do
+  case $a in
+    -h|--help) usage ;;
+    --single) single=1 ;;
+    -*) die "unknown option '$a' (./run-hy4.1-flash --help)." ;;
+    *) [[ -z $pack_arg ]] || die "one pack only, got '$pack_arg' and '$a'."
+       pack_arg=$a ;;
+  esac
+done
+
+DRY_RUN=${DRY_RUN:-0}
+PACK=${pack_arg:-${PACK:-/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4.1-flash-NVFP4.basalt}}
+MAX_CONTEXT=${MAX_CONTEXT:-400000}
+KV=${KV:-fp16}
+PLE_IO=${PLE_IO:-ram}
+if (( single )); then PARALLEL=1; else PARALLEL=${PARALLEL:-4}; fi
+EFFORT=${EFFORT:-high}
+VISION=${VISION:-dynamic}
+BUFFERED_IO=${BUFFERED_IO:-1}
+PORT=${PORT:-8700}
+ALIAS=${ALIAS:-cosmo-6000}
+ALLOWED_HOSTS=${ALLOWED_HOSTS-"cosmo.lan $(hostname)"}
+API_KEY=${API_KEY:-}
+NAME=${NAME:-basalt}
+CACHE_DIR=${CACHE_DIR:-$HERE/storage/cache}
+EXTRA_ARGS=${EXTRA_ARGS:-}
+
+# src/models/hy4flash/context_policy.hpp: kMinContext, and the pack's own context_length
+if ! [[ $MAX_CONTEXT =~ ^[1-9][0-9]*$ ]] || (( MAX_CONTEXT < 1024 || MAX_CONTEXT > 1048576 )); then
+  die "MAX_CONTEXT must be 1024..1048576 for Hy4.1-flash, got '$MAX_CONTEXT'."
+fi
+# src/models/hy4flash/adapter.cpp: kv_formats() (f32 is a diagnostic format, twice fp16's size)
+[[ $KV == fp16 || $KV == fp8 || $KV == int8 || $KV == nvfp4 ]] \
+  || die "KV must be fp16, fp8, int8 or nvfp4 for Hy4.1-flash, got '$KV'."
+[[ $PLE_IO == ram || $PLE_IO == direct ]] || die "PLE_IO must be ram or direct, got '$PLE_IO'."
+# max_slots() is kBatchRows, 64 (src/models/hy4flash/model.hpp)
+if ! [[ $PARALLEL =~ ^[1-9][0-9]?$ ]] || (( PARALLEL > 64 )); then die "PARALLEL must be 1..64, got '$PARALLEL'."; fi
+# the pack's chat template takes no_think (the server's none) and high, nothing else
+[[ $EFFORT == high || $EFFORT == none ]] || die "EFFORT must be high or none for Hy4.1-flash, got '$EFFORT'."
+[[ $VISION == off || $VISION == dynamic ]] || die "VISION must be off or dynamic for Hy4.1-flash, got '$VISION'."
+if ! [[ $PORT =~ ^[1-9][0-9]*$ ]] || (( PORT > 65535 )); then die "PORT must be 1..65535, got '$PORT'."; fi
+[[ -n $ALIAS ]] || die "ALIAS is empty: every request must name the served model."
+[[ $BUFFERED_IO =~ ^[01]$ ]] || die "BUFFERED_IO must be 0 or 1, got '$BUFFERED_IO'."
+check_load_knobs                                   # LOAD_ORDER, LOAD_THREADS (lib/common.sh)
+
+# ------------------------------------------------------------------ the pack
+
+case $PACK in
+  *.ninfer) die "$PACK is a NInfer artifact; Basalt loads only .basalt packs." \
+                "  serve it from ../ninfer instead." ;;
+  *.gguf|*.safetensors) die "$PACK is not a .basalt pack." \
+                            "  vendor/basalt/docs/models/hy41-flash.md § Convert from BF16 says how to make one." ;;
+esac
+[[ -f $PACK ]] || die "pack not found: $PACK" \
+                       "  the default is the NFS copy (is /mnt/noir mounted? has the download finished?);" \
+                       "  or name another: PACK=<path> ./run-hy4.1-flash"
+[[ -r $PACK ]] || die "pack not readable: $PACK"
+magic=$(LC_ALL=C head -c 8 -- "$PACK" | tr -d '\0')
+[[ $magic == BASALTMF ]] || die "$PACK is not a .basalt pack (first bytes '$magic', want 'BASALTMF')."
+# A pack's header gives the length of the whole file. A shorter file is a download in progress or a
+# copy that was cut short, and its last section (meta, which names the model) is not there yet.
+declared=$(pack_declared_bytes "$PACK")
+have=$(stat -c '%s' -- "$PACK")
+if [[ -n $declared ]] && (( have < declared )); then
+  die "$PACK is incomplete: $have of $declared bytes ($(( have * 100 / declared ))%)." \
+      "  still downloading, or a copy that was cut short? Its header gives the whole file's length."
+fi
+# Engine flags are per model: refuse another model's pack here, by name, not at the engine.
+arch=$(pack_arch "$PACK")
+case $arch in
+  hy4flash|hy_v4_flash) ;;
+  qwen4exp) die "$PACK is a Flash-Next pack (architecture qwen4exp)." \
+                "  serve it with ./run-qwen3.8-flash-next instead." ;;
+  mistral5) die "$PACK is a Mistral 5 Nano pack (architecture mistral5)." \
+                "  serve it with ./run-mistral5-nano instead." ;;
+  inkling2) die "$PACK is an Inkling 2 Mini pack (architecture inkling2)." \
+                "  serve it with ./run-inkling2-mini instead." ;;
+  deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
+                  "  serve it with ./run-deepseek-v4.1-flash instead." ;;
+  museglimmer) die "$PACK is a Muse Glimmer 1.5 pack (architecture museglimmer)." \
+                   "  serve it with ./run-muse-glimmer1.5-30b instead." ;;
+  *) die "$PACK is not a Hy4.1-flash pack (architecture '${arch:-unreadable}', want hy4flash)." \
+         "  ./run-hy4.1-flash passes Hy4.1-flash's flags only." ;;
+esac
+pack_real=$(realpath -e -- "$PACK")
+pack_dir=$(dirname -- "$pack_real")
+pack_file=$(basename -- "$pack_real")
+pack_bytes=$(stat -c '%s' -- "$pack_real")
+pack_fs=$(stat -f -c '%T' -- "$pack_real")
+
+# --------------------------------------------------------------- host checks
+
+if [[ $DRY_RUN == 1 ]]; then
+  # report, don't refuse: the dry run is a gate step, and another server on :8700 is the daily driver
+  ( refuse_busy "$PORT" vllm ninfer ignis "$NAME" ) || echo "== (DRY_RUN) a real run would refuse: :$PORT or the GPU is busy"
+else
+  refuse_busy "$PORT" vllm ninfer ignis "$NAME"
+fi
+
+RUN_IMAGE=${IMAGE_OVERRIDE:-$(image_for_pin)}
+[[ -n $RUN_IMAGE ]] || die "no $IMAGE image is labelled ai.basalt.ref=$BASALT_SHA; run ./build first."
+slot_flag=$(slots_flag "$RUN_IMAGE")               # --max-running on every image that has this model
+
+ensure_dir "$CACHE_DIR"
+
+# ------------------------------------------------------------- the command
+
+serve_args=(
+  serve "/models/$pack_file"
+  --host 0.0.0.0 --port "$PORT"
+  --alias "$ALIAS"
+)
+read -r -a hosts <<<"$ALLOWED_HOSTS"
+for h in "${hosts[@]}"; do serve_args+=(--allowed-host "$h"); done
+serve_args+=(
+  --gpu 0
+  --max-context "$MAX_CONTEXT"
+  --kv "$KV"
+  --ple-io "$PLE_IO"
+  "$slot_flag" "$PARALLEL"
+)
+slots="1 slot × $MAX_CONTEXT"
+if (( PARALLEL > 1 )); then
+  slots="$PARALLEL slots × up to $MAX_CONTEXT (one KV pool)"
+fi
+serve_args+=(--vision "$VISION")
+serve_args+=(--reasoning-effort "$EFFORT")
+serve_args+=(--temperature 0.9 --top-p 1.0 --top-k 0 --min-p 0 --presence-penalty 0 --repetition-penalty 1.0)
+[[ -n $API_KEY ]] && serve_args+=(--api-key "$API_KEY")
+read -r -a extra <<<"$EXTRA_ARGS"
+serve_args+=("${extra[@]}")
+
+docker_args=(
+  run --rm --name "$NAME"
+  --user "$RUN_UID:$RUN_GID"
+  -e HOME=/home/ubuntu
+  -e "BASALT_BUFFERED_IO=$BUFFERED_IO"             # 1: read through the page cache (patches/0001)
+  "${load_env[@]}"                                # the start's read order and readers (patches/0003)
+  --gpus device=0                                  # the RTX PRO 6000 only, never the 4060
+  -p "0.0.0.0:$PORT:$PORT"
+  --ulimit memlock=-1                              # the Engram table and the experts' RAM homes are locked
+  -v "$pack_dir:/models:ro"
+  -v "$CACHE_DIR:/home/ubuntu/.cache:rw"
+  "$RUN_IMAGE"
+)
+
+# the printed copy hides the api key
+shown=()
+mask=0
+for w in "${DOCKER[@]}" "${docker_args[@]}" "${serve_args[@]}"; do
+  if (( mask )); then shown+=(REDACTED); mask=0; continue; fi
+  [[ $w == --api-key ]] && mask=1
+  shown+=("$w")
+done
+
+if [[ $BUFFERED_IO == 1 ]]; then io=buffered; else io=direct; fi
+if [[ $BUFFERED_IO == 1 && $(image_patches "$RUN_IMAGE") != *buffered-io* ]]; then
+  echo "== note:  $RUN_IMAGE was built without the buffered-io patch (label ai.basalt.patches):"
+  echo "==        BUFFERED_IO=1 changes nothing in it, its reads stay O_DIRECT. Rebuild with ./build."
+  io="buffered asked, image reads direct"
+fi
+load_patch_note "$RUN_IMAGE"
+echo "== image: $RUN_IMAGE"
+echo "== pack:  $pack_real ($pack_bytes bytes, $(( pack_bytes / 1073741824 )) GiB)"
+echo "== mode:  $slots, kv=$KV, ple-io=$PLE_IO, effort=$EFFORT, vision=$VISION, io=$io, $load_mode, http://0.0.0.0:$PORT/v1 as '$ALIAS'"
+echo "== cache: $CACHE_DIR"
+if [[ $PLE_IO == direct && $pack_fs == nfs* ]]; then
+  echo "== note:  ple-io=direct and the pack is on $pack_fs: every prompt token reads 64 Engram rows from it, and rows no"
+  echo "==        cache holds stalled a 14150-token prompt (2026-11-20). ./preload $pack_real first, or PLE_IO=ram."
+fi
+printf '%q ' "${shown[@]}"
+echo
+
+if [[ $DRY_RUN == 1 ]]; then
+  echo "== (DRY_RUN) nothing started"
+  exit 0
+fi
+exec "${DOCKER[@]}" "${docker_args[@]}" "${serve_args[@]}"

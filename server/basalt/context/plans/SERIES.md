@@ -130,8 +130,8 @@ launchers stay: their owed boots wait until a pack is back.
   733 `end=stop`). Next **T3**, harvest and close.
 - **Plan 39** — Repin Basalt to `main` at `d73479e` (v0.12.0 and 2 commits): in progress, 1/3 tasks done (T1: pin, both patches
   re-fitted, the owner's image `cu1343-sm120-d73479e`, gate 1–6 with 2c and 5b pass). Next **T2**, an owner boot on it.
-- **Plan 40** — Hy4.1-flash launcher `./run-hy4.1-flash`: in progress, 0/3 tasks done; next **T1**: written, waits for Plan 39's image and the
-  owner's download.
+- **Plan 40** — Hy4.1-flash launcher `./run-hy4.1-flash`: in progress, 1/3 tasks done (T1: launcher, pointers, gate). Next **T2**, the owner's
+  boot with a prompt of 10,000 tokens or more.
 
 ## Plans <!-- hp:plans -->
 

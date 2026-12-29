@@ -128,7 +128,7 @@ case $arch in
   qwen4exp) die "$PACK is a Flash-Next pack (architecture qwen4exp)." \
                 "  serve it with ./run-qwen3.8-flash-next instead." ;;
   hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack (architecture $arch)." \
-                            "  no launcher here serves it: ./run-hy4-flash was removed (Plan 38)." ;;
+                            "  serve it with ./run-hy4.1-flash instead." ;;
   deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack (architecture deepseek41)." \
                   "  serve it with ./run-deepseek-v4.1-flash instead." ;;
   mistral5) die "$PACK is a Mistral 5 Nano pack (architecture mistral5)." \

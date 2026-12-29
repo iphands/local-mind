@@ -5,8 +5,8 @@
 (sm_120), and launchers that serve a `.basalt` pack on `:8700` with an OpenAI- and
 Anthropic-compatible API: `./run-qwen3.8-flash-next` for Flash-Next,
 `./run-inkling2-mini` for Thinking Machines Lab's **Inkling 2 Mini**, `./run-deepseek-v4.1-flash` for **DeepSeek-V4.1-Flash**,
-`./run-mistral5-nano` for **Mistral 5 Nano Preview**, `./run-muse-glimmer1.5-30b` for Meta's **Muse Glimmer 1.5**, and
-`./run-two` for Muse and Qwen4-35B-A3B side by side on one card.
+`./run-mistral5-nano` for **Mistral 5 Nano Preview**, `./run-muse-glimmer1.5-30b` for Meta's **Muse Glimmer 1.5**, `./run-hy4.1-flash` for
+Tencent's **Hy4.1-flash**, and `./run-two` for Muse and Qwen4-35B-A3B side by side on one card.
 
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
@@ -23,7 +23,7 @@ The previous image is the rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1
 
 **Packs (2026-12-23):** the packs of `./run-qwen3.8-flash-next`, `./run-inkling2-mini` and `./run-deepseek-v4.1-flash` are not on disk (the
 owner removed them); the launchers are kept and say `pack not found` until a pack is back or `PACK=<path>` names one.
-`./run-hy4-flash` was removed with its pack (Plan 38); the notes on older images below still name it.
+`./run-hy4-flash` was removed with its pack (Plan 38); the notes on older images below still name it. `./run-hy4.1-flash` (Plan 40) takes its place.
 
 **Before that (2026-12-20):** pinned to Basalt `main` at `313e289` (v0.10.0 and 278 commits; Plan 36). No flag removed
 (`--kv-disk` and `--diag-tensor-link` added); both patches re-fitted for context alone (upstream moved the POSIX `DirectFile`
@@ -237,7 +237,7 @@ name the model `cosmo-6000`; any other name gets a 404. Stop the server with Ctr
 
 `./run-qwen3.8-flash-next` refuses to start while anything publishes `:8700` or a `vllm`, `ninfer`, `ignis` or
 `basalt` container runs, and refuses a pack that is not a `.basalt` file (a `.ninfer` path is named
-as NInfer's) or that is an Inkling 2 Mini, a DeepSeek-V4.1-Flash, a Mistral 5 Nano or a Muse Glimmer 1.5 pack (it names `./run-inkling2-mini`, `./run-deepseek-v4.1-flash`, `./run-mistral5-nano` or `./run-muse-glimmer1.5-30b`) or a Hy4-flash pack (no launcher serves it since Plan 38). Requests from the host arrive through the docker bridge, so Basalt treats them as
+as NInfer's) or that is an Inkling 2 Mini, a DeepSeek-V4.1-Flash, a Mistral 5 Nano or a Muse Glimmer 1.5 pack (it names `./run-inkling2-mini`, `./run-deepseek-v4.1-flash`, `./run-mistral5-nano` or `./run-muse-glimmer1.5-30b`) or a Hy4-flash or Hy4.1-flash pack (it names `./run-hy4.1-flash`). Requests from the host arrive through the docker bridge, so Basalt treats them as
 remote for images: `data:` URLs work; image URLs and paths need `--image-url-host` /
 `--image-dir` in `EXTRA_ARGS`.
 
@@ -394,6 +394,38 @@ head and Meta's DFlash 2 drafter) and a 1.6 GiB vision tower in page-locked RAM.
 engine's default with this pack): `EXTRA_ARGS='--spec 0'` turns it off. On this card the first boot (2026-12-19) left
 77,942 MiB of VRAM free with a 74.94 GiB KV pool, read a 26,845-token prompt at 11,619 tok/s and parsed every tool call of an
 agent's first 26 requests. These defaults are starting values (Plan 33), not tuned.
+
+### Hy4.1-flash: `./run-hy4.1-flash`
+
+```bash
+./run-hy4.1-flash                  # 4 slots, each up to 400000 tokens (one KV pool), fp16 KV, the Engram table in RAM, the NVFP4 pack
+./run-hy4.1-flash --single         # one slot
+DRY_RUN=1 ./run-hy4.1-flash        # every check, print the docker command, start nothing
+./run-hy4.1-flash --help           # the knob table
+```
+
+Same container, port, alias, cache directory and refusals as `./run-mistral5-nano`; the engine flags are Hy4.1-flash's own
+(architecture `hy4flash`, shared with Hy4-flash, whose packs it also takes; Basalt's guide:
+`vendor/basalt/docs/models/hy41-flash.md`). Needs an image of Basalt v0.12.0 or later. `PORT`, `ALIAS`, `ALLOWED_HOSTS`, `API_KEY`,
+`NAME`, `CACHE_DIR`, `EXTRA_ARGS`, `IMAGE_OVERRIDE`, `BUFFERED_IO`, `LOAD_ORDER` and `LOAD_THREADS` work as above. The rest:
+
+| Knob (env) | Default | Basalt setting |
+|---|---|---|
+| `PACK` / first argument | `/mnt/noir/scratch/ai/llm/models/vllm/jesdga/Hy4.1-flash-NVFP4.basalt` | `serve <pack>`; must be a whole `hy4flash` pack — another model's pack is refused with a pointer to its launcher, an incomplete file with both byte counts |
+| `MAX_CONTEXT` | `400000` | `--max-context`, 1024 to 1048576 (the engine's own default is 8192); 400000 is Opencode's limit for `cosmo-6000` |
+| `KV` | `fp16` | `--kv` (`fp16`, `fp8`, `int8`, `nvfp4`): 14.6, 8.6, 9.2 and 5.8 KB a position, so 5.4, 3.2, 3.4 or 2.2 GiB at 400000. `fp16` is the engine's default and the closest to BF16; when memory is short take `int8`, which lost fewer top picks than `fp8` in upstream's check (0.33 points against 0.72); upstream calls `int8` and `nvfp4` experimental here |
+| `PLE_IO` | `ram` | `--ple-io` (`ram`, `direct`): the Engram table, 64 rows a prompt token. `ram` holds its 59 GiB in RAM while the server runs; `direct` reads rows from the pack, which stalled a 14,150-token prompt from NFS with Hy4-flash (2026-11-20) |
+| `PARALLEL` | `4`; `1` with `--single` | `--max-running` (1..64). The slots share one KV pool. It always has room for one whole `MAX_CONTEXT`; past what is free it grows by taking expert copies off the card |
+| `EFFORT` | `high` | `--reasoning-effort` (`high`, `none`) for requests that name none; the model has no other level, and `low` to `max` from a request mean `high` |
+| `VISION` | `dynamic` | `--vision` (`off`, `dynamic`): pictures, no video |
+
+Sampling is Tencent's (`temperature 0.9`, `top_p 1.0`) with `top_k 0`, `min_p 0` and no penalties; a request's values win. The pack is
+158,758,767,345 bytes, sha256 `42674d2f…44eb` (the model card's): 77.8 GiB of NVFP4 experts (512 a layer, top 16), the 59 GiB Engram table, 7.5
+GiB of dense weights, the DFly2.1 drafter and the vision encoder. Hy4-flash's pack of the same size held every expert on this card and left
+6.4 GiB free (2026-11-20), with nothing else on it. **Stop the image server for full speed**: with its 15 GiB on the card, about a fifth of the
+experts go to RAM (an estimate), where the CPU computes them, beside the Engram table's 59 GiB. To run both, start this with
+`EXTRA_ARGS='--vram-reserve-mib 3072'`: by default the experts fill the card to about 0.5 GiB, and an image needs more than that to decode. The drafter is on: `EXTRA_ARGS='--spec 0'` turns it off.
+These defaults are starting values (Plan 40), not measured here; no boot is recorded yet.
 
 ### Two servers on one card: `./run-two`
 

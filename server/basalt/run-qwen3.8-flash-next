@@ -104,11 +104,11 @@ esac
 magic=$(LC_ALL=C head -c 8 -- "$PACK" | tr -d '\0')
 [[ $magic == BASALTMF ]] || die "$PACK is not a .basalt pack (first bytes '$magic', want 'BASALTMF')."
 # Engine flags are per model, and the ones below are Flash-Next's. An Inkling 2 Mini, a DeepSeek-V4.1-Flash,
-# a Mistral 5 Nano or a Muse Glimmer 1.5 pack has its own launcher, a Hy4-flash one has none (Plan 38); any other architecture (or an unreadable one) still goes to the engine
+# a Mistral 5 Nano, a Muse Glimmer 1.5 or a Hy4.1-flash pack has its own launcher; any other architecture (or an unreadable one) still goes to the engine
 # to judge.
 case $(pack_arch "$PACK") in
-  hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack; it refuses the Flash-Next flags ./run-qwen3.8-flash-next passes (--ple-io, --kv int8)." \
-                            "  no launcher here serves it: ./run-hy4-flash was removed (Plan 38)." ;;
+  hy4flash|hy_v4_flash) die "$PACK is a Hy4-flash pack; ./run-qwen3.8-flash-next passes Flash-Next's settings." \
+                            "  serve it with ./run-hy4.1-flash instead." ;;
   inkling2) die "$PACK is an Inkling 2 Mini pack; it refuses the Flash-Next flags ./run-qwen3.8-flash-next passes (--ple-io, --kv int8)." \
                 "  serve it with ./run-inkling2-mini instead." ;;
   deepseek41) die "$PACK is a DeepSeek-V4.1-Flash pack; it refuses the Flash-Next flags ./run-qwen3.8-flash-next passes (--kv int8)." \
