@@ -866,7 +866,7 @@ repeats them anyway.
 
 **Config.** `REVIEW_CONTINUE=off` disables the plugin, `REVIEW_CONTINUE=remind` keeps only the
 reminder. `REVIEW_CONTINUE_AGENTS` is a comma-separated list of agents to watch (default
-`local-mind,kid-localmind`; the second is Adrian's, in `~/prog/tggame/.opencode/agents/`). `REVIEW_CONTINUE_DB` overrides the database path. It loads when `opencode serve`
+`local-mind,kid-local-mind`; the second is Adrian's, in `~/prog/tggame/.opencode/agents/`). `REVIEW_CONTINUE_DB` overrides the database path. It loads when `opencode serve`
 starts and logs `[review-continue] loaded: …`; each nudge logs `[review-continue] nudged ses_…`.
 
 ## Other plugins: no reviewer launched twice (`review-guard.ts`)
