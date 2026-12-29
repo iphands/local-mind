@@ -11,7 +11,12 @@ Anthropic-compatible API: `./run-qwen3.8-flash-next` for Flash-Next,
 Engine flags are per model, so each launcher takes only its own model's packs and says so
 when handed the wrong one. `.ninfer` artifacts (for example the QUASAR 27B) belong in `../ninfer`.
 
-**Status (2026-12-22):** pinned to Basalt v0.11.0 (`14a54d7`; Plan 37), 402 commits past `313e289`. No flag removed; both
+**Status (2026-12-28):** pinned to Basalt `main` at `d73479e` (the v0.12.0 tag and two commits of community results; Plan 39), 1145 commits past
+v0.11.0: Hy4.1-flash, LoRA adapters, a fix for a Mistral 5 Nano crash on long prompts, faster Qwen4. No flag the launchers pass is gone; the
+image no longer holds Qwen3.6-35B-A3B, which upstream calls deprecated. Both patches re-fitted. Tag: `iphands/basalt-blackwell:cu1343-sm120-d73479e`.
+The previous image is the rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-14a54d7 ./run-mistral5-nano`.
+
+**Before that (2026-12-22):** pinned to Basalt v0.11.0 (`14a54d7`; Plan 37), 402 commits past `313e289`. No flag removed; both
 patches apply unchanged. Built as `iphands/basalt-blackwell:cu1343-sm120-14a54d7`. New in the web console: a
 config editor that needs no API key on a private network. It writes only a `--config` file, and the launchers pass none.
 The previous image is the rollback: `IMAGE_OVERRIDE=iphands/basalt-blackwell:cu1343-sm120-313e289 ./run-two`.
@@ -141,7 +146,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ## Pins
 
-`versions.env`: Basalt `14a54d72` (v0.11.0, pinned 2026-12-22; before that `313e2894`, `main`, v0.10.0 and 278 commits, `ae6bfba0`, `main`, v0.10.0 and 2 commits, `0a44663b`, `main`, v0.9.0 and 45 commits, `e013a79b`, v0.9.0, `bb70ebec`, v0.8.0, `fc721dec`, v0.7.3, `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
+`versions.env`: Basalt `d73479ec` (`main`, v0.12.0 and 2 commits, pinned 2026-12-28; before that `14a54d72`, v0.11.0, `313e2894`, `main`, v0.10.0 and 278 commits, `ae6bfba0`, `main`, v0.10.0 and 2 commits, `0a44663b`, `main`, v0.9.0 and 45 commits, `e013a79b`, v0.9.0, `bb70ebec`, v0.8.0, `fc721dec`, v0.7.3, `7f065b40`, v0.7.1, `bf55f01d`, v0.7.0, `fb5945a3`, `main`, unreleased, `9085245e`, v0.6.2,
 `111b050d`, v0.6.0, `400b411c`, v0.5.7, `ff0b978d`, v0.5.5, `ad274aa8`, v0.5.0, `d3b75742`, v0.4.1, and `dc047a77`, the v0.2.1 engine), CUDA 13.4.3 devel and runtime images by digest, image repository
 `iphands/basalt-blackwell`. Moving the pin is a plan: `context/plans/RULES.md`.
 
@@ -149,7 +154,7 @@ a local copy of the pack (below); no boot from one is recorded yet.
 
 ```bash
 PREFLIGHT_ONLY=1 ./build   # checks only: vendor/basalt at the pin, base digests, Dockerfile lint
-./build                    # the image iphands/basalt-blackwell:cu1343-sm120-14a54d7 (log in captures/)
+./build                    # the image iphands/basalt-blackwell:cu1343-sm120-d73479e (log in captures/)
 ```
 
 `./build` manages `vendor/basalt` (cloned on first use, checked out at `BASALT_SHA`) and refuses
@@ -175,10 +180,10 @@ order. Images from 2026-12-07 on carry it. It stopped fitting at v0.7.3: Basalt 
 parts of the start's total and a label for the host reads, both written for upstream's order. It was re-fitted
 (Plan 28), again at v0.8.0 for its test alone, which upstream split in two files (Plan 29), and at v0.9.0 for the test's
 call alone, beside upstream's new `preallocated_staging` case (Plan 31). Its hash changed each time: the v0.9.0 image's label reads
-`0001-buffered-io-switch.patch:464ef2bdd98a 0003-load-in-file-order.patch:466a7bc5bb98`. The image builds no tests (`-DBUILD_TESTING=OFF`):
+`0001-buffered-io-switch.patch:f818de048e41 0003-load-in-file-order.patch:7a1b05eb69c3`. The image builds no tests (`-DBUILD_TESTING=OFF`):
 `scripts/loader-test` builds Basalt's `loader_test` on this host from the pin with every patch applied, as the
 Dockerfile applies them, and runs it on the RTX PRO 6000 (`GPU=none`: the host cases only; `--help`). The configure line passes `-DBASALT_MODELS=all`, required
-from v0.6.0 to v0.7.3: every model upstream ships, nine at v0.6.2 (seven at v0.6.0). The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
+from v0.6.0 to v0.7.3: every model upstream ships, nine at v0.6.2 (seven at v0.6.0), less the deprecated ones from v0.12.0. The image keeps Basalt's source-tree layout at `/opt/basalt` (`bin/`, `serve/`,
 `tools/`, `data/`, and a `.venv` with the versions upstream's `uv.lock` pins, made by the build with uv since v0.8.0) because the binary takes
 the directory above its own `bin/` as its install root and runs the Python server from there.
 
@@ -190,7 +195,7 @@ DRY_RUN=1 ./publish        # print the tags, touch nothing (also accepts PUSH_DR
 TAG=cu1343-sm120 ./publish # take the image from another local tag instead of the pin's own name
 ```
 
-Three tags go up: the immutable `cu1343-sm120-14a54d7` that `./build` made, the moving
+Three tags go up: the immutable `cu1343-sm120-d73479e` that `./build` made, the moving
 `cu1343-sm120`, and `latest`. `./build` mints no `:latest`, so `./publish` owns it, and it only ever
 takes it for the newest local build of the pinned commit. Every name is read from the image's own
 `ai.basalt.*` labels, never from the tag it was handed. Needs a terminal on stdin and a

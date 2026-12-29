@@ -50,7 +50,7 @@ RUN --mount=type=bind,from=patches,target=/patches \
 
 # CMAKE_CUDA_ARCHITECTURES is left to upstream's default (120): the only arch Basalt tests. The CPU
 # ISA rungs (AVX2 / AVX-VNNI / AVX-512) are compiled per file and picked at run time, so no -march.
-# BASALT_MODELS=all: every model upstream ships, which is what this image has always held. The word
+# BASALT_MODELS=all: every model upstream ships but the ones it calls deprecated (Qwen3.6-35B-A3B from v0.12.0). The word
 # was the default through v0.5.7, required from v0.6.0, and the default again from v0.8.0. A list
 # of the served models ("qwen4exp;hy4flash;inkling2") would build less; that is an owner decision.
 #

@@ -128,8 +128,8 @@ launchers stay: their owed boots wait until a pack is back.
 - **Plan 37** — Repin Basalt to v0.11.0 (`14a54d7`): in progress, 2/3 tasks done (T1: pin, the owner's image
   `cu1343-sm120-14a54d7`, gate 1–6 with 2c and 5b pass since Plan 38 T1; T2: the owner's `./run-two` served 734 requests on it,
   733 `end=stop`). Next **T3**, harvest and close.
-- **Plan 39** — Repin Basalt to `main` at `d73479e` (v0.12.0 and 2 commits): in progress, 0/3 tasks done; next **T1**: the pin and both
-  re-fitted patches are in the tree, the owner is building; the gate on the image comes next.
+- **Plan 39** — Repin Basalt to `main` at `d73479e` (v0.12.0 and 2 commits): in progress, 1/3 tasks done (T1: pin, both patches
+  re-fitted, the owner's image `cu1343-sm120-d73479e`, gate 1–6 with 2c and 5b pass). Next **T2**, an owner boot on it.
 - **Plan 40** — Hy4.1-flash launcher `./run-hy4.1-flash`: in progress, 0/3 tasks done; next **T1**: written, waits for Plan 39's image and the
   owner's download.
 

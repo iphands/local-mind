@@ -12,25 +12,28 @@ first now asks each task whether it is a card's read, which is the same thing in
 order: the bar reads a card until the cards' share is placed, then the part of the furthest
 host read taken (upstream's host label, from 0.7.2), and the stages list the host parts as the
 plan queued them.
-Fits jesdga95/basalt at 313e2894 (main, v0.10.0 + 278); ./build checks the fit before building. Re-fitted
+Fits jesdga95/basalt at d73479ec (main, v0.12.0 + 2); ./build checks the fit before building. Re-fitted
 from the bf55f01d (v0.7.0) form at Plan 28: 0.7.2 gave the loader named parts and a host label;
 at Plan 29 for the test alone: 0.8.0 split loader_test.cpp, its card cases are in their own file.
 At Plan 31 for the test's call alone: 0.9.0 calls preallocated_staging beside it. At Plan 36
 for context alone: loader.cpp includes <utility>, and the test sits after page_cache_policy.
+At Plan 39 for context alone: loader.cpp includes <tuple> itself, page_cache_policy ends otherwise.
+From 0.12.0 a RAM read may wait for its layer's memory, which a thread of its own backs in layer
+order (HostSpan): it never waits for a read, so the order of the reads cannot block it.
 
 diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
 --- a/src/core/loader.cpp
 +++ b/src/core/loader.cpp
-@@ -14,12 +14,18 @@
+@@ -15,6 +15,7 @@
+ #include <atomic>
  #include <cerrno>
- #include <chrono>
  #include <cmath>
 +#include <cstdlib>
  #include <cstring>
  #include <map>
  #include <mutex>
- #include <thread>
-+#include <tuple>
+@@ -22,6 +23,10 @@
+ #include <tuple>
  #include <utility>
  
 +#ifndef _WIN32
@@ -40,7 +43,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
  namespace basalt::core {
  
  namespace {
-@@ -296,6 +302,39 @@
+@@ -345,6 +350,39 @@
      cudaEvent_t ev[2] = {nullptr, nullptr};
  };
  
@@ -80,7 +83,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
  }  // namespace
  
  struct Loader::Impl {
-@@ -466,7 +505,7 @@
+@@ -515,7 +553,7 @@
      }
  };
  
@@ -89,7 +92,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
  
  bool Loader::prepare(const std::vector<int>& devices, std::string& err) {
      int prev = 0;
-@@ -629,6 +668,38 @@
+@@ -693,6 +731,38 @@
      });
      const size_t device_tasks = rounds[0].size();
      rounds[0].insert(rounds[0].end(), host_reads.begin(), host_reads.end());
@@ -128,7 +131,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
      const int n_workers = (int) std::min<size_t>((size_t) m.threads, std::max(rounds[0].size(), rounds[1].size()));
      if (!m.staging(n_workers, round_up(piece), out_piece > 0 ? round_up(out_piece) + kAlign : 0, any_dev, err)) return false;
  
-@@ -653,7 +724,7 @@
+@@ -717,7 +787,7 @@
      std::atomic<size_t> device_left{device_tasks};
      // the bar's label once the cards have their share: the part of the furthest host read taken
      std::mutex card_mu;
@@ -137,7 +140,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
      size_t host_labelled = 0;   // under card_mu
      auto host_label = [&](size_t ti) {
          std::lock_guard<std::mutex> lk(card_mu);
-@@ -670,10 +741,12 @@
+@@ -734,10 +804,12 @@
      };
      // the bar's label in the device sweep: the first card in that order whose share is not yet placed
      std::vector<std::pair<int, size_t>> card_left;   // (card, its tasks not yet placed), in the sweep's order
@@ -154,7 +157,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
      }
      auto card_label = [&]() {   // under card_mu
          for (const auto& [d, left] : card_left)
-@@ -697,8 +770,8 @@
+@@ -761,8 +833,8 @@
      {
          std::vector<std::string> stages;
          for (const auto& [d, left] : card_left) stages.push_back(LoadProgress::cuda(d));
@@ -165,7 +168,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
              if (std::find(stages.begin(), stages.end(), part) == stages.end()) stages.push_back(part);
          }
          LoadProgress::stages(stages);
-@@ -724,7 +797,7 @@
+@@ -788,7 +860,7 @@
          }
      };
      auto take = [&](int wi, const std::vector<Task>& tasks, std::atomic<size_t>& next) -> size_t {
@@ -174,7 +177,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
          if (n_workers >= 2 * kRamFirst && wi >= n_workers - kRamFirst && next.load() < device_tasks)
              if (const size_t i = take_ram(true); i < tasks.size()) return i;
          if (const size_t i = next.fetch_add(1); i < device_tasks) return i;
-@@ -771,7 +844,11 @@
+@@ -835,7 +907,11 @@
              if (ti >= tasks.size() || failed.load()) break;
              const Task& t = tasks[ti];
              const LoadItem& it = items[t.item];
@@ -187,7 +190,7 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
              const uint64_t out_off = conv_out_bytes(it.conv, t.off);
              const uint64_t out_len = conv_out_bytes(it.conv, t.len);
              const uint64_t pos = it.off + t.off;
-@@ -823,7 +900,7 @@
+@@ -894,7 +970,7 @@
              }
              LoadProgress::placed(scaled(it.count, t.off + t.len, it.bytes) - scaled(it.count, t.off, it.bytes),
                                   share_of[t.item]);
@@ -199,8 +202,8 @@ diff -u -r a/src/core/loader.cpp b/src/core/loader.cpp
 diff -u -r a/tests/core/loader_test.cpp b/tests/core/loader_test.cpp
 --- a/tests/core/loader_test.cpp
 +++ b/tests/core/loader_test.cpp
-@@ -627,6 +627,121 @@
-     check(!page_cache_fits(UINT64_MAX - GiB, 0, UINT64_MAX, UINT64_MAX), "page cache policy guards margin overflow");
+@@ -794,6 +794,121 @@
+     basalt::platform::set_ram_reserve(prev_reserve);
  }
  
 +// Local patch (patches/0003): BASALT_LOAD_ORDER=file and BASALT_LOAD_THREADS.  The same plan in file order lands the
@@ -321,7 +324,7 @@ diff -u -r a/tests/core/loader_test.cpp b/tests/core/loader_test.cpp
  }  // namespace loader_test
  
  using namespace loader_test;
-@@ -653,6 +768,7 @@
+@@ -823,6 +938,7 @@
      device(f);
      pinned_fallback(f);
      preallocated_staging(f);
